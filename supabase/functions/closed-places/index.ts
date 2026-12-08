@@ -1,15 +1,19 @@
 // «المحل مقفل نهائيًا»: TomTom ما يعلّم على المحلات اللي سكّرت، فالمستخدمين يبلّغون.
-// report: تبليغ (جوال واحد = تبليغ واحد لكل محل)، undo: يرجع عن تبليغه، list: المحلات المقفلة عند الكل.
-// المحل ينشال عند الكل بعد تبليغات من ٣ شبكات مختلفة (قرار صاحب المشروع)، عشان شخص واحد ما يشيل محل شغال بأكثر من جهاز.
+// report: تبليغ (جوال واحد = تبليغ واحد لكل محل)، undo: يرجع عن تبليغه، list: المحلات المقفلة عند الكل برقمها ومكانها واسمها
+// (رقم المحل يختلف بين TomTom وGoogle، فالتطبيق يطابق بالمكان والاسم بعد: src/core/sameStore.ts).
+// قاعدة صاحب المشروع «أي شك ما يطلع» (٨ ديسمبر ٢٠٢٦): بلاغ واحد يشيل المحل عند الكل. والتطبيق ما يرسل البلاغ إلا والجوال عند المحل
+// (١٥٠ م)، والبلاغ من بعيد يشيله عند المبلّغ بس. قبلها كان ٣ شبكات مختلفة.
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 
-const REPORTS_TO_CLOSE = 3;
+const REPORTS_TO_CLOSE = 1;
 
 interface Body {
   action?: 'report' | 'undo' | 'list';
   placeId?: string;
   name?: string;
   device?: string;
+  lat?: number;
+  lon?: number;
 }
 
 const CORS = {
@@ -30,16 +34,28 @@ async function ipHash(req: Request): Promise<string> {
   return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
 }
 
-/** المحلات اللي بلّغ عنها ٣ شبكات مختلفة أو أكثر */
-async function closedIds(): Promise<string[]> {
-  const { data } = await db.from('closed_reports').select('place_id, ip_hash');
-  const nets = new Map<string, Set<string>>();
-  for (const r of data ?? []) {
-    if (!nets.has(r.place_id)) nets.set(r.place_id, new Set());
-    nets.get(r.place_id)!.add(r.ip_hash);
-  }
-  return [...nets].filter(([, s]) => s.size >= REPORTS_TO_CLOSE).map(([id]) => id);
+interface Closed {
+  id: string;
+  name: string | null;
+  lat: number | null;
+  lon: number | null;
 }
+
+/** المحلات اللي بلّغ عنها `REPORTS_TO_CLOSE` شبكات مختلفة أو أكثر */
+async function closedPlaces(): Promise<Closed[]> {
+  const { data } = await db.from('closed_reports').select('place_id, ip_hash, name, lat, lon');
+  const byId = new Map<string, { nets: Set<string>; place: Closed }>();
+  for (const r of data ?? []) {
+    const e = byId.get(r.place_id) ?? { nets: new Set<string>(), place: { id: r.place_id, name: null, lat: null, lon: null } };
+    e.nets.add(r.ip_hash);
+    e.place.name ??= r.name;
+    if (e.place.lat === null && r.lat !== null) { e.place.lat = r.lat; e.place.lon = r.lon; }
+    byId.set(r.place_id, e);
+  }
+  return [...byId.values()].filter((e) => e.nets.size >= REPORTS_TO_CLOSE).map((e) => e.place);
+}
+
+const coord = (v: unknown, min: number, max: number) => (typeof v === 'number' && v >= min && v <= max ? v : null);
 
 const ID_RE = /^[\w:.-]{1,80}$/;
 
@@ -54,7 +70,10 @@ Deno.serve(async (req) => {
     return json({ error: 'bad json' }, 400);
   }
 
-  if (body.action === 'list') return json({ closed: await closedIds() });
+  if (body.action === 'list') {
+    const places = await closedPlaces();
+    return json({ closed: places.map((p) => p.id), places });
+  }
 
   const placeId = body.placeId ?? '';
   const device = body.device ?? '';
@@ -67,9 +86,10 @@ Deno.serve(async (req) => {
   if (body.action === 'report') {
     const { error } = await db.from('closed_reports').upsert({
       place_id: placeId, device, ip_hash: await ipHash(req), name: (body.name ?? '').slice(0, 120) || null,
+      lat: coord(body.lat, 16, 33), lon: coord(body.lon, 34, 56),
     });
     if (error) return json({ error: 'save failed' }, 500);
-    return json({ ok: true, closed: (await closedIds()).includes(placeId) });
+    return json({ ok: true, closed: (await closedPlaces()).some((p) => p.id === placeId) });
   }
   return json({ error: 'bad action' }, 400);
 });

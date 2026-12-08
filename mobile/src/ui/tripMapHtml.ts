@@ -35,7 +35,7 @@ export const TRIP_MAP_HTML = `<!doctype html>
   <div><span class="sw" style="border-color:#C98A12"></span>يناسبك وما دخل النطاق</div>
   <div><span class="sw" style="border-color:#9AA39F"></span>ما يخصك</div>
   <div><b style="color:#2F6FD6">✓</b> مسجّل قبل · <b style="color:#E07B14">★</b> جديد</div>
-  <div>مربعات: <span style="color:#2E9E6A">الجوال</span> · <span style="color:#2F6FD6">قاعدة البيانات</span> · <span style="color:#E07B14">TomTom</span></div>
+  <div>مربعات: <span style="color:#2E9E6A">الجوال</span> · <span style="color:#2F6FD6">قاعدة البيانات</span> · <span style="color:#E07B14">Google</span></div>
 </details>
 <div id="bar"><input id="time" type="range" min="0" value="0" aria-label="الوقت"><span id="tt"></span></div>
 <script>

@@ -1,11 +1,15 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import { BRANDS } from '../../../src/core/lexicon';
-import { mergeTilePlaces, tileOf, tilesAhead, TILE_TTL_DAYS, type TilePlace } from '../../../src/core/placeTiles';
+import { GOOGLE_TTL_DAYS } from '../../../src/core/googlePlaces';
+import { mergeTilePlaces, tileOf, tilesAhead, type TilePlace } from '../../../src/core/placeTiles';
 import type { CategoryId, Place, SpecificPlace } from '../../../src/core/types';
 import { tripLog } from './tripLog';
 
-/** مصدر الأماكن: مربعات TomTom من السيرفر، وأنت تسوق وفي المشوار التجريبي */
+/**
+ * مصدر الأماكن: مربعات Google Places من السيرفر (`nearby-places-google`)، وأنت تسوق وفي المشوار التجريبي. قرار صاحب المشروع
+ * (٨ ديسمبر ٢٠٢٦) بدل TomTom (`nearby-places` باقية على السيرفر). نفس الطلب والرد، فالرجوع لـ TomTom: الرابط ومدة الحفظ.
+ */
 export interface PlacesSource {
   near(me: LatLon, radiusM: number): Place[];
 }
@@ -18,12 +22,15 @@ function brandsOf(texts: string[]): string[] {
 }
 
 
-// ——— مربعات TomTom ———
+// ——— مربعات الأماكن ———
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-const STORE_KEY = 'alatareeq:places:v1';
-const TTL_MS = TILE_TTL_DAYS * 86_400_000;
+/** مفتاح جديد عشان أماكن TomTom المحفوظة ما تختلط بأماكن Google */
+const STORE_KEY = 'alatareeq:places:google:v1';
+/** شروط Google: ٣٠ يوم بالكثير */
+const TTL_MS = GOOGLE_TTL_DAYS * 86_400_000;
+const FUNCTION = 'nearby-places-google';
 /** أقصى مربعات×أنواع محفوظة في الجوال (الأقدم ينشال) */
 const MAX_ENTRIES = 800;
 /** ما نطلب مرتين ورا بعض لنفس المربعات والأنواع */
@@ -80,7 +87,7 @@ class TilePlaces implements PlacesSource {
       await this.loaded;
       const tiles = [...new Set(missing.map((k) => k.split('|')[0]))];
       const categories = [...new Set(missing.map((k) => k.split('|')[1]))];
-      const r = await fetch(`${URL}/functions/v1/nearby-places`, {
+      const r = await fetch(`${URL}/functions/v1/${FUNCTION}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${KEY}`, apikey: KEY!, 'Content-Type': 'application/json' },
         body: JSON.stringify({ tiles, categories }),

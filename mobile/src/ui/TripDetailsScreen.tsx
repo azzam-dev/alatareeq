@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
-import { MONTHLY_PLACES_BUDGET } from '../../../src/core/placeTiles';
-import { fetchSpent, fetchTileRows, summarize, type TileRow } from '../services/tripDetails';
+import { fetchTileRows, summarize, type TileRow } from '../services/tripDetails';
 import { useTripLogs, useTripLogOn, type TripLog } from '../services/tripLog';
 import { formatClock, formatWhen } from './format';
 import { Chip, ScreenHeader } from './parts';
@@ -21,18 +20,16 @@ export function TripDetailsScreen({ onBack }: { onBack: () => void }) {
   const live = !!current && log?.id === current.id;
 
   const [rows, setRows] = useState<TileRow[]>([]);
-  const [spent, setSpent] = useState<number | null>(null);
   // المربعات تزيد وأنت تسوق: نجيب أماكنها من جديد لما تتغير
   const keys = log ? Object.keys(log.tiles).sort().join(',') : '';
   useEffect(() => {
     if (!log) return;
     let alive = true;
     void fetchTileRows(keys ? keys.split(',') : []).then((r) => { if (alive) setRows(r); });
-    void fetchSpent(log.startedAt).then((s) => { if (alive) setSpent(s); });
     return () => { alive = false; };
   }, [log?.id, keys]);
 
-  const view = useMemo(() => (log ? summarize(log, rows, spent, live) : null), [log, rows, spent, live]);
+  const view = useMemo(() => (log ? summarize(log, rows, live) : null), [log, rows, live]);
   const [focus, setFocus] = useState<{ lat: number; lon: number; n: number } | null>(null);
   const goTo = (placeId: string) => {
     const p = view?.map.places.find((x) => x.id === placeId);
@@ -70,7 +67,7 @@ export function TripDetailsScreen({ onBack }: { onBack: () => void }) {
               <Line label="المدة والمسافة" value={`${minutes(view.durationMs)} · ${km(view.distanceM)}`} />
               <Line
                 label="التكلفة"
-                value={`${view.tomtom} طلب TomTom${view.budgetLeft !== null ? ` · باقي ${view.budgetLeft} من ${MONTHLY_PLACES_BUDGET} هالشهر` : ''}`}
+                value={`${view.fresh} مربع جديد من Google`}
               />
               <Line label="المحلات" value={`${view.placesTotal} في المنطقة · ${view.placesNew} جديدة · ${view.placesMatched} تناسب تذاكيرك`} />
               {(view.gaps.length > 0 || view.cut) && (

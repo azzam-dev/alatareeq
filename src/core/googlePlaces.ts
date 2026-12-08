@@ -7,7 +7,10 @@ import type { CategoryId } from './types';
  *   لحاله نقسم المربع أرباع (`searchCircles`).
  * - شروط Google: بيانات المكان ما تنحفظ أكثر من ٣٠ يوم، ورقم المكان مستثنى.
  * - المجاني ٥٠٠٠ طلب Nearby Search Pro بالشهر، وبعدها ٣٢ دولار لكل ألف.
- * - الحسابات السعودية لازم عن طريق موزّع معتمد، فهذا المصدر ينتظر حساب صاحب المشروع، والافتراضي TomTom.
+ * - الحسابات السعودية لازم عن طريق موزّع معتمد. صاحب المشروع قرر (٨ ديسمبر ٢٠٢٦) ينتقل لـ Google بمفتاح التجربة (١٠٠ طلب باليوم)
+ *   لين يجيه مفتاح رسمي، وعارف إن شروط مفتاح التجربة تمنع الاستخدام الفعلي.
+ * - قاعدة صاحب المشروع «أي شك ما يطلع»: المكان اللي حالته غير «شغال» (أو بدون حالة) ما يطلع. «ممكن مغلق» اللي يطلع في تطبيق
+ *   Google Maps ما يوصل للمطوّرين (مو من قيم `businessStatus`).
  */
 
 export type PlacesProvider = 'tomtom' | 'google';
@@ -24,7 +27,7 @@ export const GOOGLE_MAX_TYPES = 50;
  * حقول الرد، وكلها من فئة Pro. أي حقل من فئة Enterprise (مثل التقييم أو ساعات الدوام) يغلّي كل الطلب
  * ومجانيه ١٠٠٠ بس، فلا تضيف حقل بدون ما تتأكد من فئته في توثيق Nearby Search.
  */
-export const GOOGLE_FIELD_MASK = 'places.id,places.displayName,places.location,places.types,places.addressComponents';
+export const GOOGLE_FIELD_MASK = 'places.id,places.displayName,places.location,places.types,places.addressComponents,places.businessStatus';
 /** نصف قطر ربع المربع (≈ ٧٥٠ × ٧٦٠ م): يغطي زواياه بهامش */
 export const QUARTER_RADIUS_M = 560;
 
@@ -146,6 +149,8 @@ export interface GooglePlace {
   location?: { latitude?: number; longitude?: number };
   types?: string[];
   addressComponents?: { longText?: string; types?: string[] }[];
+  /** OPERATIONAL، CLOSED_TEMPORARILY، CLOSED_PERMANENTLY، FUTURE_OPENING */
+  businessStatus?: string;
 }
 
 /** الحي من العنوان («العليا»)، مثل `municipalitySubdivision` عند TomTom */
@@ -171,6 +176,8 @@ export function googleToTile(results: GooglePlace[], tile: string, categories: C
     const lat = p.location?.latitude;
     const lon = p.location?.longitude;
     if (!p.id || !name || lat === undefined || lon === undefined) continue;
+    // أي شك ما يطلع: مغلق مؤقتًا أو نهائيًا أو بيفتح بعدين، أو Google ما عطانا حالته
+    if (p.businessStatus !== 'OPERATIONAL') continue;
     if (seen.has(p.id) || !inTile(tile, lat, lon)) continue;
     seen.add(p.id);
     const branch = branchOf(p);

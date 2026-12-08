@@ -70,25 +70,30 @@ describe('رد Google ← أماكن المربع', () => {
   const at = (dLat: number, dLon = 0) => ({ latitude: c.lat + dLat, longitude: c.lon + dLon });
   const results: GooglePlace[] = [
     {
-      id: 'a', displayName: { text: 'بنده' }, location: at(0.001), types: ['hypermarket', 'pharmacy', 'store'],
+      id: 'a', displayName: { text: 'بنده' }, location: at(0.001), types: ['hypermarket', 'pharmacy', 'store'], businessStatus: 'OPERATIONAL',
       addressComponents: [
         { longText: 'طريق الملك عبدالعزيز', types: ['route'] },
         { longText: 'المصيف', types: ['sublocality_level_1', 'sublocality', 'political'] },
       ],
     },
-    { id: 'b', displayName: { text: 'صيدلية النهدي' }, location: at(-0.002), types: ['pharmacy', 'health'] },
+    { id: 'b', displayName: { text: 'صيدلية النهدي' }, location: at(-0.002), types: ['pharmacy', 'health'], businessStatus: 'OPERATIONAL' },
     // نفس المكان من ربعين
-    { id: 'b', displayName: { text: 'صيدلية النهدي' }, location: at(-0.002), types: ['pharmacy', 'health'] },
+    { id: 'b', displayName: { text: 'صيدلية النهدي' }, location: at(-0.002), types: ['pharmacy', 'health'], businessStatus: 'OPERATIONAL' },
+    // أي شك ما يطلع: مغلق نهائيًا، مغلق مؤقتًا، بيفتح بعدين، وبدون حالة
+    { id: 'x1', displayName: { text: 'صيدلية سكّرت' }, location: at(0), types: ['pharmacy'], businessStatus: 'CLOSED_PERMANENTLY' },
+    { id: 'x2', displayName: { text: 'بقالة تحت الصيانة' }, location: at(0), types: ['grocery_store'], businessStatus: 'CLOSED_TEMPORARILY' },
+    { id: 'x3', displayName: { text: 'محطة جديدة' }, location: at(0), types: ['gas_station'], businessStatus: 'FUTURE_OPENING' },
+    { id: 'x4', displayName: { text: 'محطة بدون حالة' }, location: at(0), types: ['gas_station'] },
     // برّا المربع (الدائرة أكبر منه)
-    { id: 'c', displayName: { text: 'بقالة بعيدة' }, location: at(0.009), types: ['grocery_store'] },
+    { id: 'c', displayName: { text: 'بقالة بعيدة' }, location: at(0.009), types: ['grocery_store'], businessStatus: 'OPERATIONAL' },
     // بدون اسم أو موقع
     { id: 'd', location: at(0), types: ['grocery_store'] },
     { id: 'e', displayName: { text: 'بدون موقع' }, types: ['grocery_store'] },
     // مطعم ما انطلب
-    { id: 'f', displayName: { text: 'مطعم' }, location: at(0), types: ['restaurant'] },
+    { id: 'f', displayName: { text: 'مطعم' }, location: at(0), types: ['restaurant'], businessStatus: 'OPERATIONAL' },
   ];
 
-  it('كل فئة مطلوبة لها أماكنها، والفاضية تنحفظ فاضية', () => {
+  it('كل فئة مطلوبة لها أماكنها، والفاضية تنحفظ فاضية، واللي فيه شك ما يطلع', () => {
     const got = googleToTile(results, TILE, ['grocery', 'pharmacy', 'fuel']);
     expect(got.get('grocery')).toEqual([
       { id: 'gp:a', name: 'بنده', lat: c.lat + 0.001, lon: c.lon, branch: 'المصيف', category: 'grocery' },
@@ -99,7 +104,7 @@ describe('رد Google ← أماكن المربع', () => {
   });
   it('الحي أول، والشارع لو ما فيه حي', () => {
     const street: GooglePlace = {
-      id: 'g', displayName: { text: 'محطة' }, location: at(0), types: ['gas_station'],
+      id: 'g', displayName: { text: 'محطة' }, location: at(0), types: ['gas_station'], businessStatus: 'OPERATIONAL',
       addressComponents: [{ longText: 'طريق العليا', types: ['route'] }, { longText: 'الرياض', types: ['locality'] }],
     };
     expect(googleToTile([street], TILE, ['fuel']).get('fuel')![0].branch).toBe('طريق العليا');

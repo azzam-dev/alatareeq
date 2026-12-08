@@ -1,13 +1,13 @@
 import { reasonText } from '../../../src/core/compose';
 import { distanceM } from '../../../src/core/geo';
 import { CATEGORY_BY_ID } from '../../../src/core/lexicon';
-import { MONTHLY_PLACES_BUDGET, type TilePlace } from '../../../src/core/placeTiles';
+import type { TilePlace } from '../../../src/core/placeTiles';
 import { DEFAULT_SETTINGS, type CategoryId, type SuppressReason } from '../../../src/core/types';
 import type { TripLog } from './tripLog';
 
 /**
  * مؤقت للاختبار: يحسب «تفاصيل المشوار» من سجله، ومن السيرفر يعرف المحلات اللي في المربعات ووش كان مسجّل قبل المشوار
- * (`place_tiles.fetched_at`) وكم باقي من رصيد TomTom. ينشال مع `tripLog.ts`.
+ * (`google_tiles.fetched_at`). ينشال مع `tripLog.ts`.
  */
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
@@ -34,14 +34,7 @@ export async function fetchTileRows(keys: string[]): Promise<TileRow[]> {
   const tiles = [...new Set(keys.map((k) => k.split('|')[0]))];
   if (!tiles.length) return [];
   const list = encodeURIComponent(tiles.map((t) => `"${t}"`).join(','));
-  return (await api<TileRow[]>(`place_tiles?select=tile,category,fetched_at,places&tile=in.(${list})`)) ?? [];
-}
-
-/** كم صرفنا من رصيد TomTom في شهر المشوار */
-export async function fetchSpent(at: number): Promise<number | null> {
-  const month = new Date(at).toISOString().slice(0, 7);
-  const rows = await api<{ spent: number }[]>(`tomtom_budget?select=spent&month=eq.${month}`);
-  return rows ? rows.reduce((s, r) => s + Number(r.spent), 0) : null;
+  return (await api<TileRow[]>(`google_tiles?select=tile,category,fetched_at,places&tile=in.(${list})`)) ?? [];
 }
 
 const EMOJI: Partial<Record<CategoryId, string>> = {
@@ -74,9 +67,8 @@ export interface MapData {
 export interface TripView {
   durationMs: number;
   distanceM: number;
-  /** طلبات TomTom تقريبًا: المربعات اللي انجابت جديدة بهالمشوار */
-  tomtom: number;
-  budgetLeft: number | null;
+  /** المربعات اللي انجابت جديدة من Google بهالمشوار (كل مربع طلب أو أكثر) */
+  fresh: number;
   placesTotal: number;
   placesNew: number;
   placesMatched: number;
@@ -91,13 +83,13 @@ export interface TripView {
 /** «نبّهناك» يغلب «ما نبّهناك» (لأن السبب ممكن يكون قبل ما يقرب)، وكلها تغلب «نقيّمه» */
 const RANK: Record<string, number> = { alerted: 4, rejected: 3, blocked: 3, pending: 2, passed: 1 };
 
-export function summarize(log: TripLog, rows: TileRow[], spent: number | null, live: boolean): TripView {
+export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripView {
   const start = log.startedAt;
   const end = log.endedAt ?? log.points.at(-1)?.[0] ?? start;
   const settings = { ...DEFAULT_SETTINGS, ...log.settings };
   const isNewRow = (r: TileRow) => new Date(r.fetched_at).getTime() >= start - 60_000;
 
-  // المربعات: من الجوال، أو من السيرفر (قبل المشوار = قاعدة البيانات، أثناءه = جديد من TomTom)
+  // المربعات: من الجوال، أو من السيرفر (قبل المشوار = قاعدة البيانات، أثناءه = جديد من Google)
   const keys = Object.keys(log.tiles);
   const cats = new Set(keys.map((k) => k.split('|')[1]));
   const byKey = new Map(rows.map((r) => [`${r.tile}|${r.category}`, r]));
@@ -176,8 +168,7 @@ export function summarize(log: TripLog, rows: TileRow[], spent: number | null, l
   return {
     durationMs: end - start,
     distanceM: dist,
-    tomtom: tiles.filter((t) => t.src === 'new').length,
-    budgetLeft: spent === null ? null : Math.max(0, Math.round(MONTHLY_PLACES_BUDGET - spent)),
+    fresh: tiles.filter((t) => t.src === 'new').length,
     placesTotal: places.size,
     placesNew: [...places.values()].filter((p) => p.isNew).length,
     placesMatched: matchedIds.length,

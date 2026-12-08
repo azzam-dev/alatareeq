@@ -89,6 +89,13 @@ const NEARBY_M = 4000;
 const PLACES_RADIUS_M = 9000;
 /** عمر التنبيه بوقت المشوار (في التجريبي يتسارع مع السرعة) */
 const ALERT_TTL_MS = 90_000;
+/** «أقرب بديل» بعد «المحل مقفل»: ندوّر في هالمسافة حولك، ويبقى أطول لأنك واقف تقرر */
+const ALT_RADIUS_M = 5000;
+const ALT_TTL_MS = 5 * 60_000;
+/** أقل من كذا (م/ث) نعتبرك واقف */
+const MOVING_MS = 3;
+/** بلاغ «المحل مقفل» والجوال في هالمسافة من المحل: ينشال عند الكل */
+const AT_PLACE_M = 150;
 /** احتياط بالساعة الحقيقية لو وقف وقت المشوار (ما فيه تحديثات موقع) */
 const STALE_REAL_MS = 15 * 60_000;
 /** التنبيهات كلها خانة وحدة في مركز الإشعارات: الجديد يستبدل القديم */
@@ -333,7 +340,7 @@ class Engine {
     for (const p of tilePlaces.near(me, PLACES_RADIUS_M)) {
       if (rems.some((r) => placeMatches(r, p))) out.push(p);
     }
-    return out.filter((p) => !this.hiddenPlaces.has(p.id) && !isClosed(p.id));
+    return out.filter((p) => !this.hiddenPlaces.has(p.id) && !isClosed(p));
   }
 
   /** سجل المشوار (للاختبار): المحلات المطابقة وكل تغيير في حالتها */
@@ -453,10 +460,10 @@ class Engine {
 
   // ——— عرض التنبيهات والرد عليها ———
 
-  private pushAlert(a: ActiveAlert, spoken: string | null) {
+  private pushAlert(a: ActiveAlert, spoken: string | null, ttlMs = ALERT_TTL_MS) {
     // تنبيه جديد يستبدل القديم، فما يتكدس تحته تنبيه عن مكان فات
     for (const old of [...this.alerts]) this.respond(old.id, 'ignored');
-    a.expiresAt = this.engineNow() + ALERT_TTL_MS;
+    a.expiresAt = this.engineNow() + ttlMs;
     a.notifId = DRIVE_NOTIFICATION;
     this.alerts.push(a);
     announce(this.settings(), spoken);
@@ -502,12 +509,45 @@ class Engine {
         // وفي الحالتين الأغراض تنبه عند غيره
         if (a.place) {
           this.hiddenPlaces.add(a.place.id);
-          if (action === 'closed') reportClosed(a.place.id, a.title);
+          if (action === 'closed') reportClosed(a.place, this.atPlace(a.place));
         }
         if (trip) ids.forEach((id) => { delete trip.notified[id]; });
+        // وأنت تسوق المحل الجاي قدامك ينبه لحاله. واقف (وصلت ولقيته مسكّر): نعطيك أقرب بديل على طول
+        if (action === 'closed' && a.place && this.status.speed < MOVING_MS) this.offerAlternative(ids, a.place);
         break;
     }
     this.emit();
+  }
+
+  /** الجوال عند المحل فعلًا (موقع حقيقي، مو المشوار التجريبي) */
+  private atPlace(p: LatLon): boolean {
+    return this.status.source === 'gps' && !!this.lastPos && distanceM(this.lastPos, p) <= AT_PLACE_M;
+  }
+
+  /**
+   * بعد «المحل مقفل» وأنت واقف: أقرب محل ثاني للأغراض نفسها، بدون ما ننتظر لين تتحرك ويصير قدامك.
+   * أماكن المنطقة غالبًا محفوظة من المشوار؛ ونطلب اللي حولك، ولو ما لقينا نحاول مرة بعد ما توصل.
+   */
+  private offerAlternative(reminderIds: string[], from: LatLon, retry = true) {
+    const rems = store.get().reminders.filter((r) => reminderIds.includes(r.id) && r.status === 'active' && r.target);
+    if (!rems.length || this.alerts.length || store.get().pendingGo) return;
+    const me = this.lastPos ?? from;
+    tilePlaces.want(me, null, categoriesOf(rems));
+    const best = this.placesFor(rems, me)
+      .map((place) => ({ place, d: distanceM(me, place) }))
+      .filter((x) => x.d <= ALT_RADIUS_M)
+      .sort((a, b) => a.d - b.d)[0];
+    if (!best) {
+      if (retry) setTimeout(() => this.offerAlternative(reminderIds, from, false), 6000);
+      return;
+    }
+    const matched = sortReminders(rems.filter((r) => placeMatches(r, best.place)));
+    const title = placeTitle(best.place);
+    tripLog.event(this.engineNow(), 'alt', `أقرب بديل: ${title}`);
+    this.pushAlert({
+      id: uid(), kind: 'pass', label: 'أقرب بديل', title, distanceText: formatDistance(best.d),
+      sub: `عندك: ${itemsText(matched)}`, place: best.place, reminderIds: matched.map((r) => r.id), createdAt: Date.now(),
+    }, `أقرب بديل: ${title}`, ALT_TTL_MS);
   }
 
   /**
@@ -520,7 +560,7 @@ class Engine {
     const p = store.get().pendingGo;
     if (!p) return;
     if (closed) {
-      reportClosed(p.place.id, p.place.name);
+      reportClosed(p.place, this.atPlace(p.place));
       tripLog.event(this.engineNow(), 'closed', `بلّغت إن ${p.place.name} مقفل`);
     }
     const now = Date.now();
@@ -564,6 +604,8 @@ class Engine {
     }
     if (active.length) store.setGoResult({ place: p.place, done: got, notDone: left, at: now });
     store.setPendingGo(null);
+    // لقيته مسكّر وأنت عنده: أقرب بديل للي باقي
+    if (closed && notDone.length) this.offerAlternative(notDone, p.place);
     this.emit();
   }
 
