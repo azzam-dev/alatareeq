@@ -71,8 +71,10 @@ export function HelpTitle({ title, help, style }: { title: string; help: string;
 }
 
 /** رأس الشاشة: العنوان يمين، والإعدادات ⚙ يسار أو سهم رجوع قبل العنوان */
-export function ScreenHeader({ title, sub, help, onSettings, onBack }: {
+export function ScreenHeader({ title, sub, help, onSettings, onBack, onMap }: {
   title: string; sub?: ReactNode; help?: string; onSettings?: () => void; onBack?: () => void;
+  /** مؤقت للاختبار: «الخريطة الحية» */
+  onMap?: () => void;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -87,11 +89,18 @@ export function ScreenHeader({ title, sub, help, onSettings, onBack }: {
           <Text style={S.h1}>{title}</Text>
           {help && <HelpDot open={open} onPress={() => setOpen(!open)} label={title} />}
         </View>
-        {onSettings && (
-          <Pressable accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onSettings} hitSlop={12} style={styles.iconBtn}>
-            <Text style={styles.iconText}>⚙</Text>
-          </Pressable>
-        )}
+        <View style={[S.row, { gap: 4 }]}>
+          {onMap && (
+            <Pressable accessibilityRole="button" accessibilityLabel="الخريطة الحية" onPress={onMap} hitSlop={8} style={styles.iconBtn}>
+              <Text style={styles.iconText}>🗺</Text>
+            </Pressable>
+          )}
+          {onSettings && (
+            <Pressable accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onSettings} hitSlop={12} style={styles.iconBtn}>
+              <Text style={styles.iconText}>⚙</Text>
+            </Pressable>
+          )}
+        </View>
       </View>
       {sub}
       {open && help && <Text style={S.sub}>{help}</Text>}

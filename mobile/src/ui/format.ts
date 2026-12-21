@@ -1,11 +1,20 @@
 import { targetLabel } from '../../../src/core/compose';
 import { isAllDay, type DeadlineAlert } from '../../../src/core/deadline';
 import { joinItems } from '../../../src/core/items';
-import type { Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
+import type { EngineMode, Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
 import type { DeadlineNotification } from '../services/device';
 import { branchOf } from '../services/places';
 
 const LOCALE = 'ar-SA-u-nu-latn-ca-gregory';
+
+/** حالة المحرك بكلمتين («مذكرة» والخريطة الحية) */
+export const MODE_TEXT: Record<EngineMode, string> = {
+  driving: 'نراقب طريقك',
+  approaching: 'نقيّم مكان قدامك',
+  cooldown: 'بعد تنبيه',
+  stationary: 'ننتظر تتحرك',
+  idle: 'ما فيه تذاكير مكانية',
+};
 
 export const PRIORITY_LABEL: Record<Priority, string> = { high: 'عالية', normal: 'عادية', low: 'منخفضة' };
 

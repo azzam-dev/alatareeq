@@ -1,8 +1,9 @@
-import { reasonText } from '../../../src/core/compose';
+import { formatDetour, formatDistance, placeTitle, reasonText } from '../../../src/core/compose';
 import { distanceM } from '../../../src/core/geo';
 import { CATEGORY_BY_ID } from '../../../src/core/lexicon';
 import type { TilePlace } from '../../../src/core/placeTiles';
-import { DEFAULT_SETTINGS, type CategoryId, type SuppressReason } from '../../../src/core/types';
+import { DEFAULT_SETTINGS, type CategoryId, type Settings, type SuppressReason } from '../../../src/core/types';
+import type { CandView, EngineStatus } from './engine';
 import type { TripLog } from './tripLog';
 
 /**
@@ -51,7 +52,7 @@ const ANSWER: Record<string, string> = {
 };
 
 /** لون المحل على الخريطة: نبّهناك، ما نبّهناك، يناسب تذاكيرك وما دخل النطاق، ما يخصك */
-export type PlaceMark = 'alerted' | 'skipped' | 'matched' | 'other';
+export type PlaceMark = 'alerted' | 'skipped' | 'matched' | 'other' | 'pending';
 
 export interface MapData {
   /** [عرض، طول، اتجاه، وقت] */
@@ -62,6 +63,8 @@ export interface MapData {
   ringM: number;
   aheadDeg: number;
   live: boolean;
+  /** الخريطة الحية: موقعك الحين، والخريطة تلحقه */
+  now?: { lat: number; lon: number; heading: number | null };
 }
 
 export interface TripView {
@@ -185,5 +188,70 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
       path, tiles, places: mapPlaces, ringM: settings.outerRingM, aheadDeg: settings.aheadAngleDeg, live,
       bells: log.points.length ? log.alerts.map((a) => { const p = pointAt(a.t); return { lat: p[1], lon: p[2], title: a.title }; }) : [],
     },
+  };
+}
+
+// ——— الخريطة الحية: نفس حساب المحرك وأنت تسوق ———
+
+export function emojiOf(categories: CategoryId[]): string {
+  return EMOJI[categories[0]] ?? '📍';
+}
+
+function kindsOf(categories: CategoryId[]): string {
+  return categories.map((c) => CATEGORY_BY_ID[c]?.label ?? c).join('، ');
+}
+
+/** وش يقول المحرك عن المحل الحين (للقائمة تحت الخريطة ولتفاصيل المحل) */
+export function candText(c: CandView, alerted: boolean): string {
+  if (alerted || c.status === 'alerted') return 'نبّهك';
+  if (c.status === 'passed') return 'تجاوزته';
+  if (c.status === 'rejected' || c.status === 'blocked') return `ما ينبهك: ${c.reasonText ?? 'ما يناسب'}`;
+  return c.detourSeconds === undefined ? 'يحسبه' : `يحسبه · التحويلة ${formatDetour(c.detourSeconds).replace('+', '')}${c.approximate ? ' تقريبًا' : ''}`;
+}
+
+/**
+ * يركّب حالة المحرك الحين على خريطة المشوار (أو خريطة فاضية لو ما فيه سجل): لون كل محل حسب حالته الحين، مو أسوأ حالة
+ * مرت عليه. المحرك نفسه ما يتغير؛ هذي قراءة بس.
+ */
+export function liveMap(base: MapData | null, st: EngineStatus, settings: Settings, alertedIds: Set<string>): MapData {
+  const me = st.position;
+  const places = new Map<string, MapData['places'][number]>();
+  // من السجل: اللي يخصك وبعيد يرجع رمادي (لونه القديم مو حالته الحين)
+  for (const p of base?.places ?? []) {
+    const mark: PlaceMark = alertedIds.has(p.id) ? 'alerted' : p.mark === 'other' ? 'other' : 'matched';
+    places.set(p.id, { ...p, mark, info: p.info.split('\n')[0] + (mark === 'alerted' ? '\nنبّهك' : '') });
+  }
+  for (const p of st.nearbyPlaces) {
+    const d = me ? distanceM(me, p) : 0;
+    const mark: PlaceMark = alertedIds.has(p.id) ? 'alerted' : 'matched';
+    places.set(p.id, {
+      id: p.id, lat: p.lat, lon: p.lon, emoji: emojiOf(p.categories), mark, isNew: places.get(p.id)?.isNew ?? null,
+      name: placeTitle(p),
+      info: [
+        kindsOf(p.categories),
+        mark === 'alerted' ? 'نبّهك' : `يناسب تذاكيرك · ${formatDistance(d)}`,
+        mark === 'alerted' ? '' : `يبدأ يحسبه لما يصير قدامك وأقرب من ${formatDistance(settings.outerRingM)}`,
+      ].filter(Boolean).join('\n'),
+    });
+  }
+  for (const c of st.candidates) {
+    const alerted = alertedIds.has(c.id) || c.status === 'alerted';
+    const mark: PlaceMark = alerted ? 'alerted' : c.status === 'pending' ? 'pending'
+      : c.status === 'rejected' || c.status === 'blocked' ? 'skipped' : 'matched';
+    places.set(c.id, {
+      id: c.id, lat: c.lat, lon: c.lon, emoji: emojiOf(c.categories), mark, isNew: places.get(c.id)?.isNew ?? null, name: c.name,
+      info: [kindsOf(c.categories), `${formatDistance(c.distance)} · ${candText(c, alerted)}`, c.titles.length ? `عندك: ${c.titles.join('، ')}` : '']
+        .filter(Boolean).join('\n'),
+    });
+  }
+  return {
+    path: base?.path ?? [],
+    tiles: base?.tiles ?? [],
+    bells: base?.bells ?? [],
+    places: [...places.values()],
+    ringM: settings.outerRingM,
+    aheadDeg: settings.aheadAngleDeg,
+    live: true,
+    now: me ?? undefined,
   };
 }

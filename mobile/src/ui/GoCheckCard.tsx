@@ -39,7 +39,14 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
 
   return (
     <View style={styles.card} accessibilityRole="alert">
-      <HelpTitle title="رحت له؟" help="اللي ما حصلته يبقى، وننبهك فيه بأي فرع." style={S.sub} />
+      {pending.stopped ? (
+        <HelpTitle
+          title="وقفت عنده، جبت شي؟" style={S.sub}
+          help="وقفت جنب محل نبهناك عنه. لو كانت إشارة اضغط «ما دخلته»، وأغراضك تبقى وننبهك فيها عند غيره."
+        />
+      ) : (
+        <HelpTitle title="رحت له؟" help="اللي ما حصلته يبقى، وننبهك فيه بأي فرع." style={S.sub} />
+      )}
       <Text style={[S.h2, { fontSize: 21 }]}>{placeWithBranch(pending.place)}</Text>
 
       {rows.length === 1 ? (
@@ -47,9 +54,9 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
           <Text style={S.text}>حصلت: {rows[0].item}؟</Text>
           <View style={S.row}>
             <Btn title="تم" kind="primary" flex onPress={() => engine.confirmGo(foundFor([rows[0].key]))} />
-            <Btn title="ما تم" flex onPress={() => engine.confirmGo({})} />
+            <Btn title={pending.stopped ? 'ما جبته' : 'ما تم'} flex onPress={() => engine.confirmGo({})} />
           </View>
-          <ClosedLink />
+          {pending.stopped ? <NotInLink /> : <ClosedLink />}
         </>
       ) : (
         <>
@@ -65,10 +72,19 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
             );
           })}
           <Btn title="حفظ" kind="primary" onPress={() => engine.confirmGo(foundFor(checked))} />
-          <ClosedLink />
+          {pending.stopped ? <NotInLink /> : <ClosedLink />}
         </>
       )}
     </View>
+  );
+}
+
+/** سؤال «وقفت عنده»: كانت إشارة أو زحمة، فنقفل السؤال بدون ما نغيّر شي */
+function NotInLink() {
+  return (
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => store.setPendingGo(null)} style={{ alignSelf: 'center', paddingTop: 2 }}>
+      <Text style={[S.sub, { textDecorationLine: 'underline' }]}>ما دخلته</Text>
+    </Pressable>
   );
 }
 

@@ -35,22 +35,62 @@ export interface GateContext {
 
 export interface ReminderCheck {
   eligible: Reminder[];
-  /** سبب استبعاد كل تذكير ما انقبل */
-  excluded: { reminder: Reminder; reason: SuppressReason }[];
+  /** سبب استبعاد كل تذكير ما انقبل، و`at` اسم المحل اللي يخص السبب (نبهناك عنده، وقفت عنده) */
+  excluded: { reminder: Reminder; reason: SuppressReason; at?: string }[];
 }
 
 /** شروط على مستوى التذكير نفسه */
 export function checkReminders(reminders: Reminder[], ctx: GateContext): ReminderCheck {
   const eligible: Reminder[] = [];
   const excluded: ReminderCheck['excluded'] = [];
+  const { trip, now } = ctx;
   for (const r of reminders) {
     if (r.status !== 'active') continue;
-    if (r.snoozedTripId === ctx.trip.id) excluded.push({ reminder: r, reason: 'snoozed' });
-    else if (ctx.trip.notified[r.id]) excluded.push({ reminder: r, reason: 'notified' });
-    else if (r.notBefore && r.notBefore > ctx.now) excluded.push({ reminder: r, reason: 'notBefore' });
+    const placeId = trip.notified[r.id];
+    if (r.snoozedTripId === trip.id) excluded.push({ reminder: r, reason: 'snoozed' });
+    else if (placeId) excluded.push({ reminder: r, reason: 'notified', at: trip.placeNames?.[placeId] });
+    else if (trip.gaveUp?.includes(r.id)) excluded.push({ reminder: r, reason: 'passedTwice' });
+    else if (r.notBefore && r.notBefore > now) excluded.push({ reminder: r, reason: 'notBefore' });
     else eligible.push(r);
   }
   return { eligible, excluded };
+}
+
+// ——— الجوال: التنبيه عن الغرض مربوط بالمحل، مو بالمشوار كله ———
+
+/** نفس الغرض ينبه بالكثير مرتين بالمشوار: تجاوزت محلين له بدون ما توقف = ما تبيه بهالمشوار */
+export const MAX_ITEM_ALERTS = 2;
+/**
+ * وقفت في هالمسافة من المحل اللي نبهناك عنه هالمدة: يمكن دخلته ويمكن إشارة، فما نقرر. أول ما تتحرك نسألك «جبت شي؟»،
+ * واللي ما تعلّم عليه يبقى ينبه
+ */
+export const STOP_NEAR_M = 100;
+export const STOP_NEAR_MS = 90_000;
+
+/** نبهناك عن هالتذاكير عند هالمحل */
+export function markAlerted(trip: Trip, reminderIds: string[], place: { id: string; name: string }): void {
+  trip.itemAlerts ??= {};
+  trip.placeNames ??= {};
+  trip.placeNames[place.id] = place.name;
+  for (const id of reminderIds) {
+    trip.notified[id] = place.id;
+    trip.itemAlerts[id] = (trip.itemAlerts[id] ?? 0) + 1;
+  }
+}
+
+/**
+ * تجاوزت المحل اللي نبهناك عنه: أغراضه ترجع تنبه عند المحل اللي بعده، إلا اللي نبهناك عنها `MAX_ITEM_ALERTS` مرات
+ * فنسكت عنها لين ينتهي المشوار. يرجع التذاكير اللي رجعت.
+ */
+export function releaseOnPass(trip: Trip, placeId: string): string[] {
+  const released: string[] = [];
+  for (const [id, p] of Object.entries(trip.notified)) {
+    if (p !== placeId) continue;
+    delete trip.notified[id];
+    if ((trip.itemAlerts?.[id] ?? 0) >= MAX_ITEM_ALERTS) (trip.gaveUp ??= []).push(id);
+    else released.push(id);
+  }
+  return released;
 }
 
 export interface PreGateInput {
@@ -79,8 +119,11 @@ export function preGate(input: PreGateInput, ctx: GateContext): SuppressReason |
 
 /** بعد ما ترد على تنبيه (أي زر): أقل وقت قبل اللي بعده، عشان ما يجيك تنبيهين فوق بعض */
 export const REPLY_GAP_MS = 20_000;
-/** بعد تنبيه ما رديت عليه: غالبًا مشغول، فننتظر أكثر */
-export const IGNORE_GAP_MS = 3 * 60_000;
+/**
+ * بعد تنبيه ما رديت عليه: ننتظر أكثر شوي، بس مو كثير: برا المدن الكبيرة ٣ دقايق (كانت كذا) تفوّت كيلوات ومحلات البلد كلها.
+ * الإزعاج يحميه حد التنبيهات بالمشوار و`MAX_ITEM_ALERTS`
+ */
+export const IGNORE_GAP_MS = 45_000;
 
 export function detourGate(detourSeconds: number, s: Settings): SuppressReason | null {
   return detourSeconds > s.maxDetourMin * 60 ? 'detour' : null;

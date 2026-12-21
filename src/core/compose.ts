@@ -45,13 +45,15 @@ export function placeTitle(place: Place, sep = ' · '): string {
   return !kind || kind.named ? place.name : `${kind.label}${sep}${place.name}`;
 }
 
-export function reasonText(reason: SuppressReason, d: { detourSeconds?: number; angle?: number; settings: Settings; notBefore?: number }): string {
+/** `at`: اسم المحل اللي يخص السبب («نبهناك عند…») */
+export function reasonText(reason: SuppressReason, d: { detourSeconds?: number; angle?: number; settings: Settings; notBefore?: number; at?: string }): string {
   const s = d.settings;
   switch (reason) {
     case 'detour': return `التحويلة ${formatDetour(d.detourSeconds ?? 0).slice(1)} أكبر من حدك (${s.maxDetourMin} د)`;
     case 'behind': return `المكان مو قدامك (زاوية ${Math.round(d.angle ?? 0)}° والحد ${s.aheadAngleDeg}°)`;
     case 'late': return 'قريب مرّة، ما فيه وقت كافي تتصرف بأمان';
-    case 'notified': return 'سبق ونبهناك عنه في هالمشوار';
+    case 'notified': return d.at ? `نبهناك عن نفس الأغراض عند ${d.at}، ننتظر تتجاوزه` : 'نبهناك عن نفس الأغراض في هالمشوار';
+    case 'passedTwice': return 'تجاوزت محلين لنفس الأغراض، نسكت عنها بهالمشوار';
     case 'snoozed': return 'أجّلته لين ينتهي هالمشوار';
     case 'budget': return `وصلنا الحد الأقصى (${s.maxAlertsPerTrip} تنبيهات) في هالمشوار`;
     case 'cooldown': return 'بعد تنبيه قريب، نعطيك وقت قبل اللي بعده';

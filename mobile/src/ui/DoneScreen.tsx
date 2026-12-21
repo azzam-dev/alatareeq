@@ -15,7 +15,7 @@ type SortBy = 'date' | DoneSort;
  * «تمت» بخانتين: «جبتها» مقسّمة «اليوم / أمس» والأقدم بزر، واللي خلص من نفس المكان بنفس الزيارة صف واحد
  * («خبز، صامولي · بنده»)، وتنفرز بالفئة أو بالمكان؛ و«انتهى موعدها وما جبتها» بزر «رجّعها» بالأحدث دائمًا.
  */
-export function DoneScreen({ onEdit, onSettings }: { onEdit: (d: Draft) => void; onSettings: () => void }) {
+export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void }) {
   const reminders = useStore((s) => s.reminders);
   const [showOlder, setShowOlder] = useState(false);
   // ما ينحفظ: كل ما تفتح «تمت» يبدأ بالتاريخ
@@ -28,7 +28,7 @@ export function DoneScreen({ onEdit, onSettings }: { onEdit: (d: Draft) => void;
 
   return (
     <ScrollView contentContainerStyle={S.scroll}>
-      <ScreenHeader title="تمت" onSettings={onSettings} />
+      <ScreenHeader title="تمت" onSettings={onSettings} onMap={onMap} />
       <SectionHead title="جبتها" count={count || undefined} />
       {count === 0 ? (
         <View style={S.card}>

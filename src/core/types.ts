@@ -119,8 +119,14 @@ export interface Trip {
   lastAlertAt?: number;
   /** لا تنبيه قبل هذا الوقت (الجوال: حسب ردك على اللي قبله). غيابه = `cooldownMin` من `lastAlertAt` */
   nextAlertAt?: number;
-  /** reminderId → placeId اللي نبهنا عنه */
+  /** reminderId → placeId اللي نبهنا عنه (الجوال: لين تتجاوزه، `releaseOnPass`) */
   notified: Record<string, string>;
+  /** الجوال: كم مرة نبهنا عن كل تذكير بهالمشوار */
+  itemAlerts?: Record<string, number>;
+  /** الجوال: تذاكير تجاوزت محلاتها `MAX_ITEM_ALERTS` مرات، فنسكت عنها لين ينتهي المشوار */
+  gaveUp?: string[];
+  /** الجوال: اسم كل محل نبهنا عنه، لنص «ليش ما نبهناك» */
+  placeNames?: Record<string, string>;
   /** أماكن سألنا عنها «تجاوزت المكان؟» */
   askedPassed: string[];
   distanceM: number;
@@ -131,6 +137,7 @@ export type SuppressReason =
   | 'behind'
   | 'late'
   | 'notified'
+  | 'passedTwice'
   | 'snoozed'
   | 'budget'
   | 'cooldown'

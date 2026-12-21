@@ -1,21 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import type { EngineMode, Priority, Reminder } from '../../../src/core/types';
+import type { Priority, Reminder } from '../../../src/core/types';
 import { useEngine } from '../services/engine';
 import { store, useStore } from '../state/store';
-import { formatWhen, isLater, isOverdue, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
+import { formatWhen, isLater, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
 import { Btn, ScreenHeader, SectionHead, Seg } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
 import { addSamples } from './samples';
 import { C, ROW, S } from './theme';
-
-const MODE_TEXT: Record<EngineMode, string> = {
-  driving: 'نراقب طريقك',
-  approaching: 'نقيّم مكان قدامك',
-  cooldown: 'بعد تنبيه',
-  stationary: 'ننتظر تتحرك',
-  idle: 'ما فيه تذاكير مكانية',
-};
 
 type SortBy = 'priority' | 'deadline';
 
@@ -32,7 +24,7 @@ const SORTS: Record<SortBy, (a: Reminder, b: Reminder) => number> = {
 };
 
 /** «مذكرة»: التذاكير اللي بتسويها */
-export function NotesScreen({ onEdit, onSettings }: { onEdit: (d: Draft) => void; onSettings: () => void }) {
+export function NotesScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void }) {
   const reminders = useStore((s) => s.reminders);
   const status = useEngine();
   const [sortBy, setSortBy] = useState<SortBy>('priority');
@@ -55,7 +47,7 @@ export function NotesScreen({ onEdit, onSettings }: { onEdit: (d: Draft) => void
   return (
     <ScrollView contentContainerStyle={S.scroll}>
       <ScreenHeader
-        title="مذكرة" onSettings={onSettings}
+        title="مذكرة" onSettings={onSettings} onMap={onMap}
         sub={<Text style={[S.sub, watching && { color: C.brand, fontWeight: '600' }]}>● {statusText}</Text>}
       />
 

@@ -8,6 +8,7 @@ import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
 import { engine, useEngine } from './src/services/engine';
+import { setTripLogOn } from './src/services/tripLog';
 import { store, useStore } from './src/state/store';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
@@ -43,6 +44,7 @@ function Root() {
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
+  const [tripFrom, setTripFrom] = useState<'tab' | 'settings'>('settings');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [adding, setAdding] = useState(false);
   // `learned`: فيها غرض محله من تفضيل المستخدم
@@ -105,14 +107,18 @@ function Root() {
 
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   const openSettings = () => setScreen('settings');
+  // مؤقت للاختبار: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
+  const openMap = () => { setTripLogOn(true); setTripFrom('tab'); setScreen('trip'); };
 
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && <NotesScreen onEdit={setDraft} onSettings={openSettings} />}
-        {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} />}
-        {screen === 'settings' && <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => setScreen('trip')} />}
-        {screen === 'trip' && <TripDetailsScreen onBack={() => setScreen('settings')} />}
+        {screen === 'notes' && <NotesScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
+        {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
+        {screen === 'settings' && (
+          <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+        )}
+        {screen === 'trip' && <TripDetailsScreen onBack={() => setScreen(tripFrom === 'settings' ? 'settings' : lastTab)} />}
         {resultVisible && goResult ? (
           <View style={styles.bottomWrap}>
             <GoResultToast key={goResult.at} result={goResult} />

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { formatDetour, formatDistance } from './compose';
+import { formatDetour, formatDistance, reasonText } from './compose';
 import { estimateDetour } from './detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, placeMatches, preGate, rankCandidates, REPLY_GAP_MS,
+  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, placeMatches, preGate, rankCandidates,
+  releaseOnPass, REPLY_GAP_MS,
 } from './gate';
 import { offset, relativeTo } from './geo';
 import { ModeTracker } from './motion';
@@ -61,8 +62,10 @@ describe('gate', () => {
     const at = (over: Partial<Trip>) => preGate({ angle: 5, along: 800, speedMs: 15 }, { ...ctx, trip: trip({ alerts: 1, lastAlertAt: ctx.now - 30_000, ...over }) });
     // رد على التنبيه قبل ٣٠ ثانية: ٢٠ ثانية تكفي، حتى لو الإعدادات ٤ دقايق
     expect(at({ nextAlertAt: ctx.now - 30_000 + REPLY_GAP_MS })).toBeNull();
-    // ما رد: ننتظر ٣ دقايق
+    // ما رد: ننتظر ٤٥ ثانية، مو ٣ دقايق (برا المدن تفوّت كيلوات)
+    expect(IGNORE_GAP_MS).toBe(45_000);
     expect(at({ nextAlertAt: ctx.now - 30_000 + IGNORE_GAP_MS })).toBe('cooldown');
+    expect(at({ nextAlertAt: ctx.now - 50_000 + IGNORE_GAP_MS })).toBeNull();
   });
   it('لاحقًا وسبق التنبيه', () => {
     const res = checkReminders([
@@ -89,6 +92,49 @@ describe('gate', () => {
     const b = { place: pharmacy, reminders: [rem({ deadline: 5 })], detourSeconds: 120, distance: 900 };
     const c = { place: pharmacy, reminders: [rem()], detourSeconds: 10, distance: 900 };
     expect(rankCandidates([a, b, c])).toEqual([b, c, a]);
+  });
+});
+
+describe('التنبيه عن الغرض مربوط بالمحل', () => {
+  const ctx = { now: 10 * 60_000, settings: { ...DEFAULT_SETTINGS, quietEnabled: false } };
+  const milk = rem({ id: 'milk', title: 'حليب', target: { kind: 'category', categories: ['grocery'] } });
+  const bread = rem({ id: 'bread', title: 'خبز', target: { kind: 'category', categories: ['grocery'] } });
+
+  it('قبل ما تتجاوز المحل: الأغراض ما تنبه عند غيره، والسبب فيه اسم المحل', () => {
+    const t = trip();
+    markAlerted(t, ['milk', 'bread'], { id: 'g1', name: 'الصويا ماركت' });
+    const res = checkReminders([milk, bread], { ...ctx, trip: t });
+    expect(res.eligible).toHaveLength(0);
+    expect(res.excluded[0]).toMatchObject({ reason: 'notified', at: 'الصويا ماركت' });
+    expect(reasonText('notified', { settings: ctx.settings, at: 'الصويا ماركت' })).toBe('نبهناك عن نفس الأغراض عند الصويا ماركت، ننتظر تتجاوزه');
+  });
+
+  it('تجاوزت المحل بدون ما توقف: الأغراض ترجع تنبه عند اللي بعده', () => {
+    const t = trip();
+    markAlerted(t, ['milk', 'bread'], { id: 'g1', name: 'الصويا ماركت' });
+    expect(releaseOnPass(t, 'g1')).toEqual(['milk', 'bread']);
+    expect(checkReminders([milk, bread], { ...ctx, trip: t }).eligible).toHaveLength(2);
+  });
+
+  it('تجاوز محل ما نبهنا عنه ما يغيّر شي', () => {
+    const t = trip();
+    markAlerted(t, ['milk'], { id: 'g1', name: 'الصويا ماركت' });
+    expect(releaseOnPass(t, 'g2')).toEqual([]);
+    expect(t.notified).toEqual({ milk: 'g1' });
+  });
+
+  it('تجاوزت محلين لنفس الغرض: نسكت عنه لين ينتهي المشوار', () => {
+    const t = trip();
+    markAlerted(t, ['milk'], { id: 'g1', name: 'الصويا ماركت' });
+    releaseOnPass(t, 'g1');
+    markAlerted(t, ['milk', 'bread'], { id: 'g2', name: 'أسواق طيبة' });
+    // الخبز أول مرة ينبه، فيرجع؛ الحليب ثاني مرة
+    expect(releaseOnPass(t, 'g2')).toEqual(['bread']);
+    const res = checkReminders([milk, bread], { ...ctx, trip: t });
+    expect(res.eligible.map((r) => r.id)).toEqual(['bread']);
+    expect(res.excluded[0].reason).toBe('passedTwice');
+    // مشوار جديد: يرجع
+    expect(checkReminders([milk], { ...ctx, trip: trip() }).eligible).toHaveLength(1);
   });
 });
 
