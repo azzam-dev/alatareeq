@@ -33,8 +33,7 @@ type ActionHandler = (alertId: string, action: string) => void;
 /** أزرار كل نوع تنبيه (نفس أزرار بطاقة التنبيه داخل التطبيق) */
 const CATEGORIES: Record<string, { identifier: string; buttonTitle: string; foreground?: boolean }[]> = {
   pass: [
-    { identifier: 'go', buttonTitle: 'اذهب', foreground: true }, { identifier: 'done', buttonTitle: 'تم' },
-    { identifier: 'notHere', buttonTitle: 'مو هذا المحل' }, { identifier: 'later', buttonTitle: 'مو بهالمشوار' },
+    { identifier: 'go', buttonTitle: 'اذهب', foreground: true }, { identifier: 'notHere', buttonTitle: 'لا' },
   ],
 };
 
@@ -42,11 +41,15 @@ const CATEGORIES: Record<string, { identifier: string; buttonTitle: string; fore
  * والتطبيق مفتوح بطاقة التنبيه تكفي، فالإشعار ما يطلع كبانر إلا بالخلفية
  * أو لو طلبناه صراحة (زر «جرّب إشعار»). يرجع دالة إلغاء الاشتراك.
  */
-export function setupNotifications(onAction: ActionHandler, onOpenNotes: () => void): () => void {
+export function setupNotifications(onAction: ActionHandler, onOpenNotes: () => void, isDriving: () => boolean): () => void {
   try {
     Notifications.setNotificationHandler({
       handleNotification: async (n) => {
         const show = AppState.currentState !== 'active' || n.request.content.data?.forceShow === true;
+        // إشعار الموعد وأنت تسوق: يروح لمركز الإشعارات بدون بانر ولا صوت
+        if (n.request.content.data?.kind === DEADLINE_KIND && isDriving()) {
+          return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+        }
         // والتطبيق مفتوح ما يروح شيء لمركز الإشعارات، وإلا تتكدس
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
@@ -167,13 +170,21 @@ export function syncDeadlineNotifications(list: DeadlineNotification[]): Promise
 
 // ——— الصوت ———
 
+function speak(text: string) {
+  // على iPhone الإيقاف ثم النطق على طول يضيّع الجملة أحيانًا، فما نوقف إلا لو فيه كلام شغال
+  if (Platform.OS !== 'web' || window.speechSynthesis?.speaking) Speech.stop();
+  Speech.speak(text, { language: 'ar-SA', rate: 1 });
+}
+
+/** زر «جرّب الصوت»: نفس صوت التنبيه، حتى لو «اقرأ التنبيه بصوت» مطفي */
+export function testVoice() {
+  try { speak('أسواق التميمي بعد ٧٠٠ متر، تحويلة دقيقتين. حليب'); } catch { /* تجاهل */ }
+}
+
 export function announce(s: Settings, spoken: string | null) {
   try {
     if (s.sound) Vibration.vibrate([0, 180, 80, 180]);
-    if (s.speak && spoken) {
-      Speech.stop();
-      Speech.speak(spoken, { language: 'ar-SA', rate: 1 });
-    }
+    if (s.speak && spoken) speak(spoken);
   } catch { /* تجاهل */ }
 }
 

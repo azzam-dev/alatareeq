@@ -1,13 +1,9 @@
 import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
-import { brandKey } from '../../../src/core/brandName';
 import { targetLabel } from '../../../src/core/compose';
 import { cleanTitle, joinItems, splitItems } from '../../../src/core/items';
 import { learnFromEdit } from '../../../src/core/learned';
-import { BRANDS } from '../../../src/core/lexicon';
-import { normalize, stems } from '../../../src/core/normalize';
 import type { Priority, Reminder, RemindBefore, SpecificPlace, Target } from '../../../src/core/types';
-import { confirmBrand, type BrandSuggestion } from '../services/brands';
 import { confirmDelete, openPlaceInGoogleMaps } from '../services/device';
 import { store, uid } from '../state/store';
 import { BrandField } from './BrandField';
@@ -29,6 +25,8 @@ export interface Draft {
   raw?: string;
   /** رسالة فوق المحرر، مثل «اختر وين تبي أذكرك» */
   notice?: string;
+  /** اسم محل كتبه وقال «لا» على اقتراحنا: يطلع في «براند أو اسم» يصلحه */
+  brandText?: string;
   donePlace?: SpecificPlace;
   doneAt?: number;
 }
@@ -42,37 +40,24 @@ export function draftFromReminder(r: Reminder): Draft {
 
 type TargetMode = 'category' | 'brand';
 
-function brandFromText(text: string): Target | null {
-  const t = text.trim();
-  if (!t) return null;
-  const n = normalize(t).split(/\s+/).flatMap(stems);
-  const known = BRANDS.find((b) => b.words.some((w) => normalize(w).split(' ').every((part) => n.includes(part))));
-  if (known) return { kind: 'brand', brandId: known.id, label: known.label };
-  return { kind: 'brand', brandId: `name:${t}`, label: t };
-}
-
 export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
   const [title, setTitle] = useState(draft.title);
   const [target, setTarget] = useState<Target | null>(draft.target);
   const [deadline, setDeadline] = useState<number | undefined>(draft.deadline);
   const [priority, setPriority] = useState<Priority>(draft.priority ?? 'normal');
   const [remind, setRemind] = useState<RemindBefore | undefined>(draft.remindBefore);
-  const [mode, setMode] = useState<TargetMode>(draft.target?.kind === 'brand' ? 'brand' : 'category');
-  const [brandText, setBrandText] = useState(draft.target?.kind === 'brand' ? draft.target.label : '');
-  // البراند اللي أكده السيرفر للاسم الحالي، وينحفظ للكل مع الحفظ لو مكتوب صح
-  const [verified, setVerified] = useState<BrandSuggestion | null>(null);
+  const [mode, setMode] = useState<TargetMode>(
+    draft.target?.kind === 'brand' || (!draft.target && draft.brandText) ? 'brand' : 'category');
+  const [brandText, setBrandText] = useState(draft.target?.kind === 'brand' ? draft.target.label : draft.brandText ?? '');
   const items = useMemo(() => splitItems(title), [title]);
 
   const cats = target?.kind === 'category' ? target.categories : [];
-  // القاموس يعرف «باندا» = بنده: نتحقق من الاسم الصحيح، مو من الكتابة («الباندا» محلات اتصالات)
-  const brandQuery = target?.kind === 'brand' && !target.brandId.startsWith('name:') ? target.label : brandText;
 
-  // كل تذكير لازم يكون له محل
+  // كل تذكير لازم يكون له محل، والبراند ما يصير محل إلا بعد «نعم» على «تقصد كذا؟»
   const valid = !!target;
 
   const save = () => {
     if (!target) return;
-    if (target.kind === 'brand' && verified && verified.key === brandKey(brandQuery)) confirmBrand(brandQuery);
     const base = {
       title: cleanTitle(title) || targetLabel(target),
       trigger: 'pass' as const,
@@ -163,19 +148,14 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
                   onSearchName={(q) => {
                     setMode('brand');
                     setBrandText(q);
-                    setTarget(brandFromText(q));
+                    setTarget(null);
                   }}
                 />
               ) : (
                 <BrandField
-                  value={brandText} query={brandQuery} onVerified={setVerified}
-                  onChange={(v) => { setBrandText(v); setTarget(brandFromText(v)); }}
-                  onAccept={(b) => {
-                    // «تقصد» ينحفظ للكل ومعه الخطأ اللي كتبه («جريير» ← جرير)
-                    confirmBrand(brandQuery);
-                    setBrandText(b.name);
-                    setTarget(brandFromText(b.name));
-                  }}
+                  value={brandText} confirmed={target?.kind === 'brand'}
+                  onChange={(v) => { setBrandText(v); setTarget(null); }}
+                  onConfirm={(t) => { setBrandText(t.label); setTarget(t); }}
                 />
               )}
             </>

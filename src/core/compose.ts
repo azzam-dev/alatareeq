@@ -72,6 +72,23 @@ export function whyAlertText(d: { angle: number; detourSeconds: number; approxim
   ].join(' · ');
 }
 
+/**
+ * تنبيه الجوال وأنت تسوق، مختصر (قرار صاحب المشروع ٢٤ ديسمبر ٢٠٢٦): المحل والمسافة وأغراضك بس. التأخير يطلع لو دقيقة أو أكثر،
+ * والبراند باسمه اللي أكده المستخدم («دانكن دونتس»، مو «مقهى · Dunkin' - دانكن»).
+ */
+export function driveAlert(place: Place, distance: number, detourSeconds: number, rs: Reminder[]): { title: string; sub: string; spoken: string } {
+  const brands = new Set(rs.map((r) => (r.target?.kind === 'brand' ? r.target.label : null)));
+  const [brand] = brands;
+  const named = brands.size === 1 ? brand : null;
+  const slow = detourSeconds >= 45;
+  const dist = distance < 1000 ? `${Math.round(distance / 50) * 50} متر` : `${(distance / 1000).toFixed(1).replace(/\.0$/, '')} كيلو`;
+  return {
+    title: named ?? placeTitle(place),
+    sub: [itemsText(rs), ...(slow ? [formatDetour(detourSeconds)] : [])].join(' · '),
+    spoken: `${named ?? placeTitle(place, ' ')} بعد ${dist}${slow ? `، تحويلة ${formatMinutes(detourSeconds)}` : ''}. ${itemsText(rs, 2)}`,
+  };
+}
+
 /** نص مختصر للنطق أثناء القيادة */
 export function spokenAlert(place: Place, distance: number, detourSeconds: number, rs: Reminder[]): string {
   const dist = distance < 1000 ? `${Math.round(distance / 50) * 50} متر` : `${(distance / 1000).toFixed(1)} كيلو`;

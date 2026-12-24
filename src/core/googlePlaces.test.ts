@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { distanceM } from './geo';
 import {
-  categoriesOfTypes, combineGoogleCategories, GOOGLE_MAX_TYPES, GOOGLE_TYPES, googleToTile, googleTypesFor, searchCircles,
+  categoriesOfTypes, combineGoogleCategories, GOOGLE_MAX_TYPES, GOOGLE_TYPES, extraCategory, googleToBrand, googleToTile, googleTypesFor, searchCircle,
   type GooglePlace,
 } from './googlePlaces';
 import { CATEGORIES } from './lexicon';
@@ -48,20 +48,34 @@ describe('أنواع Google لكل فئة', () => {
   });
 });
 
-describe('دوائر البحث في المربع', () => {
-  it('دائرة وحدة حول الوسط', () => {
-    expect(searchCircles(TILE)).toEqual([{ ...tileCenter(TILE), radiusM: TILE_SEARCH_RADIUS_M }]);
-  });
-  it('الأرباع الأربعة تغطي كل نقطة في المربع', () => {
-    const circles = searchCircles(TILE, true);
-    expect(circles).toHaveLength(4);
+describe('طلب واحد لكل مربع', () => {
+  it('دائرة وحدة حول الوسط تغطي زوايا المربع', () => {
+    const c = searchCircle(TILE);
+    expect(c).toEqual({ ...tileCenter(TILE), radiusM: TILE_SEARCH_RADIUS_M });
     const b = tileBounds(TILE);
-    for (let i = 0; i <= 8; i++) {
-      for (let j = 0; j <= 8; j++) {
-        const p = { lat: b.south + ((b.north - b.south) * i) / 8, lon: b.west + ((b.east - b.west) * j) / 8 };
-        expect(circles.some((c) => distanceM(c, p) <= c.radiusM), `${i},${j}`).toBe(true);
-      }
-    }
+    for (const lat of [b.south, b.north]) for (const lon of [b.west, b.east]) expect(distanceM(c, { lat, lon })).toBeLessThanOrEqual(c.radiusM);
+  });
+  it('الطلب الثاني لأكثر فئة تستخدمها بس، ولما يوصل الـ٢٠ بس', () => {
+    // العليا: ٥٩ محل (بقالة ٤٣) ← طلبين، مو ٩
+    expect(extraCategory(['grocery', 'pharmacy', 'fuel', 'bookstore'], 20)).toBe('grocery');
+    // واحد أغلب تذاكيره صيدلية
+    expect(extraCategory(['pharmacy', 'grocery'], 20)).toBe('pharmacy');
+    // الزلفي: ٥ محلات ← طلب واحد
+    expect(extraCategory(['grocery', 'fuel'], 5)).toBeNull();
+    expect(extraCategory(['grocery'], 20)).toBeNull();
+  });
+});
+
+describe('البراند بالاسم من Google', () => {
+  it('الفروع الشغالة بس وبدون تكرار، وتبقى حتى لو نوعها ما نعرفه', () => {
+    const loc = { latitude: LAT, longitude: LON };
+    const got = googleToBrand([
+      { id: '1', displayName: { text: 'دانكن' }, location: loc, types: ['donut_shop', 'coffee_shop'], businessStatus: 'OPERATIONAL' },
+      { id: '1', displayName: { text: 'دانكن' }, location: loc, types: ['coffee_shop'], businessStatus: 'OPERATIONAL' },
+      { id: '2', displayName: { text: 'دانكن سكّر' }, location: loc, types: ['coffee_shop'], businessStatus: 'CLOSED_PERMANENTLY' },
+      { id: '3', displayName: { text: 'محل بدون نوع' }, location: loc, types: ['store'], businessStatus: 'OPERATIONAL' },
+    ]);
+    expect(got.map((p) => [p.id, p.categories])).toEqual([['gp:1', ['cafe']], ['gp:3', []]]);
   });
 });
 
@@ -77,7 +91,7 @@ describe('رد Google ← أماكن المربع', () => {
       ],
     },
     { id: 'b', displayName: { text: 'صيدلية النهدي' }, location: at(-0.002), types: ['pharmacy', 'health'], businessStatus: 'OPERATIONAL' },
-    // نفس المكان من ربعين
+    // نفس المكان من الطلبين
     { id: 'b', displayName: { text: 'صيدلية النهدي' }, location: at(-0.002), types: ['pharmacy', 'health'], businessStatus: 'OPERATIONAL' },
     // أي شك ما يطلع: مغلق نهائيًا، مغلق مؤقتًا، بيفتح بعدين، وبدون حالة
     { id: 'x1', displayName: { text: 'صيدلية سكّرت' }, location: at(0), types: ['pharmacy'], businessStatus: 'CLOSED_PERMANENTLY' },

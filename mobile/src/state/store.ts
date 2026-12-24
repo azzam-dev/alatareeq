@@ -4,14 +4,6 @@ import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
 import { DEFAULT_SETTINGS, type Reminder, type Settings, type SpecificPlace } from '../../../src/core/types';
 
-/** نتيجة «خلصت؟» نعرضها لثواني: وش حصلت ووش باقي */
-export interface GoResult {
-  place: SpecificPlace;
-  done: string[];
-  notDone: string[];
-  at: number;
-}
-
 /** ضغط «اذهب» وننتظر نسأله «خلصت؟» لما يرجع للتطبيق */
 export interface PendingGo {
   alertId: string;
@@ -19,7 +11,7 @@ export interface PendingGo {
   reminderIds: string[];
   at: number;
   /**
-   * ما ضغط «اذهب»: نبهناه ووقف جنب المحل وتحرك (يمكن دخله ويمكن إشارة)، فنسأله «جبت شي؟». أغراضه تبقى تنبه لين يجاوب،
+   * ما ضغط «اذهب»: نبهناه ووقف جنب المحل (يمكن دخله ويمكن إشارة)، فنسأله «جبت شي؟» بعد المشوار. أغراضه تبقى تنبه لين يجاوب،
    * واللي ما يعلّم عليه ما نكتب عنه «ما حصلته»
    */
   stopped?: boolean;
@@ -41,8 +33,6 @@ export interface AppState {
   /** مؤقت، ما ينحفظ على الجهاز */
   learnNotice: LearnNotice | null;
   pendingGo: PendingGo | null;
-  /** مؤقت، ما ينحفظ على الجهاز */
-  goResult: GoResult | null;
   onboarded: boolean;
   /** انقرت البيانات من الجهاز. قبلها ما نحفظ شيء عشان ما نمسح المحفوظ بحالة فاضية */
   hydrated: boolean;
@@ -77,7 +67,7 @@ function splitReminder(r: Reminder): Reminder[] {
 }
 
 const EMPTY: Omit<AppState, 'hydrated'> = {
-  reminders: [], settings: DEFAULT_SETTINGS, learned: {}, learnNotice: null, pendingGo: null, goResult: null, onboarded: false,
+  reminders: [], settings: DEFAULT_SETTINGS, learned: {}, learnNotice: null, pendingGo: null, onboarded: false,
 };
 
 let state: AppState = { ...EMPTY, hydrated: false };
@@ -168,9 +158,6 @@ export const store = {
   },
   setPendingGo(pendingGo: PendingGo | null) {
     store.set((s) => ({ ...s, pendingGo }));
-  },
-  setGoResult(goResult: GoResult | null) {
-    store.set((s) => ({ ...s, goResult }));
   },
   /** يحفظ تفضيل أو يشيله (`null`) */
   setLearned(key: string, place: LearnedPlace | null) {

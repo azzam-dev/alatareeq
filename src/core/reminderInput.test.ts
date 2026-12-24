@@ -148,3 +148,23 @@ describe('توسعة القاموس الثانية', () => {
     expect(input('ابي اشتري حليب بعد ساعتين').target).toEqual(cat('grocery'));
   });
 });
+
+describe('محل بالاسم في الجملة: يتأكد منه المستخدم قبل الحفظ', () => {
+  const brand = (s: string) => inputs(s).map((i) => [i.title, i.target?.kind === 'brand' ? i.target.label : i.target, i.otherwise]);
+  it('«من + اسم» ما نعرفه يبقى براند، مو فئة الغرض', () => {
+    expect(brand('دونات من دنكن')).toEqual([['دونات', 'دنكن', null]]);
+    expect(brand('ابي اشتري دونات من دانكن دونات')).toEqual([['دونات', 'دانكن دونات', null]]);
+    // كانت «أي مطعم»، وترجع لها بس لو قال «لا»
+    expect(brand('ابي برجر من هرفي بكرة')).toEqual([['برجر', 'هرفي', cat('restaurant')]]);
+    expect(brand('ابي قهوة من هاف مليون ضروري')).toEqual([['قهوة', 'هاف مليون', cat('cafe')]]);
+    expect(input('ابي قهوة من هاف مليون ضروري').priority).toBe('high');
+  });
+  it('المعروف كمان ينسأل عنه', () => {
+    expect(brand('ابي قهوة من ستاربكس')).toEqual([['قهوة', 'ستاربكس', cat('cafe')]]);
+  });
+  it('الفئة والناس والوصف مو براند', () => {
+    for (const s of ['خبز من البقالة', 'هدية من امي', 'حليب من النوع الكبير', 'خبز وحليب']) {
+      expect(inputs(s).every((i) => i.target?.kind === 'category' && i.otherwise === undefined), s).toBe(true);
+    }
+  });
+});

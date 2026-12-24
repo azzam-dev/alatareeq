@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import { formatDetour, formatDistance, targetLabel } from '../../../src/core/compose';
 import { DEFAULT_SETTINGS, type Settings } from '../../../src/core/types';
-import { confirmDelete, notificationPermission, notify, requestNotifications, showNotice } from '../services/device';
+import { confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
 import { TRIALS, type TrialId } from '../mock/trials';
 import { engine, useEngine, type CandView } from '../services/engine';
 import { undoClosed, useMyClosed } from '../services/closedPlaces';
@@ -38,7 +38,7 @@ const AHEAD_HINT: Record<Ahead, string> = {
 };
 const aheadOf = (deg: number): Ahead => (deg <= 52 ? 'narrow' : deg <= 70 ? 'normal' : 'wide');
 
-const HOW_IT_WORKS = 'تكتب وش تبي («ابي اشتري خبز وحليب»)، ولما يكون محل مناسب على طريقك وما ياخذ من وقتك كثير ننبهك، وتضغط «اذهب» ونفتح لك الخرائط على المحل.';
+const HOW_IT_WORKS = 'تقول أو تكتب وش تبي («ابي اشتري خبز وحليب»)، ولما يكون محل مناسب على طريقك وما ياخذ من وقتك كثير ننبهك، وتضغط «اذهب» ونفتح لك الخرائط على المحل.';
 
 export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip: () => void }) {
   const s = useStore((st) => st.settings);
@@ -71,7 +71,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
   };
 
   const testNotification = () => {
-    void notify({ alertId: 'test', title: 'على طريقك: أسواق التميمي · ٧٠٠ م', body: '+٢ د · عندك: حليب', category: 'pass', forceShow: true }, 5);
+    void notify({ alertId: 'test', title: 'أسواق التميمي · ٧٠٠ م', body: 'حليب · +٢ د', category: 'pass', forceShow: true }, 5);
     showNotice('بعد ٥ ثواني يطلع إشعار تجريبي', 'تقدر تقفل الشاشة وتشوفه. اسحبه لتحت أو اضغط عليه مطوّل عشان تشوف الأزرار.');
   };
 
@@ -94,7 +94,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
         />
         <PermRow
           label="الإشعارات" perm={notif} onAsk={() => void askNotif()}
-          hint="عشان يوصلك التنبيه ومعه أزرار «اذهب / تم / لاحقًا»."
+          hint="عشان يوصلك التنبيه ومعه أزرار «اذهب / لا»."
         />
         <Btn title="جرّب إشعار بعد ٥ ثواني" onPress={testNotification} disabled={notif !== 'granted'} />
       </View>
@@ -141,6 +141,8 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
       <Text style={S.h2}>وقت التنبيه</Text>
       <View style={S.card}>
         <ToggleRow label="اقرأ التنبيه بصوت" value={s.speak} onChange={(v) => set({ speak: v })} />
+        <Btn title="جرّب الصوت" onPress={testVoice} />
+        <Text style={S.sub}>ما سمعت شي؟ ارفع الصوت وطفّ الوضع الصامت.</Text>
         <ToggleRow label="اهتزاز" value={s.sound} onChange={(v) => set({ sound: v })} />
       </View>
 
@@ -174,7 +176,9 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
       <View style={S.card}>
         <Text style={S.sub}>
           تذاكيرك محفوظة على جوالك بس. وأنت تسوق نرسل لسيرفرنا منطقتك التقريبية (مربع ١٫٥ كم) وأنواع المحلات اللي تحتاجها
-          (مثل صيدلية)، مو التذاكير نفسها، عشان نجيب المحلات القريبة. واسم البراند اللي تكتبه يروح للسيرفر عشان نصححه.
+          (مثل صيدلية)، مو التذاكير نفسها، عشان نجيب المحلات القريبة. ولو كتبت اسم محل (مثل دانكن) نرسل اسمه ومنطقتك
+          (مربع ١٢ كم، أو موقعك لو ما لقيناه فيها) عشان نتأكد منه ونجيب فروعه.
+          ولو قلتها بصوتك، متصفح جوالك هو اللي يحوّل الكلام لنص (ممكن عن طريق Apple أو Google)، وحنا ما نسجّله.
         </Text>
         <Btn title="أضف تذاكير أمثلة" onPress={addSamples} />
         <Btn title="احذف كل بياناتي" kind="danger" onPress={reset} />
@@ -209,7 +213,7 @@ function ClosedPlaces() {
     <>
       <HelpTitle
         title="محلات بلّغت إنها مقفلة"
-        help="ما ننبهك عليها. ولما يبلّغ عن المحل ٣ أشخاص ينشال عند الكل. لو غلطت اضغط ✕ ويرجع."
+        help="ما ننبهك عليها. ولو بلّغت وأنت عند المحل ينشال عند الكل. لو غلطت اضغط ✕ ويرجع."
       />
       <View style={S.card}>
         {list.map(([id, r]) => (
@@ -293,7 +297,7 @@ function TrialTrip() {
     <View style={[S.card, { borderColor: C.brand, borderWidth: 1.5 }]}>
       <HelpTitle
         title="جرّب بدون ما تسوق"
-        help="نمشّيك على شارع العليا في الرياض (٧ كم) أو طريق الملك خالد في بريدة (٨ كم)، والأماكن من TomTom مثل السواقة الحقيقية. أول مرة لكل نوع محل تصرف طلبات قليلة من الرصيد، وبعدها محفوظة."
+        help="نمشّيك على شارع العليا في الرياض (٧ كم) أو طريق الملك خالد في بريدة (٨ كم)، والأماكن من Google مثل السواقة الحقيقية. أول مرة لكل نوع محل تصرف طلبات قليلة من الرصيد، وبعدها محفوظة."
       />
       <View style={[S.row, { justifyContent: 'space-between' }]}>
         <Text style={S.text}>الطريق</Text>

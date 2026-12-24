@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { reminderItems } from '../../../src/core/items';
 import { engine } from '../services/engine';
-import { store, useStore, type GoResult, type PendingGo } from '../state/store';
+import { store, useStore, type PendingGo } from '../state/store';
 import { placeWithBranch } from './format';
 import { Btn, HelpTitle } from './parts';
 import { C, S } from './theme';
@@ -94,22 +94,6 @@ function ClosedLink() {
     <Pressable accessibilityRole="button" hitSlop={8} onPress={() => engine.confirmGo({}, true)} style={{ alignSelf: 'center', paddingTop: 2 }}>
       <Text style={[S.sub, { textDecorationLine: 'underline' }]}>المحل مقفل نهائيًا</Text>
     </Pressable>
-  );
-}
-
-/** بعد الجواب: وش حصلت ووش باقي */
-export function GoResultToast({ result }: { result: GoResult }) {
-  return (
-    <View style={styles.card} accessibilityRole="alert">
-      <Text style={S.sub}>{placeWithBranch(result.place)}</Text>
-      {result.done.length > 0 && (
-        <Text style={[S.text, { color: C.brand, fontWeight: '700' }]}>✓ حصلت: {result.done.join('، ')}</Text>
-      )}
-      {result.notDone.length > 0 && (
-        <Text style={[S.text, { color: C.warn, fontWeight: '700' }]}>⏳ باقي: {result.notDone.join('، ')}</Text>
-      )}
-      <Btn title="تمام" onPress={() => store.setGoResult(null)} />
-    </View>
   );
 }
 

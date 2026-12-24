@@ -1,20 +1,25 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { targetLabel } from '../../../src/core/compose';
+import { joinItems } from '../../../src/core/items';
 import { parseReminder } from '../../../src/core/parser';
-import { toReminderInputs } from '../../../src/core/reminderInput';
-import type { Reminder } from '../../../src/core/types';
+import { toReminderInputs, type ReminderInput } from '../../../src/core/reminderInput';
+import type { Reminder, Target } from '../../../src/core/types';
+import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
+import { BrandAsk, useBrandCheck } from './BrandAsk';
 import { Btn, HelpTitle } from './parts';
 import type { Draft } from './ReminderEditor';
 import { EXAMPLES } from './samples';
 import { C, S } from './theme';
 
+const OTHER_PLACE = 'اكتب اسم المحل بشكل ثاني، أو اختر نوعه من «فئة».';
 export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير اللي لها محل. اختر وين تبي أذكرك.';
 
 /**
  * نافذة الإضافة من زر + تحت. لو فهمنا الغرض ومكانه نحفظ مباشرة،
  * وإلا نفتح المحرر يختار فيه المستخدم وين («أتصل على أبوي» ما ينحفظ بدون محل).
+ * لو فيها اسم محل («دونات من دنكن») نسأله «تقصد: دانكن دونتس؟» أول، و«لا» تفتح المحرر.
  */
 export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   onClose: () => void;
@@ -23,12 +28,45 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   onNeedPlace: (d: Draft) => void;
 }) {
   const [text, setText] = useState('');
+  const { check, ask, reset } = useBrandCheck();
+  /** نص جديد (كتابة أو صوت) يلغي سؤال البراند اللي قبله */
+  const edit = (v: string) => { setText(v); setWaiting(null); reset(); };
+  const voice = useVoiceInput(edit);
+  /** جملة فيها براند، تنتظر «نعم» أو «لا» */
+  const [waiting, setWaiting] = useState<{ raw: string; inputs: ReminderInput[] } | null>(null);
 
   const submit = () => {
     const raw = text.trim();
-    if (!raw) return;
+    // سألناه «تقصد كذا؟» وننتظر جوابه (Enter مرة ثانية ما يعيد السؤال)
+    if (!raw || waiting) return;
+    voice.cancel();
     // كل غرض تذكير مستقل: اللي له محل ينحفظ، وأول واحد بدون محل يفتح المحرر
     const inputs = toReminderInputs(parseReminder(raw), raw, store.get().learned);
+    const brand = inputs.find((i) => i.otherwise !== undefined)?.target;
+    if (brand?.kind === 'brand') {
+      setWaiting({ raw, inputs });
+      void ask(brand.label);
+      return;
+    }
+    add(raw, inputs);
+  };
+
+  const yes = (target: Target) => {
+    if (waiting) add(waiting.raw, waiting.inputs.map((i) => (i.otherwise === undefined ? i : { ...i, target })));
+  };
+
+  const no = () => {
+    if (!waiting || !check) return;
+    const { raw, inputs } = waiting;
+    const [first] = inputs;
+    onNeedPlace({
+      title: joinItems(inputs.map((i) => i.title).filter(Boolean)), raw, deadline: first.deadline, priority: first.priority,
+      // غرض واحد نعرف فئته («برجر» ← مطعم): تطلع مختارة، ويقدر يصلح الاسم
+      target: (inputs.length === 1 && first.otherwise) || null, brandText: check.text, notice: OTHER_PLACE,
+    });
+  };
+
+  const add = (raw: string, inputs: ReminderInput[]) => {
     const now = Date.now();
     const saved: Reminder[] = inputs.filter((i) => !i.needsPlace).map((i) => ({
       id: uid(), status: 'active', createdAt: now, raw, trigger: 'pass',
@@ -50,12 +88,22 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
         <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <HelpTitle title="وش تبي تتذكر؟" help="اكتبها زي ما تقولها، أو اضغط المايك في لوحة المفاتيح وقلها بصوتك." />
+          <HelpTitle title="وش تبي تتذكر؟" help={voiceSupported
+            ? 'اضغط «قلها» وتكلم، ولما يطلع كلامك صح اضغط «أضف». أو اضغط على الخانة واكتبها.'
+            : 'اكتبها زي ما تقولها، أو اضغط المايك في لوحة المفاتيح وقلها بصوتك.'} />
           <TextInput
-            autoFocus style={S.input} value={text} onChangeText={setText} onSubmitEditing={submit}
-            returnKeyType="send" placeholder={EXAMPLES[0]} placeholderTextColor={C.sub}
+            autoFocus={!voiceSupported} style={S.input} value={text} onChangeText={(v) => { voice.cancel(); edit(v); }} onSubmitEditing={submit}
+            returnKeyType="send" placeholder={voice.listening ? 'أسمعك…' : EXAMPLES[0]} placeholderTextColor={C.sub}
           />
-          <Btn title="أضف" kind="primary" onPress={submit} disabled={!text.trim()} />
+          {waiting && check
+            ? <BrandAsk check={check} onYes={yes} onNo={no} onRetry={() => void ask(check.text)} />
+            : voice.listening ? <Btn title="⏹ خلصت" kind="primary" onPress={voice.finish} /> : (
+              <View style={S.row}>
+                {voiceSupported && <Btn title={text.trim() ? '🎤 قلها من جديد' : '🎤 قلها'} kind={text.trim() ? 'normal' : 'primary'} onPress={voice.start} flex />}
+                <Btn title="أضف" kind={voiceSupported && !text.trim() ? 'normal' : 'primary'} onPress={submit} disabled={!text.trim()} flex />
+              </View>
+            )}
+          {voice.error && <Text style={S.note}>{voice.error}</Text>}
         </View>
       </KeyboardAvoidingView>
     </Modal>

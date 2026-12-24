@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import {
-  formatDetour, formatDistance, itemsText, placeTitle, reasonText, spokenAlert, whyAlertText,
+  driveAlert, formatDistance, itemsText, placeTitle, reasonText, whyAlertText,
 } from '../../../src/core/compose';
 import { estimateDetourFallback, type DetourResult } from '../../../src/core/detour';
 import {
@@ -10,19 +10,21 @@ import {
   sortReminders, STOP_NEAR_M, STOP_NEAR_MS,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
+import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, relativeTo, type LatLon, type Relative } from '../../../src/core/geo';
 import { joinItems, reminderItems } from '../../../src/core/items';
-import { BRAND_BY_ID } from '../../../src/core/lexicon';
-import { KinematicsTracker, ModeTracker, type Sample } from '../../../src/core/motion';
+import { KinematicsTracker, ModeTracker, TRIP_END_MS, type Sample } from '../../../src/core/motion';
 import { hasPlaceSource } from '../../../src/core/placeTiles';
 import type { CategoryId, EngineMode, Place, Reminder, Settings, SpecificPlace, SuppressReason, Trip } from '../../../src/core/types';
 import { TRIALS, type TrialId } from '../mock/trials';
-import { store, uid } from '../state/store';
+import { store, uid, type PendingGo } from '../state/store';
 import { announce, dismissNotification, dismissStaleNotifications, notify, openInGoogleMaps } from './device';
+import { brandPlaces } from './brandPlaces';
 import { tilePlaces } from './places';
 import { RoutePlayer } from './routePlayer';
 import { isClosed, reportClosed } from './closedPlaces';
 import { tripLog } from './tripLog';
+import { keepScreenOn } from './webDrive';
 
 /** pass = على طريقك */
 export type AlertKind = 'pass';
@@ -30,11 +32,11 @@ export type AlertKind = 'pass';
 export interface ActiveAlert {
   id: string;
   kind: AlertKind;
-  label: string;
+  /** «أقرب بديل» بس. تنبيه الطريق العادي بدون عنوان */
+  label?: string;
   title: string;
   distanceText?: string;
   sub: string;
-  why?: string;
   place?: Place;
   reminderIds: string[];
   createdAt: number;
@@ -53,8 +55,10 @@ interface CandState {
   detour?: DetourResult;
   reason?: SuppressReason;
   alertId?: string;
-  /** التذاكير اللي نبهنا عنها عند هالمحل، عشان لو وقفت عنده نعتبرك جبتها */
+  /** التذاكير اللي نبهنا عنها عند هالمحل، عشان لو وقفت عنده نسألك عنها */
   alertedIds?: string[];
+  /** اسم المحل مثل ما طلع في التنبيه */
+  alertTitle?: string;
   /** اسم المحل اللي يخص السبب (نبهناك عنده، وقفت عنده) */
   reasonAt?: string;
   responded?: boolean;
@@ -113,6 +117,11 @@ const AT_PLACE_M = 150;
 const STALE_REAL_MS = 15 * 60_000;
 /** التنبيهات كلها خانة وحدة في مركز الإشعارات: الجديد يستبدل القديم */
 const DRIVE_NOTIFICATION = 'alatareeq:drive';
+/** الشاشة تبقى شغالة وأنت تسوق، وهالمدة بعد آخر حركة (إشارة أو وقفة، أو توك فتحت التطبيق) */
+const AWAKE_MS = 10 * 60_000;
+const SWEEP_MS = 10_000;
+/** ما وصل موقع هالمدة: نعتبرك واقف */
+const SILENT_MS = 20_000;
 /** بعدها بدون أي موقع نقول للمستخدم */
 const FIX_WAIT_MS = 20_000;
 
@@ -134,10 +143,14 @@ class Engine {
   private run = 0;
   private lastPos: LatLon | null = null;
   private lastT = 0;
+  /** آخر حركة، أو بداية المراقبة (للشاشة) */
+  private activeAt = 0;
   /** واقف جنب محل نبهناك عنه من متى (`watchStop`) */
   private stopNear: { placeId: string; since: number; done: boolean } | null = null;
-  /** وقفت عند محل نبهناك عنه: أول ما تتحرك نسألك «جبت شي؟» (`askIfMoved`) */
-  private askOnMove: { alertId: string; place: SpecificPlace; reminderIds: string[] } | null = null;
+  /** أسئلة «رحت له؟» و«جبت شي؟» اللي تنتظر دورها بعد `pendingGo` */
+  private asks: PendingGo[] = [];
+  /** كم مرة مرّ `sweepTimer` بدون موقع جديد (الجوال واقف أو GPS ضايع). مو بالساعة: المؤقت يوقف والتطبيق بالخلفية */
+  private silentTicks = 0;
   private alerts: ActiveAlert[] = [];
   private sweepTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -160,7 +173,7 @@ class Engine {
   /** مرة وحدة عند تشغيل التطبيق: ننهي التنبيهات اللي فات وقتها حتى لو وقف الموقع */
   init() {
     if (this.sweepTimer) return;
-    this.sweepTimer = setInterval(() => this.sweepAlerts(), 10_000);
+    this.sweepTimer = setInterval(() => { this.sweepAlerts(); this.syncScreen(); this.checkSilence(); }, SWEEP_MS);
     // إشعارات جلسة سابقة ما لها تنبيه شغال
     void dismissStaleNotifications([]);
     AppState.addEventListener('change', (st) => {
@@ -183,6 +196,21 @@ class Engine {
       if (a.expiresAt === undefined) continue;
       if (engineNow >= a.expiresAt || now - a.createdAt >= STALE_REAL_MS) this.respond(a.id, 'ignored');
     }
+  }
+
+  /** في Expo Go الموقع ما يوصل وأنت واقف (`distanceInterval`)، فبدون هذا تبقى «تسوق» وأسئلة نهاية المشوار ما تطلع */
+  private checkSilence() {
+    if (this.status.source !== 'gps') return;
+    this.silentTicks++;
+    if (this.trip && this.silentTicks * SWEEP_MS >= TRIP_END_MS) {
+      this.modes.forceEnd();
+      this.finishTrip();
+      this.emit({ speed: 0, mode: 'stationary', candidates: [] });
+    } else if (this.silentTicks * SWEEP_MS >= SILENT_MS && this.status.speed > 0) this.emit({ speed: 0 });
+  }
+
+  private syncScreen() {
+    keepScreenOn(this.status.source !== 'none' && Date.now() - this.activeAt < AWAKE_MS);
   }
 
   /** في المشوار التجريبي نتجاهل ساعات الهدوء عشان تقدر تجربه بأي وقت */
@@ -250,6 +278,8 @@ class Engine {
 
   private watchingStarted(run: number) {
     this.emit({ source: 'gps', gpsError: null, waitingFix: true, test: null });
+    this.activeAt = Date.now();
+    this.syncScreen();
     // رسالة بس لو ما وصل موقع (مو انتهاء تنبيه)، وتنشال مع أول موقع
     setTimeout(() => {
       if (run === this.run && this.status.waitingFix) {
@@ -273,6 +303,8 @@ class Engine {
     this.emit({ source: 'test', gpsError: null, waitingFix: false, test: { progress: 0, multiplier, trial }, candidates: [] });
     this.player = new RoutePlayer(TRIALS[trial].route, (s) => this.ingest(s), () => this.stopTest());
     this.player.start(multiplier);
+    this.activeAt = Date.now();
+    this.syncScreen();
   }
 
   setTestSpeed(m: number) {
@@ -301,6 +333,7 @@ class Engine {
     if (this.modes.forceEnd() && this.trip) this.finishTrip();
     this.cands.clear();
     this.lastPos = null;
+    keepScreenOn(false);
     this.emit({ source: 'none', mode: 'idle', waitingFix: false, candidates: [], test: null, speed: 0, nearbyCount: 0, position: null, nearbyPlaces: [] });
   }
 
@@ -314,23 +347,28 @@ class Engine {
     // اللي تنتظر جواب «رحت له؟» بعد «اذهب» ما تنبه، وإلا يطلع تنبيه عن نفس المحل وأنت عنده.
     // سؤال «وقفت عند…» ما يوقفها: لو كانت إشارة ما نبي تفوتك
     const pg = store.get().pendingGo;
-    const waiting = pg && !pg.stopped ? pg.reminderIds : [];
+    const waiting = [...(pg ? [pg] : []), ...this.asks].filter((a) => !a.stopped).flatMap((a) => a.reminderIds);
     const placeRems = reminders.filter((r) => r.status === 'active' && r.target && !waiting.includes(r.id));
 
     if (this.trip && this.lastPos) this.trip.distanceM += distanceM(this.lastPos, me);
     this.lastPos = me;
     this.lastT = s.t;
+    this.silentTicks = 0;
 
     const approaching = [...this.cands.values()].some((c) => c.status === 'pending');
     const step = this.modes.step({ t: s.t, speed, hasPlaceReminders: placeRems.length > 0, approaching, cooldownUntil: this.cooldownUntil });
     if (step.tripStarted) this.beginTrip(s.t, placeRems);
     if (step.tripEnded) this.finishTrip();
     if (this.trip) tripLog.point(s.t, s.lat, s.lon, speed, heading);
+    if (speed >= MOVING_MS) {
+      this.activeAt = Date.now();
+      this.syncScreen();
+    }
     if (this.trip) this.watchStop(me, speed, s.t);
-    this.askIfMoved(speed);
+    this.nextAsk();
 
     // وأنت تسوق (أو في المشوار التجريبي) نطلب مربعات الطريق اللي قدامك لأنواع تذاكيرك، وتوصل مع المواقع الجاية
-    if (this.status.source !== 'none') tilePlaces.want(me, heading, categoriesOf(placeRems));
+    if (this.status.source !== 'none') wantPlaces(me, heading, placeRems);
     const places = this.placesFor(placeRems, me);
     if (this.trip && heading !== null && speed >= 3) {
       this.checkPassBy(me, heading, speed, s.t, placeRems, places, settings);
@@ -361,7 +399,7 @@ class Engine {
         out.push({ id: `sp:${p.id}`, name: p.name, lat: p.lat, lon: p.lon, categories: [], brands: [] });
       }
     }
-    for (const p of tilePlaces.near(me, PLACES_RADIUS_M)) {
+    for (const p of nearby(me, PLACES_RADIUS_M)) {
       if (rems.some((r) => placeMatches(r, p))) out.push(p);
     }
     return out.filter((p) => !this.hiddenPlaces.has(p.id) && !isClosed(p));
@@ -396,8 +434,8 @@ class Engine {
   }
 
   /**
-   * نبهناك عن محل ووقفت جنبه (`STOP_NEAR_M`) مدة `STOP_NEAR_MS`: يمكن دخلته ويمكن إشارة، فما نقرر. نحفظ السؤال (`askOnMove`)
-   * وأول ما تتحرك يطلع «وقفت عند…، جبت شي؟». السؤال يعيش بعد نهاية المشوار، لأن الوقوف ٣ دقايق داخل المحل ينهيه.
+   * نبهناك عن محل ووقفت جنبه (`STOP_NEAR_M`) مدة `STOP_NEAR_MS`: يمكن دخلته ويمكن إشارة، فما نقرر. نحفظ السؤال
+   * «وقفت عنده، جبت شي؟» ويطلع لما يخلص المشوار (`askReady`)، مو وأنت تسوق.
    */
   private watchStop(me: LatLon, speed: number, t: number) {
     const near = speed < MOVING_MS
@@ -407,20 +445,27 @@ class Engine {
     if (this.stopNear?.placeId !== near.place.id) { this.stopNear = { placeId: near.place.id, since: t, done: false }; return; }
     if (this.stopNear.done || t - this.stopNear.since < STOP_NEAR_MS) return;
     this.stopNear.done = true;
-    const name = placeTitle(near.place);
-    this.askOnMove = { alertId: near.alertId!, place: specificOf(near.place, name), reminderIds: [...near.alertedIds!] };
-    tripLog.event(t, 'stopped', `وقفت عند ${name}، نسألك لما تتحرك`);
+    const name = near.alertTitle ?? placeTitle(near.place);
+    tripLog.event(t, 'stopped', `وقفت عند ${name}، نسألك لما يخلص المشوار`);
+    // عندنا سؤال عن نفس الأغراض (ضغط «اذهب» لهالمحل): يكفي واحد
+    const pg = store.get().pendingGo;
+    if ([...(pg ? [pg] : []), ...this.asks].some((a) => a.reminderIds.some((id) => near.alertedIds!.includes(id)))) return;
+    this.asks.push({ alertId: near.alertId!, place: specificOf(near.place, name), reminderIds: [...near.alertedIds!], at: Date.now(), stopped: true });
   }
 
-  /** تحركت بعد ما وقفت عند محل نبهناك عنه: «جبت شي؟» (إلا لو فيه سؤال «رحت له؟» ينتظر) */
-  private askIfMoved(speed: number) {
-    if (!this.askOnMove || speed < MOVING_MS) return;
-    const ask = this.askOnMove;
-    this.askOnMove = null;
-    if (store.get().pendingGo) return;
-    const active = store.get().reminders.filter((r) => ask.reminderIds.includes(r.id) && r.status === 'active');
-    if (!active.length) return;
-    store.setPendingGo({ ...ask, reminderIds: active.map((r) => r.id), at: Date.now(), stopped: true });
+  /** السؤال الجاي بعد ما ينجاوب اللي قبله. الواجهة تعرضه بـ `askReady` */
+  private nextAsk() {
+    while (!store.get().pendingGo && this.asks.length) {
+      const ask = this.asks.shift()!;
+      const active = store.get().reminders.filter((r) => ask.reminderIds.includes(r.id) && r.status === 'active');
+      if (active.length) store.setPendingGo({ ...ask, reminderIds: active.map((r) => r.id) });
+    }
+  }
+
+  private dropStopAsks(match: (a: PendingGo) => boolean) {
+    this.asks = this.asks.filter((a) => !a.stopped || !match(a));
+    const pg = store.get().pendingGo;
+    if (pg?.stopped && match(pg)) store.setPendingGo(null);
   }
 
   // ——— التنبيه عند المرور ———
@@ -478,6 +523,7 @@ class Engine {
     const trip = this.trip!;
     const c = this.cands.get(best.place.id)!;
     const rems = sortReminders(best.reminders);
+    const text = driveAlert(best.place, best.distance, best.detourSeconds, rems);
     const alertId = uid();
     trip.alerts += 1;
     trip.lastAlertAt = t;
@@ -485,27 +531,24 @@ class Engine {
     trip.nextAlertAt = t + IGNORE_GAP_MS;
     // مربوط بالمحل: لو تجاوزته بدون ما توقف ترجع الأغراض تنبه عند اللي بعده (`onPassed`)
     markAlerted(trip, rems.map((r) => r.id), { id: best.place.id, name: placeTitle(best.place) });
-    // سؤال «وقفت عند…» عن نفس الأغراض ما جاوبته: التنبيه الجديد يغني عنه (فيه «تم»)
-    const pg = store.get().pendingGo;
-    if (pg?.stopped && pg.reminderIds.some((id) => rems.some((r) => r.id === id))) store.setPendingGo(null);
+    // سؤال «وقفت عند…» عن نفس الأغراض: التنبيه الجديد يغني عنه
+    this.dropStopAsks((a) => a.reminderIds.some((id) => rems.some((r) => r.id === id)));
     this.cooldownUntil = t + 45_000;
     c.status = 'alerted';
     c.alertId = alertId;
     c.alertedIds = rems.map((r) => r.id);
+    c.alertTitle = text.title;
     store.updateReminders(rems.map((r) => r.id), () => ({ lastNotifiedAt: Date.now() }));
 
     const why = whyAlertText({ angle: c.rel.angle, detourSeconds: best.detourSeconds, approximate: !!c.detour?.approximate, settings, alertNo: trip.alerts });
     const alert: ActiveAlert = {
-      id: alertId, kind: 'pass', label: 'على طريقك', title: placeTitle(best.place),
-      distanceText: formatDistance(best.distance),
-      sub: `${formatDetour(best.detourSeconds)} · عندك: ${itemsText(rems)}`,
-      why, place: best.place, reminderIds: rems.map((r) => r.id), createdAt: Date.now(),
+      id: alertId, kind: 'pass', title: text.title, distanceText: formatDistance(best.distance), sub: text.sub, place: best.place, reminderIds: rems.map((r) => r.id), createdAt: Date.now(),
     };
     tripLog.alert({
       t, id: alertId, placeId: best.place.id, title: alert.title, items: itemsText(rems),
       distance: Math.round(best.distance), detour: best.detourSeconds, why,
     });
-    this.pushAlert(alert, spokenAlert(best.place, best.distance, best.detourSeconds, rems));
+    this.pushAlert(alert, text.spoken);
   }
 
   /**
@@ -531,7 +574,7 @@ class Engine {
     a.notifId = DRIVE_NOTIFICATION;
     this.alerts.push(a);
     announce(this.settings(), spoken);
-    void notify({ alertId: a.id, identifier: a.notifId, title: `${a.label}: ${a.title}${a.distanceText ? ` · ${a.distanceText}` : ''}`, body: a.sub, category: a.kind });
+    void notify({ alertId: a.id, identifier: a.notifId, title: `${a.label ? `${a.label}: ` : ''}${a.title}${a.distanceText ? ` · ${a.distanceText}` : ''}`, body: a.sub, category: a.kind });
     this.emit();
   }
 
@@ -551,10 +594,15 @@ class Engine {
       if (trip) trip.nextAlertAt = Math.min(trip.nextAlertAt ?? Infinity, this.engineNow() + REPLY_GAP_MS);
     }
 
+    // رديت على المحل نفسه: ما نسألك عنه بعدين
+    if (action !== 'ignored') this.dropStopAsks((x) => x.alertId === alertId);
+
     switch (action) {
       case 'go':
         if (a.place) {
           // قبل فتح الخرائط: في المتصفح ممكن تنقفل الصفحة، ولما يرجع للتطبيق نسأله «خلصت؟»
+          const old = store.get().pendingGo;
+          if (old && old.alertId !== alertId) this.asks.unshift(old);
           store.setPendingGo({ alertId, place: specificOf(a.place, a.title), reminderIds: ids, at: Date.now() });
           openInGoogleMaps(a.place);
         }
@@ -596,9 +644,10 @@ class Engine {
    */
   private offerAlternative(reminderIds: string[], from: LatLon, retry = true) {
     const rems = store.get().reminders.filter((r) => reminderIds.includes(r.id) && r.status === 'active' && r.target);
-    if (!rems.length || this.alerts.length || store.get().pendingGo) return;
+    const pg = store.get().pendingGo;
+    if (!rems.length || this.alerts.length || (pg && !pg.stopped)) return;
     const me = this.lastPos ?? from;
-    tilePlaces.want(me, null, categoriesOf(rems));
+    wantPlaces(me, null, rems);
     const best = this.placesFor(rems, me)
       .map((place) => ({ place, d: distanceM(me, place) }))
       .filter((x) => x.d <= ALT_RADIUS_M)
@@ -612,7 +661,7 @@ class Engine {
     tripLog.event(this.engineNow(), 'alt', `أقرب بديل: ${title}`);
     this.pushAlert({
       id: uid(), kind: 'pass', label: 'أقرب بديل', title, distanceText: formatDistance(best.d),
-      sub: `عندك: ${itemsText(matched)}`, place: best.place, reminderIds: matched.map((r) => r.id), createdAt: Date.now(),
+      sub: itemsText(matched), place: best.place, reminderIds: matched.map((r) => r.id), createdAt: Date.now(),
     }, `أقرب بديل: ${title}`, ALT_TTL_MS);
   }
 
@@ -631,15 +680,11 @@ class Engine {
     }
     const now = Date.now();
     const active = store.get().reminders.filter((r) => p.reminderIds.includes(r.id) && r.status === 'active');
-    const got: string[] = [];
-    const left: string[] = [];
     const notDone: string[] = [];
     for (const r of active) {
       const items = reminderItems(r.title);
       const yes = items.filter((i) => found[r.id]?.includes(i));
       const no = items.filter((i) => !found[r.id]?.includes(i));
-      got.push(...yes);
-      left.push(...no);
       if (!no.length) {
         store.updateReminder(r.id, { status: 'done', doneAt: now, donePlace: p.place, notFoundAt: undefined });
         continue;
@@ -671,8 +716,8 @@ class Engine {
         c.responded = false;
       }
     }
-    if (active.length) store.setGoResult({ place: p.place, done: got, notDone: left, at: now });
     store.setPendingGo(null);
+    this.nextAsk();
     // لقيته مسكّر وأنت عنده: أقرب بديل للي باقي
     if (closed && notDone.length) this.offerAlternative(notDone, p.place);
     this.emit();
@@ -696,18 +741,41 @@ function specificOf(p: Place, title: string): SpecificPlace {
   return { id: p.id, name: title, lat: p.lat, lon: p.lon, branch: p.branch };
 }
 
-/** أنواع المحلات اللي تحتاجها التذاكير: الفئات، وفئة البراند المعروف (النهدي ← صيدلية) */
+/** الأماكن الناقصة حول طريقك: الفئات بطلب واحد لكل مربع (الأكثر استخدامًا أول)، وكل براند باسمه لحاله */
+function wantPlaces(me: LatLon, heading: number | null, rems: Reminder[]) {
+  tilePlaces.want(me, heading, rankCategories(categoriesOf(rems), store.get().reminders));
+  brandPlaces.want(me, heading, rems);
+}
+
+/** أماكن الفئات وفروع البراندات، والمحل اللي في الاثنين («بنده» بقالة وبراند) مرة وحدة */
+function nearby(me: LatLon, radiusM: number): Place[] {
+  const byId = new Map(tilePlaces.near(me, radiusM).map((p) => [p.id, p]));
+  for (const p of brandPlaces.near(me, radiusM)) {
+    const have = byId.get(p.id);
+    byId.set(p.id, have ? { ...have, brands: [...new Set([...have.brands, ...p.brands])] } : p);
+  }
+  return [...byId.values()];
+}
+
+/** فئات التذاكير. البراند ما يطلب فئته: أغلب فروع جرير عند Google «إلكترونيات» مو «مكتبة» */
 function categoriesOf(rems: Reminder[]): CategoryId[] {
   const out = new Set<CategoryId>();
-  for (const r of rems) {
-    const t = r.target;
-    if (t?.kind === 'category') t.categories.forEach((c) => out.add(c));
-    else if (t?.kind === 'brand') {
-      const c = BRAND_BY_ID[t.brandId]?.category;
-      if (c) out.add(c);
-    }
-  }
+  for (const r of rems) if (r.target?.kind === 'category') r.target.categories.forEach((c) => out.add(c));
   return [...out].filter(hasPlaceSource);
+}
+
+/**
+ * أسئلة «رحت له؟» و«جبت شي؟» ما تطلع وأنت تسوق (قرار صاحب المشروع ٢٤ ديسمبر ٢٠٢٦): بعد ما يخلص المشوار، أو وأنت واقف عند
+ * المحل اللي ضغطت له «اذهب».
+ */
+export function askReady(st: EngineStatus, p: PendingGo): boolean {
+  if (isMoving(st) || (st.waitingFix && !st.gpsError)) return false;
+  if (!st.trip) return true;
+  return !p.stopped && !!st.position && distanceM(st.position, p.place) <= AT_PLACE_M;
+}
+
+export function isMoving(st: EngineStatus): boolean {
+  return st.speed >= MOVING_MS;
 }
 
 export const engine = new Engine();

@@ -2,7 +2,7 @@ import { cleanTitle, splitItems } from './items';
 import { learnedTarget, type Learned } from './learned';
 import { ITEM_CATEGORIES } from './lexicon';
 import { stems, tokenize } from './normalize';
-import type { ParsedReminder } from './parser';
+import { storeAfterFrom, type ParsedReminder } from './parser';
 import { hasPlaceSource } from './placeTiles';
 import { priorityFromText, stripPriority } from './priority';
 import type { CategoryId, Priority, Target } from './types';
@@ -18,6 +18,8 @@ export interface ReminderInput {
   needsPlace: boolean;
   /** المحل من تفضيل المستخدم (`learned.ts`)، مو من القاموس */
   learned?: true;
+  /** براند مكتوب في الجملة: لازم المستخدم يأكده («تقصد: دانكن؟») قبل ما ينحفظ، ولو قال «لا» هذا المحل من القاموس (أو ما فيه) */
+  otherwise?: Target | null;
 }
 
 function endOfDay(ts: number): number {
@@ -54,11 +56,16 @@ function supported(target: Target | null): Target | null {
  */
 export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learned = {}): ReminderInput[] {
   const title = stripPriority(p.title);
-  const explicit = p.target && !p.inferred ? supported(p.target) : null;
+  let explicit = p.target && !p.inferred ? supported(p.target) : null;
   let fallback = supported(p.target);
   if (!fallback) {
     const categories = categoriesFor(title);
     if (categories.length) fallback = { kind: 'category', categories };
+  }
+  // «دونات من دنكن»: محل بالاسم ما نعرفه. القاموس يعطي فئة الغرض بس لو المستخدم قال «لا»
+  if (!explicit) {
+    const label = storeAfterFrom(stripPriority(raw));
+    if (label) explicit = { kind: 'brand', brandId: `name:${label}`, label };
   }
   let deadline: number | undefined;
   if (p.deadline !== undefined) deadline = p.deadline;
@@ -69,7 +76,12 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
   const priority = priorityFromText(raw);
   const one = (itemTitle: string, target: Target | null): ReminderInput => ({
     title: itemTitle, target, deadline, priority, needsPlace: !target,
+    ...(target?.kind === 'brand' && target === explicit ? { otherwise: byItem(itemTitle) } : {}),
   });
+  const byItem = (itemTitle: string): Target | null => {
+    const categories = categoriesFor(itemTitle);
+    return categories.length ? { kind: 'category', categories } : null;
+  };
   // تفضيل المستخدم يغلب القاموس، والمحل الصريح في الجملة يغلبه
   const fromLearned = (itemTitle: string): ReminderInput | null => {
     const t = explicit ? null : learnedTarget(learned, itemTitle);

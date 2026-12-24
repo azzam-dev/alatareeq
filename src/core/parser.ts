@@ -101,6 +101,37 @@ function placeAt(toks: Tok[], i: number, allowFree: boolean): PlaceHit | null {
   return { target: { kind: 'brand', brandId: `name:${label}`, label }, match: { start: i, end: k } };
 }
 
+/** بعد «من» وهي مو محل: أشخاص وأماكن ما ينشرى منها ووصف («هدية من أمي»، «حليب من النوع الكبير») */
+const NOT_STORES = new Set([
+  'امي', 'ابوي', 'ابي', 'اخوي', 'اختي', 'زوجتي', 'زوجي', 'ولدي', 'بنتي', 'خالي', 'خالتي', 'عمي', 'عمتي', 'جدي', 'جدتي', 'صديقي', 'خويي',
+  'جاري', 'زميلي', 'بيت', 'بيتنا', 'مدرسه', 'دوام', 'شغل', 'عمل', 'مكتب', 'جامعه', 'مطار', 'مزرعه', 'استراحه', 'نوع', 'حجم', 'هنا', 'هناك',
+  'عندي', 'عندنا', 'عنده', 'فضلك', 'غير', 'اي', 'كل', 'اول', 'جديد', 'هذا', 'هذي', 'ذا', 'شارع', 'طريق', 'حي',
+]);
+
+/**
+ * اسم المحل بعد «من» لو ما نعرفه («دونات من دنكن»، «برجر من هرفي»)، بكلامه مثل ما كتبه. لتطبيق الجوال: المستخدم يأكد الاسم
+ * قبل ما ينحفظ، فالتخمين الغلط ما يضر.
+ */
+export function storeAfterFrom(text: string): string | null {
+  const toks = tokenize(text.trim());
+  const at = toks.findIndex((t) => t.norm === 'من');
+  if (at < 0) return null;
+  let i = at + 1;
+  while (['عند', 'محل', 'محلات'].includes(toks[i]?.norm)) i++;
+  const words: string[] = [];
+  for (; i < toks.length && words.length < 3; i++) {
+    const t = toks[i];
+    if (!t.norm || isStop(t.norm) || parseTime([t], new Date())) break;
+    // «من دانكن دونات» اسم، و«من هرفي وخبز» غرض ثاني
+    if (isItemWord(t.norm) && (!words.length || t.norm.startsWith('و'))) break;
+    if (!words.length && stems(t.norm).some((s) => NOT_STORES.has(s))) break;
+    words.push(t.orig.replace(/[،,.؟?!]+$/, ''));
+    if (/[،,.؟?!]$/.test(t.orig)) break;
+  }
+  const label = words.join(' ');
+  return label.replace(/\s/g, '').length >= 2 ? label : null;
+}
+
 export function parseReminder(text: string, now: Date = new Date()): ParsedReminder {
   const toks = tokenize(text.trim());
   const used = new Set<number>();

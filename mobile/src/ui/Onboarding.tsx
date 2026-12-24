@@ -9,8 +9,8 @@ import { addSamples } from './samples';
 import { S } from './theme';
 
 const DEMO = {
-  id: 'demo', kind: 'pass' as const, label: 'على طريقك', title: 'صيدلية', distanceText: '700 م',
-  sub: '+2 د · عندك: دواء، شامبو', reminderIds: [], createdAt: 0,
+  id: 'demo', kind: 'pass' as const, title: 'صيدلية', distanceText: '700 م',
+  sub: 'دواء، شامبو · +2 د', reminderIds: [], createdAt: 0,
 };
 
 export function Onboarding() {
@@ -46,7 +46,7 @@ export function Onboarding() {
             help="هذي نسخة تجريبية داخل Expo Go: التنبيه يشتغل والتطبيق مفتوح. التشغيل بالخلفية يجي في المرحلة الجاية."
           />
           <Text style={S.text}>• الموقع: عشان نعرف وش قدامك على الطريق.</Text>
-          <Text style={S.text}>• الإشعارات: عشان يوصلك التنبيه ومعه أزرار «اذهب / تم / لاحقًا».</Text>
+          <Text style={S.text}>• الإشعارات: عشان يوصلك التنبيه ومعه أزرار «اذهب / لا».</Text>
           <Btn title="اسمح بالصلاحيات" kind="primary" onPress={() => void askPermissions()} />
           <Btn title="بعدين" kind="ghost" onPress={() => setStep(2)} />
         </>

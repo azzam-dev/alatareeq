@@ -25,7 +25,8 @@ export interface SpecificPlace {
 export type Target =
   | { kind: 'category'; categories: CategoryId[] }
   /** براند معروف (id مثل "jarir") أو اسم حر (id يبدأ بـ "name:") */
-  | { kind: 'brand'; brandId: string; label: string }
+  /** `keys`: كتابات الاسم اللي نقبلها من Google بعد ما أكده المستخدم («دانكن»، «dunkin»)، من `brandMatch.ts` */
+  | { kind: 'brand'; brandId: string; label: string; keys?: string[] }
   | { kind: 'place'; place: SpecificPlace };
 
 /** أولوية الغرض. غيابها = عادية (تذاكير الويب والقديمة) */

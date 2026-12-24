@@ -2,20 +2,25 @@
 // المحفوظ (أحدث من ٣٠ يوم، حد شروط Google) يرجع على طول، والناقص نسأل عنه Google ونحفظه للكل في google_tiles.
 // قاعدة صاحب المشروع «أي شك ما يطلع»: المكان اللي حالته غير «شغال» ما ينحفظ أصلًا (googleToTile).
 // المفتاح: GOOGLE_PLACES_KEY (رسمي) ولو ما فيه GOOGLE_DEMO_KEY (تجربة، ١٠٠ طلب باليوم). لو خلص الحد أو انرفض: الباقي pending.
-// الطلب: { tiles: ["1834:3113", ...], categories: ["pharmacy", ...] }
+// الصرفية (قرار صاحب المشروع ٢٤ ديسمبر ٢٠٢٦): طلب واحد لكل مربع فيه كل الفئات، ولو وصل الـ٢٠ طلب ثاني بالكثير لأول فئة ناقصة.
+// الطلب: { tiles: ["1834:3113", ...], categories: ["grocery", ...] } والفئات مرتبة بالأكثر استخدامًا عند المستخدم
 // الرد: { places: TilePlace[], done: ["1834:3113|pharmacy", ...], pending: عدد اللي ما لحقنا }
+// أو براند بالاسم، طلب Google واحد بدون حفظ على السيرفر: { brand: { text: "دانكن", area: "229:388" } }، وبدون منطقة
+// { brand: { text, lat, lon } } يبحث في السعودية والأقرب أول. الرد: { places: BrandPlace[], full: وصل حد الـ٢٠ }
 import { createClient } from 'jsr:@supabase/supabase-js@2';
 import {
-  combineGoogleCategories, GOOGLE_FIELD_MASK, GOOGLE_MAX_RESULTS, GOOGLE_TTL_DAYS, GOOGLE_TYPES, googleToTile, googleTypesFor,
-  searchCircles, type GooglePlace, type SearchCircle,
+  combineGoogleCategories, extraCategory, GOOGLE_FIELD_MASK, GOOGLE_MAX_RESULTS, GOOGLE_TTL_DAYS, GOOGLE_TYPES, googleToBrand,
+  googleToTile, googleTypesFor, searchCircle, type GooglePlace,
 } from '../_shared/googlePlaces.ts';
+import { areaBounds, isAreaId } from '../_shared/brandAreas.ts';
 import { isTileId, type TilePlace } from '../_shared/placeTiles.ts';
 import type { CategoryId } from '../_shared/types.ts';
 
 /** حدود الطلب الواحد. مفتاح التجربة ١٠٠ طلب باليوم للتطبيق كله، فنقلل الأسئلة لكل طلب */
 const MAX_TILES = 30;
-const MAX_CATEGORIES = 8;
+const MAX_CATEGORIES = 40;
 const MAX_FETCHES = 8;
+const MAX_BRAND_TEXT = 60;
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -32,35 +37,68 @@ const KEY = Deno.env.get('GOOGLE_PLACES_KEY') || Deno.env.get('GOOGLE_DEMO_KEY')
 /** Google رفض (خلص الحد اليومي أو المفتاح موقوف): نوقف الأسئلة لين الطلب الجاي */
 class Refused extends Error {}
 
-/** سؤال Nearby Search واحد. يرجّع النتائج، وهل وصلت حد الـ٢٠ */
-async function ask(circle: SearchCircle, categories: CategoryId[]): Promise<{ places: GooglePlace[]; full: boolean }> {
-  const r = await fetch('https://places.googleapis.com/v1/places:searchNearby', {
+async function google(method: 'searchNearby' | 'searchText', body: Record<string, unknown>): Promise<GooglePlace[]> {
+  const r = await fetch(`https://places.googleapis.com/v1/places:${method}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-Goog-Api-Key': KEY, 'X-Goog-FieldMask': GOOGLE_FIELD_MASK },
-    body: JSON.stringify({
-      includedTypes: googleTypesFor(categories),
-      maxResultCount: GOOGLE_MAX_RESULTS,
-      languageCode: 'ar',
-      regionCode: 'SA',
-      locationRestriction: { circle: { center: { latitude: circle.lat, longitude: circle.lon }, radius: circle.radiusM } },
-    }),
+    body: JSON.stringify({ languageCode: 'ar', regionCode: 'SA', ...body }),
   });
   if (r.status === 429 || r.status === 403) throw new Refused(`Google ${r.status}`);
   if (!r.ok) throw new Error(`Google ${r.status}`);
-  const places = ((await r.json()).places ?? []) as GooglePlace[];
-  return { places, full: places.length >= GOOGLE_MAX_RESULTS };
+  return ((await r.json()).places ?? []) as GooglePlace[];
+}
+
+/** سؤال Nearby Search واحد عن كل الفئات المعطاة في المربع */
+function askTile(tile: string, categories: CategoryId[]): Promise<GooglePlace[]> {
+  const c = searchCircle(tile);
+  return google('searchNearby', {
+    includedTypes: googleTypesFor(categories),
+    maxResultCount: GOOGLE_MAX_RESULTS,
+    locationRestriction: { circle: { center: { latitude: c.lat, longitude: c.lon }, radius: c.radiusM } },
+  });
+}
+
+interface BrandAsk {
+  text?: unknown;
+  area?: unknown;
+  lat?: unknown;
+  lon?: unknown;
+}
+
+const inRange = (v: unknown, min: number, max: number): v is number => typeof v === 'number' && v >= min && v <= max;
+
+/** براند بالاسم: طلب Google واحد. في منطقة محددة، أو في السعودية والأقرب للمستخدم أول */
+async function searchBrand(b: BrandAsk): Promise<Response> {
+  const text = typeof b.text === 'string' ? b.text.trim().slice(0, MAX_BRAND_TEXT) : '';
+  if (text.length < 2) return json({ error: 'bad brand' }, 400);
+  if (!KEY) return json({ error: 'no key' }, 503);
+  let where: Record<string, unknown> = {};
+  if (typeof b.area === 'string' && isAreaId(b.area)) {
+    const a = areaBounds(b.area);
+    where = { locationRestriction: { rectangle: { low: { latitude: a.south, longitude: a.west }, high: { latitude: a.north, longitude: a.east } } } };
+  } else if (inRange(b.lat, 16, 33) && inRange(b.lon, 34, 56)) {
+    where = { locationBias: { circle: { center: { latitude: b.lat, longitude: b.lon }, radius: 50_000 } } };
+  }
+  try {
+    const got = await google('searchText', { textQuery: text, pageSize: GOOGLE_MAX_RESULTS, ...where });
+    return json({ places: googleToBrand(got), full: got.length >= GOOGLE_MAX_RESULTS });
+  } catch (e) {
+    return e instanceof Refused ? json({ error: 'refused', refused: true }, 429) : json({ error: 'search' }, 502);
+  }
 }
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'POST only' }, 405);
 
-  let body: { tiles?: unknown; categories?: unknown };
+  let body: { tiles?: unknown; categories?: unknown; brand?: BrandAsk };
   try {
     body = await req.json();
   } catch {
     return json({ error: 'bad json' }, 400);
   }
+  if (body.brand && typeof body.brand === 'object') return searchBrand(body.brand);
+
   const tiles = (Array.isArray(body.tiles) ? body.tiles : []).filter((t): t is string => typeof t === 'string' && isTileId(t))
     .slice(0, MAX_TILES);
   const categories = [...new Set((Array.isArray(body.categories) ? body.categories : [])
@@ -97,28 +135,26 @@ Deno.serve(async (req) => {
 
     for (const group of combineGoogleCategories(missing)) {
       if (refused || fetches >= MAX_FETCHES) { pending += group.length; continue; }
+      let got: GooglePlace[];
       try {
         fetches++;
-        const got = await ask(searchCircles(tile)[0], group);
-        if (!got.full) {
-          await save(tile, googleToTile(got.places, tile, group));
-          continue;
-        }
-        // وصل حد الـ٢٠: كل نوع لحاله، ولو النوع لحاله وصله نقسم المربع أرباع
-        for (const cat of group) {
-          const one = group.length === 1 ? got : (fetches++, await ask(searchCircles(tile)[0], [cat]));
-          if (!one.full) { await save(tile, googleToTile(one.places, tile, [cat])); continue; }
-          const all = [...one.places];
-          for (const q of searchCircles(tile, true)) {
-            fetches++;
-            all.push(...(await ask(q, [cat])).places);
-          }
-          await save(tile, googleToTile(all, tile, [cat]));
-        }
+        got = await askTile(tile, group);
       } catch (e) {
         if (e instanceof Refused) refused = true;
         pending += group.length;
+        continue;
       }
+      // فيه محلات ما طلعت: طلب ثاني وأخير للفئة الأكثر استخدامًا. لو انرفض نكمل باللي وصل
+      const top = extraCategory(group, got.length);
+      if (top && fetches < MAX_FETCHES) {
+        try {
+          fetches++;
+          got = [...got, ...await askTile(tile, [top])];
+        } catch (e) {
+          if (e instanceof Refused) refused = true;
+        }
+      }
+      await save(tile, googleToTile(got, tile, group));
     }
   }
   return json({ places, done, pending, ...(refused && KEY ? { refused: true } : {}), ...(!KEY ? { error: 'no key' } : {}) });

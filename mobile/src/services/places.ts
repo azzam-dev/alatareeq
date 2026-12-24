@@ -4,6 +4,8 @@ import { BRANDS } from '../../../src/core/lexicon';
 import { GOOGLE_TTL_DAYS } from '../../../src/core/googlePlaces';
 import { mergeTilePlaces, tileOf, tilesAhead, type TilePlace } from '../../../src/core/placeTiles';
 import type { CategoryId, Place, SpecificPlace } from '../../../src/core/types';
+import { brandPlaces } from './brandPlaces';
+import { googlePaused, pauseGoogle } from './googleQuota';
 import { tripLog } from './tripLog';
 
 /**
@@ -64,10 +66,10 @@ class TilePlaces implements PlacesSource {
 
   /**
    * يطلب من السيرفر المربعات اللي قدامك الناقصة لأنواع تذاكيرك. ما يوقف المحرك: الأماكن توصل بعدين
-   * وتدخل من الموقع الجاي. بدون نت أو السيرفر ما رد: نكمل بالمحفوظ.
+   * وتدخل من الموقع الجاي. بدون نت أو السيرفر ما رد: نكمل بالمحفوظ. `categories` مرتبة بالأكثر استخدامًا.
    */
   want(me: LatLon, heading: number | null, categories: CategoryId[]) {
-    if (!URL || !KEY || !categories.length || this.busy) return;
+    if (!URL || !KEY || !categories.length || this.busy || googlePaused()) return;
     const now = Date.now();
     const tiles = tilesAhead(me.lat, me.lon, heading);
     const keys = tiles.flatMap((t) => categories.map((c) => `${t}|${c}`));
@@ -77,16 +79,17 @@ class TilePlaces implements PlacesSource {
     const key = missing.join(',');
     if (key === this.lastAsk.key && now - this.lastAsk.at < ASK_GAP_MS) return;
     this.lastAsk = { key, at: now };
-    void this.fetch(missing);
+    void this.fetch(missing, categories);
   }
 
-  private async fetch(missing: string[]) {
+  private async fetch(missing: string[], order: CategoryId[]) {
     this.busy = true;
     const started = Date.now();
     try {
       await this.loaded;
       const tiles = [...new Set(missing.map((k) => k.split('|')[0]))];
-      const categories = [...new Set(missing.map((k) => k.split('|')[1]))];
+      const needed = new Set(missing.map((k) => k.split('|')[1]));
+      const categories = order.filter((c) => needed.has(c));
       const r = await fetch(`${URL}/functions/v1/${FUNCTION}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${KEY}`, apikey: KEY!, 'Content-Type': 'application/json' },
@@ -96,7 +99,8 @@ class TilePlaces implements PlacesSource {
         tripLog.request({ t: started, asked: missing, done: [], pending: missing.length, ok: false, ms: Date.now() - started });
         return;
       }
-      const j = (await r.json()) as { places?: TilePlace[]; done?: string[]; pending?: number };
+      const j = (await r.json()) as { places?: TilePlace[]; done?: string[]; pending?: number; refused?: boolean };
+      if (j.refused) pauseGoogle();
       tripLog.request({ t: started, asked: missing, done: j.done ?? [], pending: j.pending ?? 0, ok: true, ms: Date.now() - started });
       const now = Date.now();
       const byKey = new Map<string, TilePlace[]>((j.done ?? []).map((k) => [k, []]));
@@ -146,10 +150,10 @@ export const tilePlaces = new TilePlaces();
 
 /** فرع مكان محفوظ قبل ما نحفظ الفرع مع التذكير */
 export function branchOf(id: string): string | undefined {
-  return tilePlaces.byId(id)?.branch;
+  return (tilePlaces.byId(id) ?? brandPlaces.byId(id))?.branch;
 }
 
 /** فئات مكان محفوظ (وين خلّصت الغرض)، لفرز «تمت» بالفئة */
 export function placeCategories(p: SpecificPlace): CategoryId[] | undefined {
-  return tilePlaces.byId(p.id)?.categories;
+  return (tilePlaces.byId(p.id) ?? brandPlaces.byId(p.id))?.categories;
 }

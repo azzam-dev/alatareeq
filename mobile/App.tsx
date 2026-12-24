@@ -7,13 +7,13 @@ import { deadlineAlerts } from '../src/core/deadline';
 import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
-import { engine, useEngine } from './src/services/engine';
+import { askReady, engine, isMoving, useEngine } from './src/services/engine';
 import { setTripLogOn } from './src/services/tripLog';
 import { store, useStore } from './src/state/store';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
 import { DoneScreen } from './src/ui/DoneScreen';
-import { GoCheckCard, GoResultToast } from './src/ui/GoCheckCard';
+import { GoCheckCard } from './src/ui/GoCheckCard';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
 import { deadlineNotification } from './src/ui/format';
@@ -38,9 +38,9 @@ function Root() {
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.onboarded);
   const pendingGo = useStore((s) => s.pendingGo);
-  const goResult = useStore((s) => s.goResult);
   const reminders = useStore((s) => s.reminders);
-  const { alerts } = useEngine();
+  const status = useEngine();
+  const { alerts } = status;
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
@@ -50,15 +50,6 @@ function Root() {
   // `learned`: فيها غرض محله من تفضيل المستخدم
   const [added, setAdded] = useState<{ rs: Reminder[]; learned: boolean } | null>(null);
   const learnNotice = useStore((s) => s.learnNotice);
-
-  // رسالة «حصلت / باقي» تحت الشاشة وتختفي لحالها. ما تشارك مكان التنبيه فوق،
-  // لأن تنبيه فرع ثاني عن الغرض الباقي يطلع غالبًا فورًا وورا بعض، فكانت تنحجب
-  const resultVisible = !!goResult && !pendingGo;
-  useEffect(() => {
-    if (!resultVisible) return;
-    const t = setTimeout(() => store.setGoResult(null), 8000);
-    return () => clearTimeout(t);
-  }, [resultVisible, goResult]);
 
   useEffect(() => {
     if (!added) return;
@@ -80,6 +71,7 @@ function Root() {
       (alertId, action) => engine.respond(alertId, action),
       // إشعار الموعد يفتح «مذكرة»
       () => { setScreen('notes'); setLastTab('notes'); },
+      () => isMoving(engine.getSnapshot()),
     );
   }, []);
 
@@ -119,11 +111,7 @@ function Root() {
           <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
         {screen === 'trip' && <TripDetailsScreen onBack={() => setScreen(tripFrom === 'settings' ? 'settings' : lastTab)} />}
-        {resultVisible && goResult ? (
-          <View style={styles.bottomWrap}>
-            <GoResultToast key={goResult.at} result={goResult} />
-          </View>
-        ) : learnNotice ? (
+        {learnNotice ? (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
               <Text style={[S.text, { color: '#FFFFFF', flex: 1 }]} numberOfLines={2}>
@@ -153,10 +141,10 @@ function Root() {
 
       {alerts[0] ? (
         <View style={styles.alertWrap}>
-          <AlertCard key={alerts[0].id} alert={alerts[0]} queued={alerts.length - 1} />
+          <AlertCard key={alerts[0].id} alert={alerts[0]} />
         </View>
-      ) : pendingGo && (
-        // سؤال «خلصت؟» ينتظر لين ما يكون فيه تنبيه وأنت تسوق
+      ) : pendingGo && askReady(status, pendingGo) && (
+        // سؤال «خلصت؟» ما يطلع وأنت تسوق
         <View style={styles.alertWrap}>
           <GoCheckCard key={pendingGo.alertId} pending={pendingGo} />
         </View>

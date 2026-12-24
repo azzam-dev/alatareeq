@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { Priority, Reminder } from '../../../src/core/types';
-import { useEngine } from '../services/engine';
+import { isMoving, useEngine } from '../services/engine';
+import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
 import { formatWhen, isLater, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
 import { Btn, ScreenHeader, SectionHead, Seg } from './parts';
@@ -27,6 +28,9 @@ const SORTS: Record<SortBy, (a: Reminder, b: Reminder) => number> = {
 export function NotesScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void }) {
   const reminders = useStore((s) => s.reminders);
   const status = useEngine();
+  const web = useWebDrive();
+  // ملاحظات قبل ما تمشي بس
+  const parked = status.source === 'gps' && !isMoving(status);
   const [sortBy, setSortBy] = useState<SortBy>('priority');
 
   const { now, later } = useMemo(() => {
@@ -52,6 +56,12 @@ export function NotesScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) 
       />
 
       {status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
+      {parked && !web.soundReady && (
+        <Text style={S.note}>المس الشاشة مرة قبل ما تمشي، عشان يشتغل صوت التنبيه.</Text>
+      )}
+      {parked && web.screenBlocked && (
+        <Text style={S.note}>الشاشة ممكن تقفل وأنت تسوق ويوقف التنبيه. طفّ «توفير الطاقة»، أو خلّ «القفل التلقائي» على «أبدًا».</Text>
+      )}
 
       {now.length + later.length === 0 ? (
         <View style={[S.card, { alignItems: 'stretch' }]}>

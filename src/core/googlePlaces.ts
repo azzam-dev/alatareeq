@@ -1,10 +1,10 @@
-import { inTile, TILE_SEARCH_RADIUS_M, tileBounds, tileCenter, type TilePlace } from './placeTiles';
+import { inTile, TILE_SEARCH_RADIUS_M, tileCenter, type TilePlace } from './placeTiles';
 import type { CategoryId } from './types';
 
 /**
  * أماكن Google Places (New) بنفس مربعات TomTom (`placeTiles.ts`). الفروق من توثيق Google (٢٣ سبتمبر ٢٠٢٦):
- * - Nearby Search يرجّع ٢٠ نتيجة بالكثير وبدون صفحات: لو وصلها سؤال فيه كذا نوع نسأل عن كل نوع لحاله، ولو وصلها نوع
- *   لحاله نقسم المربع أرباع (`searchCircles`).
+ * - Nearby Search يرجّع ٢٠ نتيجة بالكثير وبدون صفحات. قرار صاحب المشروع (٢٤ ديسمبر ٢٠٢٦): طلب واحد لكل مربع فيه كل الفئات،
+ *   ولو وصل الـ٢٠ طلب ثاني بالكثير لأكثر فئة يستخدمها المستخدم (`extraCategory`)، والناقص من الباقي مقبول.
  * - شروط Google: بيانات المكان ما تنحفظ أكثر من ٣٠ يوم، ورقم المكان مستثنى.
  * - المجاني ٥٠٠٠ طلب Nearby Search Pro بالشهر، وبعدها ٣٢ دولار لكل ألف.
  * - الحسابات السعودية لازم عن طريق موزّع معتمد. صاحب المشروع قرر (٨ ديسمبر ٢٠٢٦) ينتقل لـ Google بمفتاح التجربة (١٠٠ طلب باليوم)
@@ -28,8 +28,6 @@ export const GOOGLE_MAX_TYPES = 50;
  * ومجانيه ١٠٠٠ بس، فلا تضيف حقل بدون ما تتأكد من فئته في توثيق Nearby Search.
  */
 export const GOOGLE_FIELD_MASK = 'places.id,places.displayName,places.location,places.types,places.addressComponents,places.businessStatus';
-/** نصف قطر ربع المربع (≈ ٧٥٠ × ٧٦٠ م): يغطي زواياه بهامش */
-export const QUARTER_RADIUS_M = 560;
 
 /**
  * أنواع Google لكل فئة (Table A في توثيق Place Types). `null` = ما لها نوع عند Google: عطور ونظارات.
@@ -128,18 +126,17 @@ export interface SearchCircle {
   radiusM: number;
 }
 
-/** دوائر البحث للمربع: دائرة وحدة حول وسطه، أو ٤ دوائر للأرباع لو دائرته وصلت حد الـ٢٠ */
-export function searchCircles(tile: string, quarters = false): SearchCircle[] {
-  if (!quarters) return [{ ...tileCenter(tile), radiusM: TILE_SEARCH_RADIUS_M }];
-  const b = tileBounds(tile);
-  const midLat = (b.south + b.north) / 2;
-  const midLon = (b.west + b.east) / 2;
-  return [
-    [(b.south + midLat) / 2, (b.west + midLon) / 2],
-    [(b.south + midLat) / 2, (midLon + b.east) / 2],
-    [(midLat + b.north) / 2, (b.west + midLon) / 2],
-    [(midLat + b.north) / 2, (midLon + b.east) / 2],
-  ].map(([lat, lon]) => ({ lat, lon, radiusM: QUARTER_RADIUS_M }));
+/** دائرة البحث للمربع: حول وسطه وتغطي زواياه */
+export function searchCircle(tile: string): SearchCircle {
+  return { ...tileCenter(tile), radiusM: TILE_SEARCH_RADIUS_M };
+}
+
+/**
+ * الطلب الثاني (والأخير) للمربع: لو الطلب المشترك وصل حد الـ٢٠، أكثر فئة يستخدمها المستخدم (أول `group`، التطبيق يرتبها).
+ * فئة وحدة وصلت الحد: نفس الطلب بيرجع نفس النتيجة، فما نعيده.
+ */
+export function extraCategory(group: CategoryId[], results: number): CategoryId | null {
+  return results >= GOOGLE_MAX_RESULTS && group.length > 1 ? group[0] : null;
 }
 
 /** مكان مثل ما يرجّعه Nearby Search بحقول `GOOGLE_FIELD_MASK` */
@@ -166,7 +163,7 @@ function branchOf(p: GooglePlace): string | undefined {
 
 /**
  * نتائج أسئلة Google لمربع ← أماكن كل فئة مطلوبة: اللي داخل المربع بس (الدائرة تطلع برّاه)، وبدون تكرار لو نفس المكان
- * رجع من ربعين، وكل فئة مطلوبة لها قائمة ولو فاضية عشان المربع ينحفظ «ما فيه» وما ينسأل عنه مرة ثانية.
+ * رجع من الطلبين، وكل فئة مطلوبة لها قائمة ولو فاضية عشان المربع ينحفظ «ما فيه» وما ينسأل عنه مرة ثانية.
  */
 export function googleToTile(results: GooglePlace[], tile: string, categories: CategoryId[]): Map<CategoryId, TilePlace[]> {
   const out = new Map<CategoryId, TilePlace[]>(categories.map((c) => [c, []]));
@@ -184,6 +181,30 @@ export function googleToTile(results: GooglePlace[], tile: string, categories: C
     for (const category of categoriesOfTypes(p.types ?? [])) {
       out.get(category)?.push({ id: `gp:${p.id}`, name, lat, lon, branch, category });
     }
+  }
+  return out;
+}
+
+/** فرع براند من البحث بالاسم (Text Search) */
+export interface BrandPlace {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  branch?: string;
+  categories: CategoryId[];
+}
+
+/** نتائج البحث بالاسم ← فروع، بنفس قاعدة «أي شك ما يطلع». المطابقة بالاسم في التطبيق (`brandMatch.ts`) */
+export function googleToBrand(results: GooglePlace[]): BrandPlace[] {
+  const out: BrandPlace[] = [];
+  for (const p of results) {
+    const name = p.displayName?.text?.trim();
+    const lat = p.location?.latitude;
+    const lon = p.location?.longitude;
+    if (!p.id || !name || lat === undefined || lon === undefined || p.businessStatus !== 'OPERATIONAL') continue;
+    if (out.some((x) => x.id === `gp:${p.id}`)) continue;
+    out.push({ id: `gp:${p.id}`, name, lat, lon, branch: branchOf(p), categories: categoriesOfTypes(p.types ?? []) });
   }
   return out;
 }

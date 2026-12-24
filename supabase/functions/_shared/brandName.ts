@@ -30,7 +30,7 @@ interface Word {
 }
 
 /** كلمات الاسم بعد التطبيع ونزع «ال» و«لل» وكلمات النوع */
-function words(name: string): Word[] {
+export function nameWords(name: string): Word[] {
   return name.split(/\s+/).filter(Boolean).map((orig) => {
     let key = normalize(orig).replace(/\s+/g, '');
     if (key.startsWith('لل') && key.length > 4) key = key.slice(2);
@@ -41,7 +41,7 @@ function words(name: string): Word[] {
 
 /** مفتاح المقارنة: «صيدلية النهدى» و«النهدي» كلهم «نهدي» */
 export function brandKey(name: string): string {
-  return words(name).map((w) => w.key).join(' ');
+  return nameWords(name).map((w) => w.key).join(' ');
 }
 
 /** عدد التعديلات (إضافة، حذف، تبديل حرف) بين كلمتين */
@@ -84,12 +84,12 @@ export interface BrandMatch {
  * عشان ما يطلع خطأ موجود في بيانات TomTom نفسها («صيدلية النهدى» ٤ فروع).
  */
 export function pickBrand(query: string, hits: PlaceHit[]): BrandMatch | null {
-  const q = words(query);
+  const q = nameWords(query);
   if (!q.length) return null;
   const groups = new Map<string, { ids: Set<string>; labels: Map<string, number>; cats: Map<CategoryId, number>; distance: number }>();
 
   for (const hit of hits) {
-    const w = words(hit.name).slice(0, q.length);
+    const w = nameWords(hit.name).slice(0, q.length);
     if (w.length < q.length) continue;
     let distance = 0;
     for (let i = 0; i < q.length; i++) {
