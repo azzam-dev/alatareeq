@@ -51,6 +51,7 @@ describe('طرق مختلفة', () => {
   });
   it('دخلة حارة والرجعة منها ما تنعد طريق', () => {
     expect(passesThrough(north, 5000)).toBe(true);
+    expect(passesThrough(path([0, 0], [5000, 0], [5000, 5000]), 4950)).toBe(true); // لفّة عادية
     expect(passesThrough(path([0, 0], [5000, 0], [5000, 600], [5030, 600], [5030, 0], [10_000, 0]), 5600)).toBe(false);
   });
 });

@@ -79,11 +79,11 @@ export function sidePoints(line: Line): LatLon[] {
   });
 }
 
-/** يمر من النقطة ماشي، مو يدخل حارة ويطلع منها: المسافة المباشرة حولها قريبة من مسافة السواقة */
+/** يمر من النقطة ماشي، مو يدخل حارة ويطلع منها: المسافة المباشرة حولها قريبة من مسافة السواقة. لفّة يمين عادية ≈ ٠٫٧ */
 export function passesThrough(line: Line, alongM: number, aroundM = 600): boolean {
   const from = Math.max(0, alongM - aroundM);
   const to = Math.min(line.length, alongM + aroundM);
-  return to > from && distanceM(pointAt(line, from), pointAt(line, to)) >= (to - from) * 0.7;
+  return to > from && distanceM(pointAt(line, from), pointAt(line, to)) >= (to - from) * 0.5;
 }
 
 /**
