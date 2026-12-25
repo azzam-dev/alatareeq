@@ -1,13 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
-import { PICK_MAP_HTML, type PickMapData } from './pickMapHtml';
-
-/** وش ترسل الخريطة (`pickMapHtml.ts`) */
-export type PickMapEvent =
-  | { type: 'tap'; lat: number; lon: number; name?: string; kind?: string }
-  | { type: 'pin'; i: number }
-  | { type: 'moved'; lat: number; lon: number }
-  | { type: 'ready' | 'failed' };
+import { PICK_MAP_HTML, type PickMapData, type PickMapEvent } from './pickMapHtml';
 
 export interface PickMapProps {
   data: PickMapData;

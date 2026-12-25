@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import type { PickMapEvent, PickMapProps } from './PickMap';
-import { PICK_MAP_HTML } from './pickMapHtml';
+import type { PickMapProps } from './PickMap';
+import { PICK_MAP_HTML, type PickMapEvent } from './pickMapHtml';
 
 /** نسخة المتصفح: الخريطة في iframe (WebView ما يشتغل على الويب) */
 export function PickMap({ data, fitKey, onEvent }: PickMapProps) {

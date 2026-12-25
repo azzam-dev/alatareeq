@@ -2,10 +2,13 @@ import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
+import type { MapPlace } from '../../../src/core/mapPlaces';
 import { engine } from '../services/engine';
+import { placesIn } from '../services/mapPlaces';
 import { searchPoint, type PlanPoint } from '../services/planner';
 import { Btn } from './parts';
-import { PickMap, type PickMapEvent } from './PickMap';
+import { PickMap } from './PickMap';
+import type { PickMapEvent } from './pickMapHtml';
 import { C, ROW, S } from './theme';
 
 const RIYADH: LatLon = { lat: 24.7136, lon: 46.6753 };
@@ -30,16 +33,21 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
   const [searches, setSearches] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [picked, setPicked] = useState<PlanPoint | null>(null);
-  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [places, setPlaces] = useState<MapPlace[]>([]);
+  /** وش نقول عن المحلات: `far` = قرّب، و`off` = ما وصلت */
+  const [shops, setShops] = useState<'loading' | 'ok' | 'far' | 'off'>('loading');
+  const [failed, setFailed] = useState(false);
+  const turn = useRef(0);
   const [center] = useState(() => near ?? engine.position ?? RIYADH);
   const seen = useRef<LatLon>(center);
 
   const data = useMemo(() => ({
     center: [center.lat, center.lon] as [number, number],
     me: engine.position ? [engine.position.lat, engine.position.lon] as [number, number] : null,
+    places,
     pins: pins.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name })),
     picked: picked && !pins.includes(picked) ? [picked.lat, picked.lon] as [number, number] : null,
-  }), [center, pins, picked]);
+  }), [center, places, pins, picked]);
 
   const search = async () => {
     const q = text.trim();
@@ -57,16 +65,30 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
   };
 
   const onEvent = (e: PickMapEvent) => {
-    if (e.type === 'ready' || e.type === 'failed') setState(e.type);
-    else if (e.type === 'moved') seen.current = { lat: e.lat, lon: e.lon };
-    else if (e.type === 'pin') { setNote(null); setPicked(pins[e.i] ?? null); }
-    else if (e.type === 'tap') {
-      setNote(null);
-      const p = { lat: e.lat, lon: e.lon };
-      const city = cityOf(p) ?? undefined;
-      setPicked({ ...p, name: e.name ?? 'نقطة على الخريطة', sub: city });
+    if (e.type === 'failed') { setFailed(true); return; }
+    if (e.type === 'view') {
+      const v = e.view;
+      seen.current = { lat: (v.south + v.north) / 2, lon: (v.west + v.east) / 2 };
+      const mine = ++turn.current;
+      void placesIn(v).then((list) => {
+        if (mine !== turn.current) return;
+        if (list) setPlaces(list);
+        setShops(!list ? 'off' : list.length ? 'ok' : v.zoom < 15 ? 'far' : 'ok');
+      });
+      return;
     }
+    setNote(null);
+    if (e.type === 'pin') { setPicked(pins[e.i] ?? null); return; }
+    const p = { lat: e.lat, lon: e.lon };
+    const city = cityOf(p) ?? '';
+    if (e.type === 'place') setPicked({ ...p, name: e.name, sub: [e.kind, city].filter(Boolean).join(' · ') });
+    else setPicked({ ...p, name: 'نقطة على الخريطة', sub: city });
   };
+
+  const hint = pins.length ? 'اضغط على واحد من النتايج في الخريطة.'
+    : shops === 'far' ? 'قرّب الخريطة عشان تطلع المحلات.'
+      : shops === 'off' ? 'أسماء المحلات ما وصلت. ابحث فوق، أو اضغط على المكان.'
+        : 'اضغط على محل أو معلم في الخريطة، أو ابحث عنه فوق.';
 
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
@@ -86,10 +108,10 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
           </View>
           {onHere && !picked && <View style={{ alignSelf: 'flex-end' }}><Btn title="◎ موقعي الحالي" onPress={onHere} /></View>}
           {note && <Text style={S.note} accessibilityRole="alert">{note}</Text>}
-          {state === 'failed' && <Text style={S.note} accessibilityRole="alert">الخريطة ما فتحت. تأكد من النت، أو ابحث بالاسم فوق.</Text>}
+          {failed && <Text style={S.note} accessibilityRole="alert">الخريطة ما فتحت. تأكد من النت، أو ابحث بالاسم فوق.</Text>}
         </View>
 
-        {state === 'loading' && <ActivityIndicator color={C.brand} size="large" style={styles.wait} />}
+        {shops === 'loading' && !failed && <ActivityIndicator color={C.brand} size="large" style={styles.wait} />}
 
         <View style={styles.bottom}>
           {picked ? (
@@ -100,11 +122,11 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
               </View>
               <Btn title={action} kind="primary" onPress={() => onPick(picked)} />
             </>
-          ) : state === 'failed' && pins.length ? (
+          ) : failed && pins.length ? (
             // بدون خريطة: النتايج قائمة
             pins.slice(0, 5).map((p, i) => <Btn key={`${p.lat},${p.lon},${i}`} title={p.sub ? `${p.name} · ${p.sub}` : p.name} onPress={() => setPicked(p)} />)
           ) : (
-            <Text style={S.sub}>{pins.length ? 'اضغط على واحد من النتايج في الخريطة.' : 'اضغط على محل أو معلم في الخريطة، أو ابحث عنه فوق. قرّب عشان تطلع محلات أكثر.'}</Text>
+            <Text style={S.sub}>{hint}</Text>
           )}
         </View>
       </View>

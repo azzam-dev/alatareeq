@@ -1,123 +1,123 @@
+import type { MapPlace, MapView } from '../../../src/core/mapPlaces';
+
 /**
- * خريطة اختيار الوجهة أو البداية: عليها المحلات والمعالم بأسمائها، وتضغط على المحل نفسه. مجانية وبدون مفتاح: MapLibre مع بلاط
- * OpenFreeMap (بيانات OpenStreetMap). الشاشة ترسل `{ type: 'render', data: PickMapData, fit }`، والصفحة ترد:
- * `tap` (نقطة، ومعها `name` لو كان محل)، و`pin` (رقم نتيجة بحث)، و`moved` (وسط الخريطة)، و`failed` (ما اشتغلت).
+ * خريطة اختيار الوجهة أو البداية: عليها المحلات والمعالم بأسمائها، وتضغط على المحل نفسه. نفس Leaflet حق خريطة المشوار، والأسماء عناصر
+ * صفحة عادية فوقها (`src/core/mapPlaces.ts`)، فتشتغل حتى بدون WebGL. الشاشة ترسل `{ type: 'render', data: PickMapData, fit }`،
+ * والصفحة ترد بـ`PickMapEvent`.
  */
 export interface PickMapData {
   center: [number, number];
   /** موقع السائق */
   me: [number, number] | null;
+  /** المحلات والمعالم الظاهرة، الأهم أول */
+  places: MapPlace[];
   /** نتايج البحث */
   pins: { lat: number; lon: number; name: string }[];
   picked: [number, number] | null;
 }
 
+export type PickMapEvent =
+  /** محل من الخريطة */
+  | { type: 'place'; lat: number; lon: number; name: string; kind: string }
+  /** نقطة ما عليها اسم */
+  | { type: 'point'; lat: number; lon: number }
+  /** نتيجة بحث */
+  | { type: 'pin'; i: number }
+  | { type: 'view'; view: MapView }
+  /** Leaflet ما وصل */
+  | { type: 'failed' };
+
 export const PICK_MAP_HTML = `<!doctype html>
 <html lang="ar"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <style>
   html, body, #map { margin: 0; height: 100%; }
-  body { font: 13px/1.4 -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }
-  .pin { display: flex; flex-direction: column; align-items: center; cursor: pointer; }
-  .pin b { width: 30px; height: 30px; border-radius: 50%; background: #0F6B4F; border: 3px solid #fff; color: #fff; display: flex;
+  body { font: 600 12px/16px -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }
+  .leaflet-tile-pane { filter: saturate(.75) opacity(.85); }
+  .spot { position: absolute; transform: translate(-50%, -14px); display: flex; flex-direction: column; align-items: center; }
+  .spot i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #C2571A; font-size: 13px;
+    display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+  .spot span, .pin span { direction: rtl; max-width: 116px; margin-top: 1px; padding: 0 5px; border-radius: 7px; background: rgba(255,255,255,.92); color: #5B2E08;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .small i { width: 9px; height: 9px; border-width: 2px; background: #C2571A; border-color: #fff; font-size: 0; margin: 10px; }
+  .small span { display: none; }
+  .pin { position: absolute; transform: translate(-50%, -17px); display: flex; flex-direction: column; align-items: center; }
+  .pin b { width: 30px; height: 30px; border-radius: 50%; background: #0F6B4F; border: 3px solid #fff; color: #fff; font-size: 15px; display: flex;
     align-items: center; justify-content: center; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
-  .pin span { max-width: 130px; margin-top: 2px; padding: 1px 6px; border-radius: 8px; background: #fff; color: #1C211F; font-weight: 600;
-    direction: rtl; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
-  .picked { font-size: 36px; line-height: 36px; pointer-events: none; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
+  .pin span { background: #0F6B4F; color: #fff; max-width: 150px; }
+  .picked { font-size: 38px; line-height: 40px; text-align: center; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
   .me { width: 14px; height: 14px; border-radius: 50%; background: #2F6FD6; border: 3px solid #fff; box-shadow: 0 0 0 2px #2F6FD6; }
 </style></head>
 <body>
 <div id="map"></div>
 <script>
-var map = null, data = null, fit = false, marks = [], loaded = false;
+var map = null, data = null, fitTo = null, marks = null, spots = null;
 function out(m) {
   if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m));
   else window.parent.postMessage(m, '*');
 }
-var NAME = ['coalesce', ['get', 'name:ar'], ['get', 'name:nonlatin'], ['get', 'name']];
-// محطات الباص والأبواب والحواجز تزحم الخريطة وما هي وجهة
-var SKIP = ['bus', 'gate', 'bollard', 'lift_gate', 'cycle_barrier', 'sally_port', 'swing_gate', 'entrance', 'parking', 'waste_basket', 'toilets'];
-function style() {
-  (map.getStyle().layers || []).forEach(function (l) {
-    if (l['source-layer'] === 'poi') { map.removeLayer(l.id); return; }
-    if (l.type === 'symbol' && (l['source-layer'] === 'place' || l['source-layer'] === 'transportation_name') && l.id.indexOf('shield') < 0) {
-      map.setLayoutProperty(l.id, 'text-field', NAME);
-    }
-  });
-  map.addLayer({
-    id: 'shops', type: 'symbol', source: 'openmaptiles', 'source-layer': 'poi', minzoom: 13.5,
-    filter: ['all', ['has', 'name'], ['!', ['in', ['get', 'class'], ['literal', SKIP]]]],
-    layout: {
-      'icon-image': ['coalesce', ['image', ['get', 'subclass']], ['image', ['get', 'class']], ['image', 'dot']],
-      'text-field': NAME, 'text-font': ['Noto Sans Bold'], 'text-size': ['interpolate', ['linear'], ['zoom'], 14, 11, 18, 14],
-      'text-anchor': 'top', 'text-offset': [0, 0.7], 'text-max-width': 8, 'text-optional': true, 'icon-padding': 1, 'text-padding': 1,
-      'symbol-sort-key': ['get', 'rank'],
-    },
-    paint: { 'text-color': '#7A3E00', 'text-halo-color': '#fff', 'text-halo-width': 1.6 },
-  });
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+function mark(at, html, z, group) {
+  return L.marker(at, { zIndexOffset: z, icon: L.divIcon({ className: '', iconSize: [0, 0], html: html }) }).addTo(group);
 }
-function dot() {
-  var n = 20, c = document.createElement('canvas'); c.width = c.height = n;
-  var g = c.getContext('2d'); g.beginPath(); g.arc(n / 2, n / 2, 6, 0, 7); g.fillStyle = '#C2571A'; g.fill();
-  g.lineWidth = 3; g.strokeStyle = '#fff'; g.stroke();
-  map.addImage('dot', g.getImageData(0, 0, n, n));
+function send() {
+  var b = map.getBounds();
+  out({ type: 'view', view: { zoom: map.getZoom(), south: b.getSouth(), west: b.getWest(), north: b.getNorth(), east: b.getEast() } });
 }
-function mark(at, cls, html, anchor) {
-  var el = document.createElement('div'); el.className = cls; if (html) el.appendChild(html);
-  marks.push(new maplibregl.Marker({ element: el, anchor: anchor }).setLngLat([at[1], at[0]]).addTo(map));
-  return el;
+function hits(list, a) {
+  return list.some(function (b) { return a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]; });
+}
+/** المحلات: الأهم ياخذ اسمه، واللي ما له مكان يصير نقطة، واللي فوق نقطة ثانية ينتظر التقريب */
+function drawSpots() {
+  spots.clearLayers();
+  var taken = data.pins.map(function (p) { var q = map.latLngToContainerPoint([p.lat, p.lon]); return [q.x - 75, q.y - 18, q.x + 75, q.y + 32]; });
+  data.places.forEach(function (p) {
+    var q = map.latLngToContainerPoint([p.lat, p.lon]), half = Math.min(58, 8 + p.name.length * 3.4);
+    var big = [q.x - half, q.y - 14, q.x + half, q.y + 28], small = [q.x - 9, q.y - 9, q.x + 9, q.y + 9], cls = 'spot';
+    if (!hits(taken, big)) taken.push(big);
+    else if (map.getZoom() >= 15 && !hits(taken, small)) { taken.push(small); cls = 'spot small'; }
+    else return;
+    mark([p.lat, p.lon], '<div class="' + cls + '"><i>' + esc(p.emoji) + '</i><span>' + esc(p.name) + '</span></div>', 0, spots)
+      .on('click', function () { out({ type: 'place', lat: p.lat, lon: p.lon, name: p.name, kind: p.kind }); });
+  });
 }
 function draw() {
-  marks.forEach(function (m) { m.remove(); }); marks = [];
-  if (data.me) mark(data.me, 'me', null, 'center');
+  marks.clearLayers();
+  if (data.me) L.marker(data.me, { interactive: false, icon: L.divIcon({ className: '', iconSize: [20, 20], html: '<div class="me"></div>' }) }).addTo(marks);
   data.pins.forEach(function (p, i) {
-    var box = document.createDocumentFragment(), b = document.createElement('b'), s = document.createElement('span');
-    b.textContent = i + 1; s.textContent = p.name; box.appendChild(b); box.appendChild(s);
-    mark([p.lat, p.lon], 'pin', box, 'top').addEventListener('click', function (e) { e.stopPropagation(); out({ type: 'pin', i: i }); });
+    mark([p.lat, p.lon], '<div class="pin"><b>' + (i + 1) + '</b><span>' + esc(p.name) + '</span></div>', 2000, marks)
+      .on('click', function () { out({ type: 'pin', i: i }); });
   });
-  if (data.picked) mark(data.picked, 'picked', document.createTextNode('📍'), 'bottom');
-  if (!fit) return;
-  fit = false;
-  if (data.pins.length === 1) map.jumpTo({ center: [data.pins[0].lon, data.pins[0].lat], zoom: 16 });
-  else if (data.pins.length) {
-    var b = new maplibregl.LngLatBounds();
-    data.pins.forEach(function (p) { b.extend([p.lon, p.lat]); });
-    map.fitBounds(b, { padding: { top: 90, bottom: 60, left: 50, right: 50 }, maxZoom: 16, animate: false });
-  }
+  if (data.picked) L.marker(data.picked, { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: '', iconSize: [44, 40], iconAnchor: [22, 40], html: '<div class="picked">📍</div>' }) }).addTo(marks);
+  drawSpots();
 }
-/** أقرب محل أو حي مكتوب اسمه حول الإصبع */
-function nearest(point) {
-  var ids = map.getStyle().layers.filter(function (l) { return l.id === 'shops' || l['source-layer'] === 'place'; }).map(function (l) { return l.id; });
-  var hit = null, best = 1e9;
-  map.queryRenderedFeatures([[point.x - 24, point.y - 30], [point.x + 24, point.y + 18]], { layers: ids }).forEach(function (f) {
-    if (f.geometry.type !== 'Point') return;
-    var p = f.properties, name = p['name:ar'] || p['name:nonlatin'] || p.name; if (!name) return;
-    var at = map.project(f.geometry.coordinates), d = Math.hypot(at.x - point.x, at.y - point.y) + (f.layer.id === 'shops' ? 0 : 60);
-    if (d < best) { best = d; hit = { lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0], name: String(name), kind: f.layer.id === 'shops' ? String(p.subclass || p['class'] || '') : 'area' }; }
-  });
-  return hit;
+function doFit() {
+  if (!map) return;
+  map.invalidateSize();
+  if (!fitTo || !map.getSize().x) return;
+  var to = fitTo; fitTo = null;
+  if (!to.length) map.setView(data.center, 16, { animate: false });
+  else if (to.length === 1) map.setView(to[0], 17, { animate: false });
+  else map.fitBounds(L.latLngBounds(to), { paddingTopLeft: [70, 100], paddingBottomRight: [70, 60], maxZoom: 17, animate: false });
 }
 function start() {
-  try {
-    maplibregl.setRTLTextPlugin('https://cdn.jsdelivr.net/npm/@mapbox/mapbox-gl-rtl-text@0.3.0/dist/mapbox-gl-rtl-text.js', false);
-    map = new maplibregl.Map({ container: 'map', style: 'https://tiles.openfreemap.org/styles/liberty', center: [data.center[1], data.center[0]],
-      zoom: 15, maxZoom: 19, dragRotate: false, pitchWithRotate: false, touchPitch: false, attributionControl: { compact: true } });
-  } catch (e) { out({ type: 'failed' }); return; }
-  map.touchZoomRotate.disableRotation();
-  var slow = setTimeout(function () { if (!loaded) out({ type: 'failed' }); }, 15000);
-  map.on('load', function () { loaded = true; clearTimeout(slow); dot(); style(); draw(); out({ type: 'ready' }); });
-  map.on('styleimagemissing', function (e) { if (e.id && e.id !== 'dot' && !map.hasImage(e.id)) map.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
-  map.on('moveend', function () { var c = map.getCenter(); out({ type: 'moved', lat: c.lat, lon: c.lng }); });
-  map.on('click', function (e) { out(Object.assign({ type: 'tap', lat: e.lngLat.lat, lon: e.lngLat.wrap().lng }, nearest(e.point))); });
+  map = L.map('map', { zoomControl: false });
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: 'OpenFreeMap © OpenMapTiles © OpenStreetMap' }).addTo(map);
+  spots = L.layerGroup().addTo(map); marks = L.layerGroup().addTo(map);
+  map.on('moveend', send);
+  map.on('click', function (e) { out({ type: 'point', lat: e.latlng.lat, lon: e.latlng.wrap().lng }); });
+  new ResizeObserver(doFit).observe(document.getElementById('map'));
 }
 window.handle = function (m) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
   if (!m || m.type !== 'render') return;
-  data = m.data; fit = fit || m.fit;
-  if (typeof maplibregl === 'undefined') { out({ type: 'failed' }); return; }
-  if (!map) start(); else if (loaded) draw();
+  if (typeof L === 'undefined') { out({ type: 'failed' }); return; }
+  data = m.data;
+  if (!map) start();
+  if (m.fit) { fitTo = data.pins.map(function (p) { return [p.lat, p.lon]; }); doFit(); }
+  if (map.getSize().x && !fitTo) draw();
 };
 window.addEventListener('message', function (e) { window.handle(e.data); });
 </script>
