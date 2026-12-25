@@ -13,6 +13,8 @@ export interface PickMapData {
   places: MapPlace[];
   /** نتايج البحث */
   pins: { lat: number; lon: number; name: string }[];
+  /** رقم النتيجة المختارة، أو -1 */
+  chosen: number;
   picked: [number, number] | null;
 }
 
@@ -39,7 +41,7 @@ export const PICK_MAP_HTML = `<!doctype html>
   .spot { position: absolute; transform: translate(-50%, -14px); display: flex; flex-direction: column; align-items: center; }
   .spot i { font-style: normal; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid #C2571A; font-size: 13px;
     display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
-  .spot span, .pin span { direction: rtl; max-width: 116px; margin-top: 1px; padding: 0 5px; border-radius: 7px; background: rgba(255,255,255,.92); color: #5B2E08;
+  .spot span, .pin span { max-width: 116px; margin-top: 1px; padding: 0 5px; border-radius: 7px; background: rgba(255,255,255,.92); color: #5B2E08;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .small i { width: 9px; height: 9px; border-width: 2px; background: #C2571A; border-color: #fff; font-size: 0; margin: 10px; }
   .small span { display: none; }
@@ -47,6 +49,7 @@ export const PICK_MAP_HTML = `<!doctype html>
   .pin b { width: 30px; height: 30px; border-radius: 50%; background: #0F6B4F; border: 3px solid #fff; color: #fff; font-size: 15px; display: flex;
     align-items: center; justify-content: center; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
   .pin span { background: #0F6B4F; color: #fff; max-width: 150px; }
+  .on b { background: #C2571A; width: 38px; height: 38px; font-size: 18px; } .on span { background: #C2571A; }
   .picked { font-size: 38px; line-height: 40px; text-align: center; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
   .me { width: 14px; height: 14px; border-radius: 50%; background: #2F6FD6; border: 3px solid #fff; box-shadow: 0 0 0 2px #2F6FD6; }
 </style></head>
@@ -79,7 +82,7 @@ function drawSpots() {
     if (!hits(taken, big)) taken.push(big);
     else if (map.getZoom() >= 15 && !hits(taken, small)) { taken.push(small); cls = 'spot small'; }
     else return;
-    mark([p.lat, p.lon], '<div class="' + cls + '"><i>' + esc(p.emoji) + '</i><span>' + esc(p.name) + '</span></div>', 0, spots)
+    mark([p.lat, p.lon], '<div class="' + cls + '"><i>' + esc(p.emoji) + '</i><span dir="auto">' + esc(p.name) + '</span></div>', 0, spots)
       .on('click', function () { out({ type: 'place', lat: p.lat, lon: p.lon, name: p.name, kind: p.kind }); });
   });
 }
@@ -87,7 +90,8 @@ function draw() {
   marks.clearLayers();
   if (data.me) L.marker(data.me, { interactive: false, icon: L.divIcon({ className: '', iconSize: [20, 20], html: '<div class="me"></div>' }) }).addTo(marks);
   data.pins.forEach(function (p, i) {
-    mark([p.lat, p.lon], '<div class="pin"><b>' + (i + 1) + '</b><span>' + esc(p.name) + '</span></div>', 2000, marks)
+    var on = i === data.chosen;
+    mark([p.lat, p.lon], '<div class="pin' + (on ? ' on' : '') + '"><b>' + (i + 1) + '</b><span dir="auto">' + esc(p.name) + '</span></div>', on ? 2500 : 2000, marks)
       .on('click', function () { out({ type: 'pin', i: i }); });
   });
   if (data.picked) L.marker(data.picked, { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: '', iconSize: [44, 40], iconAnchor: [22, 40], html: '<div class="picked">📍</div>' }) }).addTo(marks);

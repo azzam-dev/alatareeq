@@ -45,7 +45,7 @@ const KINDS: Record<string, [string, string]> = {
   pharmacy: ['💊', 'صيدلية'], hospital: ['🏥', 'مستشفى'], clinic: ['🏥', 'عيادة'], doctors: ['🏥', 'عيادة'], dentist: ['🦷', 'عيادة أسنان'],
   fuel: ['⛽', 'محطة وقود'], car: ['🚗', 'سيارات'], car_repair: ['🔧', 'ورشة'], bank: ['🏦', 'بنك'], atm: ['🏧', 'صراف'],
   lodging: ['🏨', 'فندق'], hotel: ['🏨', 'فندق'], school: ['🏫', 'مدرسة'], college: ['🎓', 'جامعة'], university: ['🎓', 'جامعة'], library: ['📚', 'مكتبة'], books: ['📚', 'مكتبة'],
-  place_of_worship: ['🕌', 'مسجد'], park: ['🌳', 'حديقة'], stadium: ['🏟️', 'ملعب'], museum: ['🏛️', 'متحف'], attraction: ['📸', 'معلم'], cinema: ['🎬', 'سينما'],
+  place_of_worship: ['🕌', 'مسجد'], park: ['🌳', 'حديقة'], garden: ['🌳', 'حديقة'], playground: ['🌳', 'حديقة'], theme_park: ['🎡', 'ملاهي'], stadium: ['🏟️', 'ملعب'], museum: ['🏛️', 'متحف'], attraction: ['📸', 'معلم'], cinema: ['🎬', 'سينما'],
   office: ['🏢', 'مكتب'], railway: ['🚇', 'محطة مترو'], post: ['📮', 'بريد'], police: ['🚓', 'شرطة'], town_hall: ['🏛️', 'جهة حكومية'],
   clothing_store: ['👕', 'ملابس'], hairdresser: ['💈', 'حلاق'], laundry: ['🧺', 'مغسلة'], fitness_centre: ['🏋️', 'نادي'], sports_centre: ['🏋️', 'نادي'], shop: ['🏬', 'محل'],
 };
@@ -57,7 +57,7 @@ const SKIP = new Set([
 ]);
 
 /** معالم يدوّر عليها الناس: اسمها يطلع قبل المحلات الصغيرة */
-const MAJOR = new Set(['mall', 'hospital', 'university', 'college', 'stadium', 'museum', 'railway', 'hotel', 'supermarket', 'attraction']);
+const MAJOR = new Set(['mall', 'hospital', 'university', 'college', 'stadium', 'museum', 'supermarket', 'attraction']);
 
 class Reader {
   pos = 0;

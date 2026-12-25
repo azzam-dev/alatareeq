@@ -46,6 +46,7 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
     me: engine.position ? [engine.position.lat, engine.position.lon] as [number, number] : null,
     places,
     pins: pins.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name })),
+    chosen: picked ? pins.indexOf(picked) : -1,
     picked: picked && !pins.includes(picked) ? [picked.lat, picked.lon] as [number, number] : null,
   }), [center, places, pins, picked]);
 
