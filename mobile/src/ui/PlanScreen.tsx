@@ -183,7 +183,7 @@ function OptionRow({ option: o, on, onPress }: { option: Option; on: boolean; on
       <View style={[styles.radio, on && styles.radioOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
       <View style={{ flex: 1 }}>
         <Text style={[S.text, { fontWeight: '600' }]} numberOfLines={1}>{nameOf(o.place)}</Text>
-        <Text style={S.sub}>بعد {formatDistance(o.alongM)} من البداية · {formatDetour(o.detourSec)} تقريبًا</Text>
+        <Text style={S.sub}>بعد {formatDistance(o.alongM)} من البداية · {o.detourSec < 45 ? 'على طريقك' : `${formatDetour(o.detourSec)} تقريبًا`}</Text>
       </View>
     </Pressable>
   );

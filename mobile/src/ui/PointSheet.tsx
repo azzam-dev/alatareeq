@@ -35,13 +35,15 @@ export function PointSheet({ title, near, onPick, onHere, onClose }: {
     setBusy(true);
     setError(null);
     let list = google ? null : await findPlace(q);
+    const osmDown = !google && list === null;
     let fromGoogle = google;
     if (!list?.length) {
       const more = await findOnGoogle(q);
       if (more) { list = more; fromGoogle = true; }
     }
     setBusy(false);
-    if (!list) { setResults(null); setError('ما قدرنا نبحث الحين. حدد المكان على الخريطة.'); return; }
+    // Google ما يرجّع الأحياء والشوارع (الدالة تقبل المحلات الشغالة بس)، فـ«ما لقيناه» هنا مو صحيحة
+    if (!list || (osmDown && !list.length)) { setResults(null); setError('ما قدرنا نبحث الحين. حدد المكان على الخريطة.'); return; }
     setResults({ list, google: fromGoogle });
   };
 
