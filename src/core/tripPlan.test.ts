@@ -3,7 +3,7 @@ import { areaOf } from './brandAreas';
 import { distanceM, offset, type LatLon } from './geo';
 import { tileOf } from './placeTiles';
 import {
-  aheadOnly, brandPoints, CHECK_PER_NEED, checkPoints, googleMapsUrl, guessDrive, judgeDrive, makeLine, MAX_STOPS, maxOffM, nearOnLine,
+  aheadOnly, brandPoints, CHECK_PER_NEED, checkPoints, googleMapsUrl, guessDrive, judgeDrive, leftOut, makeLine, MAX_STOPS, maxOffM, nearOnLine,
   needsOf, optionsFor, pickPlace, PLAN_REQUESTS, pointAt, sampleLine, spread, stopsOf, tilesAlong, tilesToAsk, toCheck, toOption,
   viaTurnsBack, type Leg, type Picks,
 } from './tripPlan';
@@ -112,14 +112,16 @@ describe('كله قدامك على نفس الطريق', () => {
       cafe('وراك', at(-150, 30)), cafe('بعد الوجهة', at(10_200, 30)), cafe('لاصق بالبداية', at(60, 30)), cafe('أول الطريق', at(300, 30)),
       cafe('عند الوجهة', at(9_990, 30)),
     ], north, 180);
-    expect(got.map((o) => o.place.id)).toEqual(['أول الطريق', 'عند الوجهة']);
+    expect(got.map((o) => o.place.id)).toEqual(['لاصق بالبداية', 'أول الطريق', 'عند الوجهة']);
   });
-  it('عند لفّة في الطريق ما يطلع: بابه ممكن على الشارع الثاني', () => {
+  it('عند لفّة في الطريق يطلع، بس بعد اللي مثله بدون زاوية', () => {
     const turn = makeLine([start, at(3000, 0), at(3000, 3000)]);
     const got = optionsFor(need, [
       cafe('قبل اللفة', at(2700, 30)), cafe('الزاوية', at(2960, 30)), cafe('بعد اللفة على طول', at(2970, 80)), cafe('بعدها', at(2970, 400)),
     ], turn, 180);
-    expect(got.map((o) => o.place.id)).toEqual(['قبل اللفة', 'بعدها']);
+    expect(got.map((o) => o.place.id)).toHaveLength(4);
+    const same = new Map(got.map((o) => [o.place.id, { extraSec: 10, extraM: 40, turnsBack: false }]));
+    expect(aheadOnly(got, same, 180).map((o) => o.place.id)).toEqual(['قبل اللفة', 'بعدها', 'الزاوية', 'بعد اللفة على طول']);
   });
   it('جهتك أول حتى لو الجهة الثانية أقرب من البداية', () => {
     const got = optionsFor(need, [cafe('يسار', at(1000, -30)), cafe('يمين', at(5000, 30))], north, 180);
@@ -139,9 +141,24 @@ describe('كله قدامك على نفس الطريق', () => {
   it('ديورة وحدة تكفي للرفض', () => {
     expect(judge(at(5000, 30), [at(5000, 0)], [at(5010, 0)], true).turnsBack).toBe(true);
   });
-  it('شارع جانبي قريب مقبول، ولفّة بلوك كاملة ترجّعك مرفوضة', () => {
+  it('الحكم بالوقت مو بالمسافة: دخلة طويلة سريعة تنعرض، واللي فوق حدك يروح لـ«ليش»', () => {
+    const near = judge(at(5000, 350), [at(5000, 0)], [at(5000, 0)]);
+    expect(near.extraM).toBeGreaterThan(600);
+    expect(near.turnsBack).toBe(false);
+    const list = optionsFor(need, [cafe('قريب', at(5000, 350)), cafe('بعيد', at(6000, 300)), cafe('ديورة', at(7000, 30))], north, 180);
+    const drives = new Map([['قريب', near], ['بعيد', { ...near, extraSec: 260 }], ['ديورة', { extraSec: 20, extraM: 50, turnsBack: true }]]);
+    expect(aheadOnly(list, drives, 180).map((o) => o.place.id)).toEqual(['قريب']);
+    expect(leftOut(list, drives, 180).map((o) => o.place.id)).toEqual(['ديورة', 'بعيد']);
+  });
+  it('الجولة الثانية تفحص اللي ما انفحص بس', () => {
+    const list = optionsFor(need, Array.from({ length: 20 }, (_, i) => cafe(`م${i}`, at(300 + i * 400, 30))), north, 180);
+    const done = new Map(toCheck(list).map((o) => [o.place.id, { extraSec: 0, extraM: 0, turnsBack: true }]));
+    expect(toCheck(list, done)).toHaveLength(20 - CHECK_PER_NEED);
+    expect(toCheck(list, done).some((o) => done.has(o.place.id))).toBe(false);
+  });
+  it('شارع جانبي قريب مقبول، ولفّة ترجّعك على طريقك مرفوضة', () => {
     expect(judge(at(5000, 150), [at(5000, 0)], [at(5150, 150), at(5150, 0)]).turnsBack).toBe(false);
-    expect(judge(at(5000, 150), [at(5250, 0), at(5250, 150)], [at(4800, 150), at(4800, 0)]).turnsBack).toBe(true);
+    expect(judge(at(5000, 150), [at(5350, 0), at(5350, 150)], [at(4800, 150), at(4800, 0)]).turnsBack).toBe(true);
   });
   it('خدمة المسار واقفة: جهتك والملاصق للطريق بس', () => {
     const turns = (p: LatLon) => guessDrive(toOption(cafe('x', p), north)).turnsBack;

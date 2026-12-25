@@ -148,7 +148,8 @@ function Summary({ plan }: { plan: PlanState }) {
 
 function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; busy: boolean }) {
   const [all, setAll] = useState(false);
-  const { need, options } = item;
+  const [why, setWhy] = useState(false);
+  const { need, options, out } = item;
   const first = all ? options.slice(0, 12) : options.slice(0, ENOUGH_OPTIONS);
   // المختار يبقى ظاهر حتى لو ترتيبه صار بعيد
   const chosen = picked && options.find((o) => o.place.id === picked.id);
@@ -163,8 +164,8 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
         <Text style={S.sub}>هالنوع من المحلات ما له بيانات عندنا للحين.</Text>
       ) : shown.length === 0 ? (
         <Text style={S.sub}>{busy ? 'ندوّر…'
-          : item.skipped ? `ما فيه محل قدامك على نفس الطريق. لقينا ${item.skipped} حوله، بس كلها ترجّعك أو تبي ديورة، فما عرضناها.`
-            : 'ما لقينا محل قدامك على نفس الطريق في اللي فحصناه.'}</Text>
+          : out.length ? 'ما فيه محل قدامك بدون ديورة وبدون تأخير واجد.'
+            : 'ما لقينا محل قدامك على الطريق في اللي فحصناه.'}</Text>
       ) : shown.map((o) => (
         <OptionRow key={o.place.id} option={o} on={picked?.id === o.place.id} onPress={() => planner.toggle(need.key, o.place)} />
       ))}
@@ -173,6 +174,14 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
           <Text style={styles.change}>أكثر ({Math.min(options.length, 12) - first.length})</Text>
         </Pressable>
       )}
+      {!busy && out.length > 0 && (
+        <Pressable accessibilityRole="button" accessibilityState={{ expanded: why }} onPress={() => setWhy(!why)} hitSlop={8}>
+          <Text style={S.sub}>{why ? 'اخفِ اللي ما عرضناها' : `ما عرضنا ${out.length} حول الطريق. ليش؟`}</Text>
+        </Pressable>
+      )}
+      {!busy && why && out.slice(0, 8).map((o) => (
+        <Text key={o.place.id} style={S.sub}>• {nameOf(o.place)}: {o.outside ? 'وراك أو بعد وجهتك' : o.drive.turnsBack ? `يبي ديورة أو رجعة (${formatDetour(o.drive.extraSec)})` : `يزيد ${formatDetour(o.drive.extraSec)}، أكثر من حدك في الإعدادات`}</Text>
+      ))}
     </View>
   );
 }

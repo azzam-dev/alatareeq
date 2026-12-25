@@ -5,7 +5,7 @@ import { Platform } from 'react-native';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import {
-  aheadOnly, askable, brandPoints, checkPoints, ENOUGH_OPTIONS, googleMapsUrl, guessDrive, judgeDrive, makeLine, maxOffM, needsOf,
+  aheadOnly, askable, brandPoints, checkPoints, ENOUGH_OPTIONS, googleMapsUrl, guessDrive, judgeDrive, leftOut, makeLine, maxOffM, needsOf,
   optionsFor, pickPlace, PLAN_REQUESTS, stopsOf, tilesAlong, tilesToAsk, toCheck, toOption, viaTurnsBack, type Ahead, type Drive, type Leg,
   type Line, type Need, type Option, type Picks, type RouteTile, type Stop,
 } from '../../../src/core/tripPlan';
@@ -34,8 +34,8 @@ export interface NeedOptions {
   need: Need;
   /** اللي قدامك على نفس الطريق بس. محل محدد باسمه يطلع حتى لو يرجّعك (`drive.turnsBack`) */
   options: Ahead[];
-  /** لقيناها حول الطريق وما عرضناها، لأنها ترجّعك */
-  skipped: number;
+  /** لقيناها حول الطريق وما عرضناها، لأنها ترجّعك أو تأخرك أكثر من حدك */
+  out: Ahead[];
 }
 
 export interface Route {
@@ -165,8 +165,8 @@ let around: { need: Need; options: Option[] }[] = [];
 function show(): Need[] {
   if (!line) return [];
   const list = around.map(({ need, options }): NeedOptions => (need.target.kind === 'place'
-    ? { need, options: options.flatMap((o) => { const drive = drives.get(o.place.id); return drive ? [{ ...o, drive }] : []; }), skipped: 0 }
-    : { need, options: aheadOnly(options, drives, maxDetourSec()), skipped: options.filter((o) => drives.get(o.place.id)?.turnsBack).length }));
+    ? { need, options: options.flatMap((o) => { const drive = drives.get(o.place.id); return drive ? [{ ...o, drive }] : []; }), out: [] }
+    : { need, options: aheadOnly(options, drives, maxDetourSec()), out: leftOut(options, drives, maxDetourSec()) }));
   // محل اخترته قبل (خطة محفوظة، أو بداية ثانية) وصار يرجّعك: ينشال من المشوار
   const picks = { ...state.picks };
   for (const { need, options } of list) {
@@ -179,22 +179,35 @@ function show(): Need[] {
 
 /** كم محل في السؤال الواحد لخدمة المسار (٣ نقاط لكل محل) */
 const CHECK_CHUNK = 16;
+/** كم مرة نرجع نفحص محلات زيادة لنوع ما طلع له اختيارات تكفي */
+const CHECK_ROUNDS = 3;
 
 /** يتأكد من سواقة المحلات اللي ما انحكم عليها، ويعرض اللي قدامك بعد كل دفعة. يرجّع الأنواع الناقصة */
 async function judge(): Promise<Need[]> {
   const id = run;
+  let short = await judgeRound(around);
+  for (let i = 1; i < CHECK_ROUNDS && id === run; i++) {
+    const again = around.filter(({ need, options }) => short.includes(need) && toCheck(options, drives).length > 0);
+    if (!again.length) break;
+    short = await judgeRound(again);
+  }
+  return id === run ? short : [];
+}
+
+async function judgeRound(list: typeof around): Promise<Need[]> {
+  const id = run;
   const l = line;
   if (!l) return [];
   const todo = new Map<string, Option>();
-  for (const { need, options } of around) {
+  for (const { need, options } of list) {
     // المختار نحكم عليه حتى لو صار وراك (خطة محفوظة وتحركت من مكانك)
     const pick = state.picks[need.key];
-    for (const o of [...toCheck(options), ...(pick ? [toOption(pick, l)] : [])]) if (!drives.has(o.place.id)) todo.set(o.place.id, o);
+    for (const o of [...toCheck(options, drives), ...(pick ? [toOption(pick, l)] : [])]) if (!drives.has(o.place.id)) todo.set(o.place.id, o);
   }
   // بترتيب الطريق: السؤال الواحد يمشي قدام وما يرجع
-  const list = [...todo.values()].sort((a, b) => a.alongM - b.alongM);
-  for (let i = 0; i < list.length; i += CHECK_CHUNK) {
-    const part = list.slice(i, i + CHECK_CHUNK);
+  const ordered = [...todo.values()].sort((a, b) => a.alongM - b.alongM);
+  for (let i = 0; i < ordered.length; i += CHECK_CHUNK) {
+    const part = ordered.slice(i, i + CHECK_CHUNK);
     let legs: Leg[] | null = null;
     try {
       legs = await routeLegs(part.flatMap((o) => checkPoints(l, o)));
@@ -225,13 +238,15 @@ async function search(google: 'none' | 'short' | 'all') {
   const short = await judge();
   if (id !== run || !line) return;
 
-  const wanted = google === 'all' ? needs.filter((n) => n.searchable) : google === 'short' ? short : [];
   const points = brandPoints(line);
+  // البراند ناقص لو فيه منطقة على الطريق ما سألنا عنها، حتى لو طلع له كم فرع: ممكن اللي على طريقك هو اللي ناقص
+  const partial = (n: Need) => n.target.kind === 'brand' && brandPlaces.missingAlong(points, [n.target]).length > 0;
+  const wanted = google === 'all' ? needs.filter((n) => n.searchable) : google === 'short' ? needs.filter((n) => short.includes(n) || partial(n)) : [];
   if (wanted.length && !googlePaused()) {
     const wantCats = categoriesOf(wanted);
     const brands = brandsOf(wanted);
-    // لو معها فئات: طلب لكل براند (٢ إلى ٤)، والباقي لمربعات الطريق. مناطق البراند الباقية في «دوّر في باقي الطريق»
-    const forBrands = wantCats.length ? Math.min(PLAN_REQUESTS / 2, Math.max(2, brands.length)) : PLAN_REQUESTS;
+    // لو معها فئات: النصف للبراندات (المنطقة ثم أرباعها اللي على الطريق لو وصلت حد الـ٢٠)، والباقي لمربعات الطريق
+    const forBrands = wantCats.length ? PLAN_REQUESTS / 2 : PLAN_REQUESTS;
     const used = await brandPlaces.askAlong(points, brands, forBrands);
     if (id !== run) return;
     const { missing } = tilePlaces.known(ids, wantCats);

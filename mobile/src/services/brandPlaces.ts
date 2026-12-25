@@ -135,15 +135,21 @@ class BrandPlaces {
         out.push({ area, b });
       }
     }
-    return out;
+    // المناطق الكاملة قبل الأرباع، عشان الطلبات القليلة تغطي الطريق كله
+    return [...out.filter((x) => x.area.split(':').length < 3), ...out.filter((x) => x.area.split(':').length === 3)];
   }
 
   /** يسأل عن المناطق الناقصة، طلب Google لكل منطقة و`max` بالكثير. يرجّع كم طلب انصرف */
   async askAlong(points: LatLon[], brands: BrandTarget[], max: number): Promise<number> {
     await this.loaded;
     let used = 0;
-    for (const { area, b } of this.missingAlong(points, brands).slice(0, max)) {
-      if (googlePaused()) break;
+    const tried = new Set<string>();
+    // نحسب الناقص من جديد بعد كل رد: المنطقة اللي وصلت حد الـ٢٠ (دانكن في وسط الرياض) ينقصها ربعها اللي على طريقك
+    while (used < max && !googlePaused()) {
+      const next = this.missingAlong(points, brands).find((x) => !tried.has(`${x.area}|${x.b.brandId}`));
+      if (!next) break;
+      const { area, b } = next;
+      tried.add(`${area}|${b.brandId}`);
       for (let i = 0; this.busy && i < 40; i++) await new Promise((r) => setTimeout(r, 250));
       if (this.busy) break;
       used++;

@@ -164,18 +164,17 @@ export interface Option extends OnLine {
   detourSec: number;
   /** جهتك من الطريق (السواقة على اليمين). الجهة الثانية غالبًا تحتاج ديورة */
   right: boolean;
-  /** وراك من البداية (أو لاصق فيها)، أو بعد الوجهة: لازم ترجع له */
+  /** وراك من البداية، أو بعد الوجهة: لازم ترجع له */
   outside: boolean;
-  /** عند لفّة في طريقك: ممكن بابه على الشارع الثاني، وخرائط Google تلفّ البلوك أو تديور عشانه */
+  /** عند لفّة في طريقك: ممكن بابه على الشارع الثاني، فاللي مثله بدون زاوية يطلع قبله */
   corner: boolean;
 }
 
 /** أقرب من كذا للخط ما يفرق وين جهته (دقة مكان المحل) */
 const SIDE_M = 12;
-/** لازم يكون قدامك بكذا على الأقل: أقرب منها ما نعرف أنت طالع من أي جهة */
-const MIN_AHEAD_M = 150;
-/** بعد الوجهة بأكثر من كذا ما ينعرض */
-const PAST_M = 20;
+/** المحل وراك بأكثر من كذا من البداية، أو بعد الوجهة: ما ينعرض */
+const BEHIND_M = 20;
+const PAST_M = 80;
 /** لفّة أكثر من كذا درجة، وأقرب من كذا متر للمحل، تخلّيه «عند لفّة» */
 const TURN_DEG = 45;
 const CORNER_NEAR_M = 120;
@@ -191,7 +190,7 @@ export function optionsFor(need: Need, places: Place[], line: Line, maxDetourSec
   return places
     .filter((p) => placeMatches(need.reminders[0], p))
     .map((p) => toOption(p, line))
-    .filter((o) => !o.outside && !o.corner && o.detourSec <= maxDetourSec)
+    .filter((o) => !o.outside && o.detourSec <= maxDetourSec)
     .sort((a, b) => Number(b.right) - Number(a.right) || Math.round(a.offM / 100) - Math.round(b.offM / 100) || a.alongM - b.alongM);
 }
 
@@ -204,10 +203,11 @@ export function toOption(place: Place, line: Line): Option {
   const on = nearOnLine(line, place);
   const at = pointAt(line, on.alongM);
   const turn = ((bearingDeg(at, place) - at.bearing) % 360 + 360) % 360;
-  let outside = on.alongM < MIN_AHEAD_M;
-  // اتجاه النهاية من آخر ١٥٠ م: دخلة الموقف لحالها ممكن تكون عكس الطريق
+  let outside = false;
+  // اتجاه البداية والنهاية من أول وآخر ١٥٠ م: طلعة الموقف لحالها ممكن تكون عكس الطريق
   const near = Math.min(150, line.length);
-  if (!outside && on.alongM > line.length - 1) {
+  if (on.alongM < 1) outside = aheadOf(line.coords[0], bearingDeg(line.coords[0], pointAt(line, near)), place) < -BEHIND_M;
+  else if (on.alongM > line.length - 1) {
     const end = line.coords[line.coords.length - 1];
     outside = aheadOf(end, bearingDeg(pointAt(line, line.length - near), end), place) > PAST_M;
   }
@@ -225,8 +225,9 @@ export function toOption(place: Place, line: Line): Option {
 /** كم محل نتأكد من سواقته لكل نوع. الأول من جهتك، وربعها من الجهة الثانية (ممكن الشارع بدون جزيرة) */
 export const CHECK_PER_NEED = 12;
 
-/** اللي نتأكد منها من محلات نوع: موزعة على الطريق، مو كلها عند البداية */
-export function toCheck(options: Option[]): Option[] {
+/** اللي نتأكد منها من محلات نوع: موزعة على الطريق، مو كلها عند البداية. `done` اللي انحكم عليها قبل */
+export function toCheck(all: Option[], done: ReadonlyMap<string, Drive> = new Map()): Option[] {
+  const options = all.filter((o) => !done.has(o.place.id));
   const right = options.filter((o) => o.right);
   const left = options.filter((o) => !o.right);
   const lefts = Math.min(left.length, Math.max(CHECK_PER_NEED / 4, CHECK_PER_NEED - right.length));
@@ -242,15 +243,14 @@ export function toCheck(options: Option[]): Option[] {
 // ——— «كله قدامي»: السواقة الفعلية للمحل ———
 
 /**
- * قاعدة صاحب المشروع (٢٥ ديسمبر ٢٠٢٦): كل محل يكون قدامك على نفس الطريق، بدون ديورة ولا رجعة ولا محل وراك. البعد عن الخط
- * لحاله ما يكفي: محل على بعد ٣٠ م في الجهة الثانية من طريق فيه جزيرة يحتاج ديورتين. فنسأل خدمة المسار: من نقطة قبله على
- * طريقك ← المحل ← نقطة بعده على طريقك، ونقارنها بالطريق نفسه.
+ * قاعدة صاحب المشروع (٢٥ ديسمبر ٢٠٢٦): كل محل يكون قدامك، بدون ديورة ولا رجعة ولا محل وراك، واللي ما يزيد الوقت واجد ينعرض
+ * («دانكن على الطريق ليه ما انحط؟»). البعد عن الخط لحاله ما يكفي: محل على بعد ٣٠ م في الجهة الثانية من طريق فيه جزيرة يحتاج
+ * ديورتين. فنسأل خدمة المسار: من نقطة قبله على طريقك ← المحل ← نقطة بعده على طريقك، ونقارن الوقت بالطريق نفسه. الحد هو
+ * «كم دقيقة تتأخر عشان تمر؟» من الإعدادات (٣ دقايق). الزاوية وشارع الخدمة والدخلة الصغيرة ما تنشال إلا لو أخرتك.
  */
 const WINDOW_M = 2000;
-/** مسافة زيادة مقبولة (دخلة شارع جانبي وطلعة منه) */
-const MAX_EXTRA_M = 400;
-/** كم متر عكس اتجاهك جنب طريقك نعتبرها رجعة */
-const MAX_BACK_M = 120;
+/** كم متر عكس اتجاهك جنب طريقك نعتبرها رجعة. أقل منها لفّة حول المحل نفسه */
+const MAX_BACK_M = 250;
 /** جنب طريقك: يشمل الجهة الثانية وشارع الخدمة والشارع اللي وراه */
 const NEAR_ROAD_M = 200;
 
@@ -272,7 +272,7 @@ export interface ViaPoint extends LatLon {
 export interface Drive {
   extraSec: number;
   extraM: number;
-  /** ديورة أو رجعة أو لفّة طويلة */
+  /** ديورة أو رجعة */
   turnsBack: boolean;
 }
 
@@ -312,8 +312,7 @@ export function judgeDrive(line: Line, o: Option, legs: [Leg, Leg]): Drive {
   const extraM = Math.max(0, l1.distance + l2.distance - (b - a));
   const extraSec = Math.max(0, Math.round(l1.duration + l2.duration - (pointAt(line, b).sec - pointAt(line, a).sec)));
   const part = cut(line, a, b);
-  const back = o.outside || l1.uturn || l2.uturn || extraM > MAX_EXTRA_M
-    || backwardM(part, l1.coords) + backwardM(part, l2.coords) > MAX_BACK_M;
+  const back = o.outside || l1.uturn || l2.uturn || backwardM(part, l1.coords) + backwardM(part, l2.coords) > MAX_BACK_M;
   return { extraSec, extraM, turnsBack: back };
 }
 
@@ -334,11 +333,18 @@ export interface Ahead extends Option {
   drive: Drive;
 }
 
-/** اللي قدامك على نفس الطريق بس: الملاصق للطريق أول، ثم الأقرب من البداية */
+/** اللي قدامك وما يأخرك أكثر من حدك: الأقل وقت أول (بالدقيقة)، واللي عند لفّة بعد غيره، ثم الأقرب من البداية */
 export function aheadOnly(options: Option[], drives: ReadonlyMap<string, Drive>, maxDetourSec: number): Ahead[] {
   return options
     .flatMap((o) => { const drive = drives.get(o.place.id); return drive && !drive.turnsBack && drive.extraSec <= maxDetourSec ? [{ ...o, drive }] : []; })
-    .sort((a, b) => Math.floor(a.drive.extraM / 200) - Math.floor(b.drive.extraM / 200) || a.alongM - b.alongM);
+    .sort((a, b) => Math.round(a.drive.extraSec / 60) - Math.round(b.drive.extraSec / 60) || Number(a.corner) - Number(b.corner) || a.alongM - b.alongM);
+}
+
+/** اللي لقيناه وما عرضناه وليش، الأقل وقت أول: «ليه ما انحط؟» */
+export function leftOut(options: Option[], drives: ReadonlyMap<string, Drive>, maxDetourSec: number): Ahead[] {
+  return options
+    .flatMap((o) => { const drive = drives.get(o.place.id); return drive && (drive.turnsBack || drive.extraSec > maxDetourSec) ? [{ ...o, drive }] : []; })
+    .sort((a, b) => a.drive.extraSec - b.drive.extraSec);
 }
 
 /** اختيارات المستخدم: نوع المحل ← المحل */
