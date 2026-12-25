@@ -107,10 +107,12 @@ export function shapePoint(line: Line, others: Line[], stops: LatLon[]): (LatLon
 // ——— اسم الطريق ———
 
 const cleanRoad = (name: string) => name.replace(/\s*(ال)?فرعي$/, '').trim();
+/** نفس الشارع مكتوب بطريقتين في الخريطة: «طريق الإمام سعود بن عبد العزيز» و«الإمام سعود بن عبدالعزيز» */
+const roadKey = (name: string) => name.replace(/^(طريق|شارع)\s+/, '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, '');
 
 /** أهم شارعين في الطريق بترتيبها. اللي ما يمر فيه طريق ثاني له الأولوية، عشان الاسم يفرّق بينهم */
 export function mainRoads(line: Line, spans: RoadSpan[], others: Line[] = []): string[] {
-  const sum = new Map<string, { score: number; m: number; at: number }>();
+  const sum = new Map<string, { name: string; score: number; m: number; at: number }>();
   let at = 0;
   for (const s of spans) {
     const name = cleanRoad(s.name);
@@ -123,15 +125,15 @@ export function mainRoads(line: Line, spans: RoadSpan[], others: Line[] = []): s
       const p = pointAt(line, from + ((i + 0.5) * s.meters) / n);
       if (!others.some((o) => isOn(o, p, p.bearing))) own += s.meters / n;
     }
-    const have = sum.get(name) ?? { score: 0, m: 0, at: from };
-    sum.set(name, { score: have.score + s.meters + own * 2, m: have.m + s.meters, at: have.at });
+    const have = sum.get(roadKey(name)) ?? { name, score: 0, m: 0, at: from };
+    sum.set(roadKey(name), { name: name.length > have.name.length ? name : have.name, score: have.score + s.meters + own * 2, m: have.m + s.meters, at: have.at });
   }
   return [...sum]
     .filter(([, x]) => x.m >= Math.min(1500, line.length * 0.12))
     .sort((a, b) => b[1].score - a[1].score)
     .slice(0, 2)
     .sort((a, b) => a[1].at - b[1].at)
-    .map(([name]) => name);
+    .map(([, x]) => x.name);
 }
 
 // ——— محلات الطريق ———

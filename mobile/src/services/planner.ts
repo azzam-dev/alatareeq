@@ -155,6 +155,8 @@ interface Track {
 }
 
 let tracks: Track[] = [];
+/** المستخدم اختار الطريق بنفسه، أو عدّل محلاته: ما نبدّله لما يوصل وقت Google */
+let chosen = false;
 /** وقت الطريق المباشر، ومتى */
 let direct: { time: RouteTime; at: number } | null = null;
 
@@ -402,7 +404,6 @@ async function search(google: 'none' | 'short' | 'all') {
   }
   const left = tilePlaces.known(ids, categoriesOf(needs)).missing;
   sync({
-    busy: null,
     quotaOut: googlePaused(),
     canAskMore: tilesOf(tracks).some((t) => t.insideM > 0 && left.has(t.id))
       || brandPlaces.missingAlong(pointsOfBrands(tracks), brandsOf(needs)).length > 0,
@@ -504,6 +505,7 @@ async function start(google: 'none' | 'short') {
     return;
   }
   // خطة محفوظة: محلاته اللي اختارها على الطريق اللي اختاره
+  chosen = google === 'none';
   const mine = tracks[Math.min(active, tracks.length - 1)];
   if (Object.keys(picks).length) { mine.picks = picks; mine.mine = true; }
   sync({ origin, active });
@@ -513,7 +515,7 @@ async function start(google: 'none' | 'short') {
   if (mine.mine && !Object.keys(mine.picks).length) mine.mine = false;
   await settle();
   if (id !== run) return;
-  sync();
+  sync({ busy: null });
   save();
   // خطة قديمة مفتوحة: الوقت بضغطة زر، عشان الفتح لحاله ما يصرف
   if (google !== 'none') await fetchTimes();
@@ -597,18 +599,24 @@ async function fetchTimes() {
   todo.forEach((x, i) => { x.t.time = got[i]; x.t.timedFor = got[i] ? x.key : ''; });
   const straight = needDirect ? got[todo.length] : null;
   if (straight) direct = { time: straight, at: now };
+  // ما اختار للحين: نبدأ بالأسرع مع الزحمة
+  const secs = tracks.map((t) => t.time?.sec ?? Infinity);
+  const best = chosen || !secs.every(Number.isFinite) ? state.active : secs.indexOf(Math.min(...secs));
   sync({
+    active: best,
     times: {
       busy: false, direct: plain ? tracks[0].time : direct?.time ?? null, at: now,
       traffic: hasTraffic([...tracks.map((t) => t.time), direct?.time ?? null]), error: got.every(Boolean) ? null : 'net',
     },
   });
+  save();
 }
 
 function setPicks(picks: Picks) {
   const t = tracks[state.active];
   if (!t) return;
   t.mine = true;
+  chosen = true;
   setTrackPicks(t, picks);
   sync({ error: null });
   save();
@@ -675,17 +683,20 @@ export const planner = {
     await search(added ? 'short' : 'none');
     if (id !== run) return;
     await settle();
-    if (id === run) save();
+    if (id !== run) return;
+    sync({ busy: null });
+    save();
   },
   /** «دوّر في باقي الطريق» */
   more() {
     if (state.busy) return;
     const id = run;
-    void search('all').then(() => (id === run ? settle() : undefined)).then(() => { if (id === run) save(); });
+    void search('all').then(() => (id === run ? settle() : undefined)).then(() => { if (id === run) { sync({ busy: null }); save(); } });
   },
   /** يختار طريق من المعروضة، بدون أي طلب */
   choose(i: number) {
     if (!tracks[i] || i === state.active) return;
+    chosen = true;
     sync({ active: i, error: null });
     save();
   },

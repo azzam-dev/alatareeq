@@ -76,6 +76,8 @@ describe('اسم الطريق', () => {
     ];
     expect(mainRoads(north, spans, [straight])).toEqual(['طريق العروبة', 'الدائري الشمالي']);
     expect(mainRoads(straight, [], [])).toEqual([]);
+    expect(mainRoads(straight, [{ name: 'طريق الإمام سعود بن عبد العزيز', meters: 4000 }, { name: 'الإمام سعود بن عبدالعزيز', meters: 4000 }]))
+      .toEqual(['طريق الإمام سعود بن عبد العزيز']);
   });
 });
 
