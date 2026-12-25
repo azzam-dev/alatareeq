@@ -1,5 +1,5 @@
 import { distanceM } from './geo';
-import type { Place, Reminder, Settings, SuppressReason, Trip } from './types';
+import type { CategoryId, Place, Reminder, Settings, SuppressReason, Trip } from './types';
 
 /**
  * هل المكان يحقق هدف التذكير؟
@@ -76,6 +76,48 @@ export function markAlerted(trip: Trip, reminderIds: string[], place: { id: stri
     trip.notified[id] = place.id;
     trip.itemAlerts[id] = (trip.itemAlerts[id] ?? 0) + 1;
   }
+  trip.wantsOther = trip.wantsOther?.filter((id) => !reminderIds.includes(id));
+}
+
+/**
+ * رد «مو هذا المحل» أو «المحل مقفل»: التنبيه ما نفعك، فما ينحسب من حد المشوار، والأغراض ترجع تنبه عند غيره.
+ * «مو هذا المحل» مرتين لنفس الغرض (`MAX_ITEM_ALERTS`) = نسكت عنه لين ينتهي المشوار، مثل ما لو تجاوزت محلين.
+ */
+export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean): void {
+  trip.alerts = Math.max(0, trip.alerts - 1);
+  for (const id of reminderIds) {
+    delete trip.notified[id];
+    const list = !closed && (trip.itemAlerts?.[id] ?? 0) >= MAX_ITEM_ALERTS ? (trip.gaveUp ??= []) : (trip.wantsOther ??= []);
+    if (!list.includes(id)) list.push(id);
+  }
+}
+
+/** كم تنبيه تحتاج هالتذاكير بالقليل: واحد لكل نوع محل. الغرض اللي ينفع لفئتين ما ياخذ دور لو وحدة منهم لها دور */
+function turnsNeeded(rems: Reminder[]): number {
+  const single = new Set<CategoryId>();
+  const keys = new Set<string>();
+  for (const { target: t } of rems) {
+    if (t?.kind === 'brand') keys.add(`b:${t.brandId}`);
+    else if (t?.kind === 'place') keys.add(`p:${t.place.id}`);
+    else if (t?.kind === 'category' && t.categories.length === 1) single.add(t.categories[0]);
+  }
+  for (const { target: t } of rems) {
+    if (t?.kind === 'category' && t.categories.length > 1 && !t.categories.some((c) => single.has(c))) keys.add([...t.categories].sort().join('+'));
+  }
+  return keys.size + single.size;
+}
+
+/**
+ * الدور لكل نوع محل: ما نعيد تنبيه ما رديت عليه لنفس الأغراض إلا لو بقى من حد المشوار تنبيه لكل نوع ما نبهناك عنه.
+ * السبب (مشوار ٢٤ ديسمبر ٢٠٢٦): المحطة ثم البقالة مرتين أخذوا الثلاثة، والبنادول ما جاه دور وقدامه ١٥ صيدلية.
+ * `eligible`: تذاكير المحل اللي تقدر تنبه. `all`: كل التذاكير اللي ممكن يطلع لها محل بهالمشوار.
+ */
+export function turnGate(eligible: Reminder[], all: Reminder[], ctx: GateContext): SuppressReason | null {
+  const { trip, settings } = ctx;
+  const seen = (r: Reminder) => (trip.itemAlerts?.[r.id] ?? 0) > 0;
+  if (eligible.some((r) => !seen(r) || trip.wantsOther?.includes(r.id))) return null;
+  const waiting = checkReminders(all, ctx).eligible.filter((r) => !seen(r));
+  return settings.maxAlertsPerTrip - trip.alerts <= turnsNeeded(waiting) ? 'turn' : null;
 }
 
 /**

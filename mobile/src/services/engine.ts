@@ -6,14 +6,15 @@ import {
 } from '../../../src/core/compose';
 import { estimateDetourFallback, type DetourResult } from '../../../src/core/detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, placeMatches, preGate, rankCandidates, releaseOnPass, REPLY_GAP_MS,
-  sortReminders, STOP_NEAR_M, STOP_NEAR_MS,
+  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
+  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnGate,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, relativeTo, type LatLon, type Relative } from '../../../src/core/geo';
 import { joinItems, reminderItems } from '../../../src/core/items';
 import { KinematicsTracker, ModeTracker, TRIP_END_MS, type Sample } from '../../../src/core/motion';
+import { GOOGLE_TYPES } from '../../../src/core/googlePlaces';
 import { hasPlaceSource } from '../../../src/core/placeTiles';
 import type { CategoryId, EngineMode, Place, Reminder, Settings, SpecificPlace, SuppressReason, Trip } from '../../../src/core/types';
 import { TRIALS, type TrialId } from '../mock/trials';
@@ -475,6 +476,7 @@ class Engine {
     const ctx: GateContext = { now: t, trip, settings };
     const ring = settings.outerRingM;
     const ready: Candidate[] = [];
+    const canAlert = rems.filter(hasPlaces);
 
     for (const place of places) {
       const matched = rems.filter((r) => placeMatches(r, place));
@@ -499,7 +501,7 @@ class Engine {
 
       const chk = checkReminders(matched, ctx);
       if (!chk.eligible.length) { c.status = 'blocked'; c.reason = chk.excluded[0]?.reason; c.reasonAt = chk.excluded[0]?.at; continue; }
-      const pre = preGate({ angle: rel.angle, along: rel.along, speedMs: speed }, ctx);
+      const pre = preGate({ angle: rel.angle, along: rel.along, speedMs: speed }, ctx) ?? turnGate(chk.eligible, canAlert, ctx);
       c.reasonAt = undefined;
       if (pre) { c.status = 'blocked'; c.reason = pre; continue; }
 
@@ -623,7 +625,9 @@ class Engine {
           this.hiddenPlaces.add(a.place.id);
           if (action === 'closed') reportClosed(a.place, this.atPlace(a.place));
         }
-        if (trip) ids.forEach((id) => { delete trip.notified[id]; });
+        // «أقرب بديل» ما انحسب من حد المشوار، فما يرجع منه شي
+        if (trip && c?.alertId === alertId) onWrongPlace(trip, ids, action === 'closed');
+        else if (trip) ids.forEach((id) => { delete trip.notified[id]; });
         // لو وقفت عنده بعدين ما نعتبرك جبت منه شي
         if (c) c.alertedIds = undefined;
         // وأنت تسوق المحل الجاي قدامك ينبه لحاله. واقف (وصلت ولقيته مسكّر): نعطيك أقرب بديل على طول
@@ -755,6 +759,11 @@ function nearby(me: LatLon, radiusM: number): Place[] {
     byId.set(p.id, have ? { ...have, brands: [...new Set([...have.brands, ...p.brands])] } : p);
   }
   return [...byId.values()];
+}
+
+/** ممكن يطلع لها محل. الفئة اللي ما لها نوع عند Google (خضار، نظارات…) ما تنبه، فما نحجز لها دور من التنبيهات */
+function hasPlaces(r: Reminder): boolean {
+  return r.target?.kind !== 'category' || r.target.categories.some((c) => hasPlaceSource(c) && GOOGLE_TYPES[c] !== null);
 }
 
 /** فئات التذاكير. البراند ما يطلب فئته: أغلب فروع جرير عند Google «إلكترونيات» مو «مكتبة» */

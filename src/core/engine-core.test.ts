@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { formatDetour, formatDistance, reasonText } from './compose';
 import { estimateDetour } from './detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, placeMatches, preGate, rankCandidates,
-  releaseOnPass, REPLY_GAP_MS,
+  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, onWrongPlace, placeMatches, preGate, rankCandidates,
+  releaseOnPass, REPLY_GAP_MS, turnGate,
 } from './gate';
 import { offset, relativeTo } from './geo';
 import { ModeTracker } from './motion';
-import { DEFAULT_SETTINGS, type Place, type Reminder, type Trip } from './types';
+import { DEFAULT_SETTINGS, type CategoryId, type Place, type Reminder, type Trip } from './types';
 
 const me = { lat: 24.7, lon: 46.68 };
 const trip = (over: Partial<Trip> = {}): Trip => ({ id: 't1', startedAt: 0, alerts: 0, notified: {}, askedPassed: [], distanceM: 0, ...over });
@@ -135,6 +135,114 @@ describe('التنبيه عن الغرض مربوط بالمحل', () => {
     expect(res.excluded[0].reason).toBe('passedTwice');
     // مشوار جديد: يرجع
     expect(checkReminders([milk], { ...ctx, trip: trip() }).eligible).toHaveLength(1);
+  });
+});
+
+describe('الدور لكل نوع محل في حد المشوار', () => {
+  const settings = { ...DEFAULT_SETTINGS, quietEnabled: false };
+  const cat = (id: string, ...categories: CategoryId[]) => rem({ id, title: id, target: { kind: 'category', categories } });
+  const fuel = cat('fuel', 'fuel');
+  const milk = cat('milk', 'grocery');
+  const bread = cat('bread', 'grocery');
+  const shampoo = cat('shampoo', 'pharmacy', 'grocery');
+  const panadol = cat('panadol', 'pharmacy');
+  const jarir = rem({ id: 'jarir', target: { kind: 'brand', brandId: 'jarir', label: 'جرير' } });
+  const all = [fuel, milk, bread, shampoo, panadol, jarir];
+
+  /** محل قدامك على ٨٠٠ م، مثل `checkPassBy` في محرك الجوال: ينبه ولا السبب */
+  const meet = (t: Trip, id: string, rems: Reminder[], active: Reminder[], now: number) => {
+    const ctx = { now, trip: t, settings };
+    const chk = checkReminders(rems, ctx);
+    if (!chk.eligible.length) return chk.excluded[0].reason;
+    const why = preGate({ angle: 5, along: 800, speedMs: 15 }, ctx) ?? turnGate(chk.eligible, active, ctx);
+    if (why) return why;
+    t.alerts += 1;
+    t.lastAlertAt = now;
+    t.nextAlertAt = now + REPLY_GAP_MS;
+    markAlerted(t, chk.eligible.map((r) => r.id), { id, name: id });
+    return 'alert';
+  };
+  const groceries = [milk, bread, shampoo];
+  const pharmacies = [shampoo, panadol];
+
+  it('مشوار ٢٤ ديسمبر بردوده: المحطة، بقالة «مو هذا المحل»، بقالة ثانية، والبنادول ياخذ دوره', () => {
+    const t = trip();
+    expect(meet(t, 'station', [fuel], all, 100_000)).toBe('alert');
+    // «اذهب»: اللي تنتظر «رحت له؟» تطلع من التذاكير
+    let active = all.filter((r) => r !== fuel);
+    expect(meet(t, 'g1', groceries, active, 130_000)).toBe('alert');
+    onWrongPlace(t, ['milk', 'bread', 'shampoo'], false);
+    expect(t.alerts).toBe(1);
+    expect(meet(t, 'g2', groceries, active, 160_000)).toBe('alert');
+    active = active.filter((r) => !groceries.includes(r));
+    expect(meet(t, 'p1', [panadol], active, 190_000)).toBe('alert');
+    expect(t.alerts).toBe(3);
+    expect(meet(t, 'j1', [jarir], [jarir], 220_000)).toBe('budget');
+  });
+
+  it('ما رديت: البقالة الثانية تنتظر، والصيدلية والمحطة ياخذون دورهم', () => {
+    const t = trip();
+    const active = [fuel, milk, bread, shampoo, panadol];
+    expect(meet(t, 'g1', groceries, active, 100_000)).toBe('alert');
+    releaseOnPass(t, 'g1');
+    expect(meet(t, 'g2', groceries, active, 200_000)).toBe('turn');
+    expect(meet(t, 'p1', pharmacies, active, 200_000)).toBe('alert');
+    expect(meet(t, 's1', [fuel], active, 300_000)).toBe('alert');
+  });
+
+  it('ما فيه نوع ينتظر دوره: التكرار زي قبل، مرتين بالكثير', () => {
+    const t = trip();
+    expect(meet(t, 'g1', [milk], [milk], 100_000)).toBe('alert');
+    releaseOnPass(t, 'g1');
+    expect(meet(t, 'g2', [milk], [milk], 200_000)).toBe('alert');
+    releaseOnPass(t, 'g2');
+    expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('passedTwice');
+  });
+
+  it('بقى تنبيه زيادة عن الأنواع اللي تنتظر: نكرر', () => {
+    const t = trip();
+    expect(meet(t, 'g1', [milk], [milk, panadol], 100_000)).toBe('alert');
+    releaseOnPass(t, 'g1');
+    expect(meet(t, 'g2', [milk], [milk, panadol], 200_000)).toBe('alert');
+    expect(meet(t, 'p1', [panadol], [milk, panadol], 300_000)).toBe('alert');
+  });
+
+  it('الغرض اللي ينفع لفئتين ما يحجز دور ثاني، والمؤجل ما يحجز', () => {
+    const t = trip();
+    markAlerted(t, ['milk'], { id: 'g1', name: 'g1' });
+    releaseOnPass(t, 'g1');
+    t.alerts = 1;
+    // شامبو وبنادول تكفيهم صيدلية وحدة: دور واحد من اثنين باقية
+    expect(turnGate([milk], [milk, shampoo, panadol], { now: 0, trip: t, settings })).toBeNull();
+    t.alerts = 2;
+    expect(turnGate([milk], [milk, shampoo, panadol], { now: 0, trip: t, settings })).toBe('turn');
+    expect(turnGate([milk], [milk, { ...panadol, snoozedTripId: 't1' }], { now: 0, trip: t, settings })).toBeNull();
+  });
+
+  it('محل فيه غرض جديد مع غرض نبهنا عنه: مو تكرار', () => {
+    const t = trip({ alerts: 2 });
+    markAlerted(t, ['milk'], { id: 'g1', name: 'g1' });
+    releaseOnPass(t, 'g1');
+    expect(turnGate([milk, bread], [milk, bread, panadol, fuel], { now: 0, trip: t, settings })).toBeNull();
+  });
+
+  it('«مو هذا المحل» مرتين لنفس الغرض: نسكت عنه، وما ينحسب من الحد', () => {
+    const t = trip();
+    expect(meet(t, 'g1', [milk], [milk], 100_000)).toBe('alert');
+    onWrongPlace(t, ['milk'], false);
+    expect(meet(t, 'g2', [milk], [milk], 200_000)).toBe('alert');
+    onWrongPlace(t, ['milk'], false);
+    expect(t.alerts).toBe(0);
+    expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('passedTwice');
+  });
+
+  it('«المحل مقفل» مرتين: الغرض يبقى ينبه عند غيره', () => {
+    const t = trip();
+    meet(t, 'g1', [milk], [milk], 100_000);
+    onWrongPlace(t, ['milk'], true);
+    meet(t, 'g2', [milk], [milk], 200_000);
+    onWrongPlace(t, ['milk'], true);
+    expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('alert');
   });
 });
 

@@ -109,7 +109,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
         />
         <Stepper
           label="كم تنبيه بالمشوار الواحد؟" show={String(s.maxAlertsPerTrip)}
-          hint={`بعد ${alerts(s.maxAlertsPerTrip)} نسكت لين تبدأ مشوار جديد.`}
+          hint={`بعد ${alerts(s.maxAlertsPerTrip)} نسكت لين تبدأ مشوار جديد. لو ضغطت «مو هذا المحل» ما ينحسب.`}
           onMinus={() => set({ maxAlertsPerTrip: clamp(s.maxAlertsPerTrip - 1, 1, 6) })}
           onPlus={() => set({ maxAlertsPerTrip: clamp(s.maxAlertsPerTrip + 1, 1, 6) })}
         />
