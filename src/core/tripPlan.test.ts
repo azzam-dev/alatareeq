@@ -97,6 +97,19 @@ describe('كله قدامك على نفس الطريق', () => {
     return { distance: l.length, duration: l.length / 10, uturn, coords: points, times: l.at.map((d) => d / 10) };
   };
   const timed = makeLine(north.coords, north.at.map((d) => d / 10));
+  it('ديورة في طريقك أصلًا (طلعة مول) ما تنحسب على المحل، والثانية تنحسب', () => {
+    const own = makeLine(north.coords, timed.times, [1]);
+    own.uturns = [300];
+    const p = at(1500, 30);
+    const o = toOption(cafe('x', p), own);
+    const [a, , b] = checkPoints(own, o);
+    const one = [leg([a, p], true), leg([p, b])] as [Leg, Leg];
+    const two = [leg([a, p], true), leg([p, b], true)] as [Leg, Leg];
+    expect(judgeDrive(own, o, one).turnsBack).toBe(false);
+    expect(judgeDrive(own, o, two).turnsBack).toBe(true);
+    expect(judgeDrive(timed, toOption(cafe('x', p), timed), one).turnsBack).toBe(true);
+    expect(viaTurnsBack(own, [leg(own.coords, true)], one)).toBe(false);
+  });
   const judge = (p: LatLon, before: LatLon[], after: LatLon[], uturn = false) => {
     const o = toOption(cafe('x', p), timed);
     const [a, , b] = checkPoints(timed, o);

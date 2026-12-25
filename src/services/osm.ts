@@ -176,8 +176,10 @@ interface OsrmLeg { distance: number; duration: number; steps: OsrmStep[] }
 function toLeg(l: OsrmLeg): Leg {
   const path: LatLon[] = [];
   const times: number[] = [];
+  const turns: number[] = [];
   let before = 0;
   for (const s of l.steps) {
+    if (s.maneuver.modifier === 'uturn' && s.maneuver.type !== 'depart' && s.maneuver.type !== 'arrive') turns.push(path.length);
     // وقت الخطوة موزع على نقاطها بالمسافة
     const pts = s.geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
     const at = pts.map(() => 0);
@@ -190,7 +192,8 @@ function toLeg(l: OsrmLeg): Leg {
   return {
     distance: l.distance,
     duration: l.duration,
-    uturn: l.steps.some((s) => s.maneuver.modifier === 'uturn' && s.maneuver.type !== 'depart' && s.maneuver.type !== 'arrive'),
+    uturn: turns.length > 0,
+    turns,
     roads: l.steps.map((s) => ({ name: s.name || s.ref || '', meters: s.distance ?? 0 })),
     coords: path,
     times,

@@ -439,7 +439,7 @@ function culprit(t: Track): string | null {
 function newTrack(legs: Leg[]): Track {
   const whole = legs.length === 1 ? legs[0] : mergeLegs(legs);
   return {
-    line: makeLine(whole.coords, whole.times), legs: [whole], base: joinLegs([whole]), roads: [], drives: new Map(), around: [], needs: [], picks: {},
+    line: makeLine(whole.coords, whole.times, whole.turns), legs: [whole], base: joinLegs([whole]), roads: [], drives: new Map(), around: [], needs: [], picks: {},
     mine: false, banned: new Set(), stops: [], via: null, viaLegs: [], viaRun: 0, shape: null, time: null, timedFor: '',
   };
 }
@@ -447,12 +447,14 @@ function newTrack(legs: Leg[]): Track {
 function mergeLegs(legs: Leg[]): Leg {
   let before = 0;
   const times: number[] = [];
+  const turns: number[] = [];
   for (const l of legs) {
+    for (const i of l.turns ?? []) turns.push(times.length + i);
     for (const x of l.times) times.push(before + x);
     before += l.duration;
   }
   const j = joinLegs(legs);
-  return { ...j, times, uturn: legs.some((l) => l.uturn), roads: legs.flatMap((l) => l.roads ?? []) };
+  return { ...j, times, turns, uturn: turns.length > 0, roads: legs.flatMap((l) => l.roads ?? []) };
 }
 
 /** الطرق المختلفة للوجهة، الأسرع أول */
@@ -466,7 +468,8 @@ async function findTracks(origin: LatLon, dest: LatLon): Promise<Track[]> {
       try {
         const legs = await routeThrough(origin, p, dest);
         const t = { ...newTrack(legs), duration: legs.reduce((s, l) => s + l.duration, 0) };
-        if (!t.legs[0].uturn && passesThrough(t.line, makeLine(legs[0].coords).length)) out = distinct([...out, t]);
+        // ديورة عند البداية نفسها في كل الطرق (طلعة مول) عادي، والزايدة لا
+        if (t.line.uturns.length <= out[0].line.uturns.length && passesThrough(t.line, makeLine(legs[0].coords).length)) out = distinct([...out, t]);
       } catch { /* طريق واحد يكفي */ }
     }
   }

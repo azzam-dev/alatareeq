@@ -70,16 +70,19 @@ export interface Line {
   length: number;
   /** الوقت من البداية بالثواني لكل نقطة: الطريق السريع غير شوارع الحي */
   times: number[];
+  /** ديورات في الطريق نفسه بالمتر من البداية: لازم تسويها حتى بدون محلات (طلعة مول على الجهة الثانية) */
+  uturns: number[];
 }
 
-export function makeLine(coords: LatLon[], times: number[] = coords.map(() => 0)): Line {
+/** `turns`: وين الديورات في `coords` */
+export function makeLine(coords: LatLon[], times: number[] = coords.map(() => 0), turns: number[] = []): Line {
   const at: number[] = [];
   let sum = 0;
   coords.forEach((p, i) => {
     if (i) sum += distanceM(coords[i - 1], p);
     at.push(sum);
   });
-  return { coords, at, length: sum, times };
+  return { coords, at, length: sum, times, uturns: turns.map((i) => at[i] ?? 0) };
 }
 
 /** نقطة على الخط، واتجاه السير عندها، والوقت من البداية */
@@ -266,6 +269,8 @@ export interface Leg {
   duration: number;
   /** فيها ديورة */
   uturn: boolean;
+  /** وين الديورات في `coords`. بدونه: وحدة لو `uturn` */
+  turns?: number[];
   coords: LatLon[];
   /** الوقت من أول الجزء لكل نقطة */
   times: number[];
@@ -312,14 +317,18 @@ function cut(line: Line, from: number, to: number): Line {
   return makeLine([a, ...line.coords.filter((_, i) => line.at[i] > from && line.at[i] < to), b].map((p) => ({ lat: p.lat, lon: p.lon })));
 }
 
-/** حكم السواقة: `legs` من قبل المحل له، ومنه للي بعده */
+const uturnsIn = (legs: Leg[]) => legs.reduce((n, l) => n + (l.uturn ? Math.max(1, l.turns?.length ?? 1) : 0), 0);
+
+/** حكم السواقة: `legs` من قبل المحل له، ومنه للي بعده. الديورة اللي في طريقك أصلًا ما تنحسب على المحل */
 export function judgeDrive(line: Line, o: Option, legs: [Leg, Leg]): Drive {
   const [a, b] = windowOf(line, o);
   const [l1, l2] = legs;
   const extraM = Math.max(0, l1.distance + l2.distance - (b - a));
   const extraSec = Math.max(0, Math.round(l1.duration + l2.duration - (pointAt(line, b).sec - pointAt(line, a).sec)));
   const part = cut(line, a, b);
-  const back = o.outside || l1.uturn || l2.uturn || backwardM(part, l1.coords) + backwardM(part, l2.coords) > MAX_BACK_M;
+  const own = line.uturns.filter((m) => m >= a - 1 && m <= b).length;
+  const back = o.outside || uturnsIn(legs) > own
+    || backwardM(part, l1.coords) + backwardM(part, l2.coords) - (own ? backwardM(part, part.coords) : 0) > MAX_BACK_M;
   return { extraSec, extraM, turnsBack: back };
 }
 
@@ -330,10 +339,10 @@ export function guessDrive(o: Option): Drive {
 
 /** المسار مع المحلات كلها فيه ديورة أو رجعة ما كانت في طريقك أصلًا؟ (كل محل لحاله سليم، بس ممكن اللفّة بينهم) */
 export function viaTurnsBack(line: Line, base: Leg[], via: Leg[]): boolean {
-  if (via.some((l) => l.uturn) && !base.some((l) => l.uturn)) return true;
+  if (uturnsIn(via) > uturnsIn(base)) return true;
   const path = via.flatMap((l) => l.coords);
   // مشوار بين مدن: الحساب ثقيل، ونكتفي بحكم كل محل لحاله
-  return path.length * line.coords.length < 4_000_000 && backwardM(line, path) > MAX_BACK_M * 2;
+  return path.length * line.coords.length < 4_000_000 && backwardM(line, path) - (line.uturns.length ? backwardM(line, line.coords) : 0) > MAX_BACK_M * 2;
 }
 
 export interface Ahead extends Option {
