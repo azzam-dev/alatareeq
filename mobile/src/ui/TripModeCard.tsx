@@ -8,7 +8,8 @@ import { S } from './theme';
 export function TripModeCard({ onPlan }: { onPlan: () => void }) {
   const mode = useStore((s) => s.tripMode);
   const plan = usePlan();
-  const n = plan.stops.length;
+  // خطة محفوظة ما انفتحت للحين: النقاط ما انحسبت، فنعد المختار
+  const n = plan.stops.length || new Set(Object.values(plan.picks).map((p) => p.id)).size;
   return (
     <>
       <Seg<TripMode> options={[['alerts', 'نبّهني وأنا أسوق'], ['plan', 'رايح لوجهة']]} value={mode} onChange={store.setTripMode} />
