@@ -59,6 +59,9 @@ const SKIP = new Set([
 /** معالم يدوّر عليها الناس: اسمها يطلع قبل المحلات الصغيرة */
 const MAJOR = new Set(['mall', 'hospital', 'university', 'college', 'stadium', 'museum', 'supermarket', 'attraction']);
 
+/** كثيرة ونادر تكون وجهة: ما تاخذ مكان اسم محل */
+const MINOR = new Set(['park', 'garden', 'playground', 'place_of_worship', 'atm']);
+
 class Reader {
   pos = 0;
   constructor(readonly b: Uint8Array, public end = b.length) {}
@@ -141,7 +144,7 @@ function readLayer(r: Reader, t: TileId): MapPlace[] {
     const x = (t.x + zigzag(geo[1]) / extent) / 2 ** t.z; const y = (t.y + zigzag(geo[2]) / extent) / 2 ** t.z;
     out.push({
       name: String(title).trim(), emoji: kind?.[0] ?? '📌', kind: kind?.[1] ?? '',
-      rank: (Number(p.rank) || 99) - (MAJOR.has(sub) || MAJOR.has(cls) ? 1000 : 0),
+      rank: (Number(p.rank) || 99) + (MAJOR.has(sub) || MAJOR.has(cls) ? -1000 : MINOR.has(sub) || MINOR.has(cls) ? 500 : 0),
       lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI, lon: x * 360 - 180,
     });
   }

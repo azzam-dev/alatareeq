@@ -88,7 +88,7 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
         <PointSheet
           key={picking} title={picking === 'dest' ? 'وين رايح؟ ابحث عن محل أو حي' : 'من وين بتمشي؟ ابحث عن محل أو حي'}
           action={picking === 'dest' ? 'هذي وجهتي' : 'ابدأ من هنا'}
-          near={picking === 'dest' ? plan.origin : plan.dest}
+          near={plan.origin ?? plan.dest}
           onPick={(p) => { setPicking(null); if (picking === 'dest') planner.setDest(p); else planner.setFrom(p); }}
           onHere={picking === 'from' ? () => { setPicking(null); planner.setFrom(null); } : undefined}
           onClose={() => setPicking(null)}

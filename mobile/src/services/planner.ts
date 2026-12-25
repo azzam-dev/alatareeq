@@ -637,11 +637,20 @@ export async function searchPoint(text: string, near: LatLon): Promise<PlanPoint
   const key = `${text}|${near.lat.toFixed(1)}|${near.lon.toFixed(1)}`;
   const have = searched.get(key);
   if (have) return have;
-  const osm = async () => (await searchPlaces(text, near).catch(() => null))?.map((r) => ({ name: r.name, sub: r.sub, lat: r.lat, lon: r.lon })) ?? null;
+  const osm = async () => {
+    // الأحياء مسجلة بدون كلمة «حي»: «النرجس»
+    const hood = /^حي\s+/.test(text);
+    const found = await searchPlaces(text.replace(/^حي\s+/, ''), near, true).catch(() => null);
+    const areas = hood ? found?.filter((r) => r.area) : null;
+    return (areas?.length ? areas : found)?.map((r) => ({ name: r.name, sub: r.sub, lat: r.lat, lon: r.lon })) ?? null;
+  };
   const google = async () => (await searchByName(text, near))?.slice(0, 8).map((p) => ({ id: p.id, name: p.name, sub: p.branch, lat: p.lat, lon: p.lon })) ?? null;
   const [first, second] = AREA.test(text) ? [osm, google] : [google, osm];
   const a = await first();
-  const list = a?.length ? a : (await second()) ?? a;
+  const all = a?.length ? a : (await second()) ?? a;
+  // نفس الاسم في مدينة بعيدة ما يبعّد الخريطة لو فيه واحد قريب
+  const close = all?.filter((p) => distanceM(p, near) < 80000);
+  const list = close?.length ? close : all;
   if (list?.length) searched.set(key, list);
   return list;
 }

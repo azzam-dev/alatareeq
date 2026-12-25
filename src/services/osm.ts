@@ -233,20 +233,25 @@ export function routeThrough(from: LatLon, pass: LatLon, to: LatLon): Promise<Le
 // ——— Nominatim: البحث عن مكان محدد ———
 
 export interface SearchResult extends SpecificPlace {
+  /** حي أو مدينة، مو شارع ولا محل */
+  area?: boolean;
   sub: string;
 }
 
-export async function searchPlaces(q: string, near: LatLon | null): Promise<SearchResult[]> {
+/** `saudi`: داخل السعودية بس (خريطة اختيار الوجهة) */
+export async function searchPlaces(q: string, near: LatLon | null, saudi = false): Promise<SearchResult[]> {
   const params = new URLSearchParams({ format: 'jsonv2', q, limit: '8', 'accept-language': 'ar' });
   if (near) {
     const d = 0.35;
     params.set('viewbox', `${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}`);
   }
+  if (saudi) params.set('countrycodes', 'sa');
   const res = await fetchWithTimeout(`https://nominatim.openstreetmap.org/search?${params}`, 10000);
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
-  const json = (await res.json()) as { osm_type: string; osm_id: number; lat: string; lon: string; name?: string; display_name: string }[];
+  const json = (await res.json()) as { osm_type: string; osm_id: number; lat: string; lon: string; name?: string; display_name: string; addresstype?: string }[];
   return json.map((r) => ({
     id: `${r.osm_type}/${r.osm_id}`,
+    area: ['neighbourhood', 'suburb', 'quarter', 'city_district', 'village', 'town', 'city'].includes(r.addresstype ?? ''),
     name: r.name || r.display_name.split('،')[0].split(',')[0],
     sub: r.display_name,
     lat: Number(r.lat),
