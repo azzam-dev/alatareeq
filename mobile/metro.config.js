@@ -4,6 +4,7 @@ const path = require('path');
 const { getDefaultConfig } = require('expo/metro-config');
 
 const config = getDefaultConfig(__dirname);
-config.watchFolders = [path.resolve(__dirname, '../src/core')];
+// و`services/osm.ts`: المسار (OSRM) والبحث عن وجهة (Nominatim) بنفس طابور الويب
+config.watchFolders = [path.resolve(__dirname, '../src/core'), path.resolve(__dirname, '../src/services')];
 
 module.exports = config;

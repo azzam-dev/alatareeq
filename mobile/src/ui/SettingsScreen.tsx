@@ -6,6 +6,7 @@ import { DEFAULT_SETTINGS, type Settings } from '../../../src/core/types';
 import { confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
 import { TRIALS, type TrialId } from '../mock/trials';
 import { engine, useEngine, type CandView } from '../services/engine';
+import { planner } from '../services/planner';
 import { undoClosed, useMyClosed } from '../services/closedPlaces';
 import { setTripLogOn, useTripLogOn } from '../services/tripLog';
 import { store, useStore } from '../state/store';
@@ -77,6 +78,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
 
   const reset = () => confirmDelete('نحذف كل التذاكير والإعدادات من هالجوال؟', 'ما تقدر ترجعها بعدين.', () => {
     engine.stop();
+    planner.clear();
     store.resetAll();
   });
 
@@ -178,6 +180,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
           تذاكيرك محفوظة على جوالك بس. وأنت تسوق نرسل لسيرفرنا منطقتك التقريبية (مربع ١٫٥ كم) وأنواع المحلات اللي تحتاجها
           (مثل صيدلية)، مو التذاكير نفسها، عشان نجيب المحلات القريبة. ولو كتبت اسم محل (مثل دانكن) نرسل اسمه ومنطقتك
           (مربع ١٢ كم، أو موقعك لو ما لقيناه فيها) عشان نتأكد منه ونجيب فروعه.
+          وفي «رايح لوجهة» نرسل بداية مشوارك ووجهتك لخدمة OpenStreetMap المجانية عشان ترسم الطريق، واسم الوجهة عشان تلقاها.
           ولو قلتها بصوتك، متصفح جوالك هو اللي يحوّل الكلام لنص (ممكن عن طريق Apple أو Google)، وحنا ما نسجّله.
         </Text>
         <Btn title="أضف تذاكير أمثلة" onPress={addSamples} />

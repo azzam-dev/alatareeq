@@ -82,7 +82,66 @@ class TilePlaces implements PlacesSource {
     void this.fetch(missing, categories);
   }
 
-  private async fetch(missing: string[], order: CategoryId[]) {
+  // ——— «رايح لوجهة»: مربعات طريق كامل ———
+
+  /** أماكن انقرت من جدول السيرفر لهالجلسة (محفوظة عنده، بدون طلبات Google). ما تنحفظ في الجوال عشان مشوار طويل ما يطرد مناطقك */
+  private remote = new Map<string, TilePlace[]>();
+
+  private placesOf(key: string): TilePlace[] | undefined {
+    const e = this.entries.get(key);
+    return e && Date.now() - e.at <= TTL_MS ? e.places : this.remote.get(key);
+  }
+
+  /** المحفوظ من هالمربعات، والمربعات اللي ناقصها نوع أو أكثر */
+  known(tiles: string[], categories: CategoryId[]): { places: Place[]; missing: Set<string> } {
+    const found: TilePlace[] = [];
+    const missing = new Set<string>();
+    for (const t of tiles) {
+      for (const c of categories) {
+        const list = this.placesOf(`${t}|${c}`);
+        if (list) found.push(...list);
+        else missing.add(t);
+      }
+    }
+    return { places: mergeTilePlaces(found, brandsOf), missing };
+  }
+
+  /** يقرأ الناقص من جدول `google_tiles` مباشرة: ما يصرف من طلبات Google أبد. `false` = بدون نت */
+  async loadSaved(tiles: string[], categories: CategoryId[]): Promise<boolean> {
+    await this.loaded;
+    const need = [...this.known(tiles, categories).missing];
+    if (!URL || !KEY || !need.length) return true;
+    // Supabase يرجّع ١٠٠٠ صف بالكثير لكل طلب
+    const size = Math.min(80, Math.floor(900 / categories.length));
+    const since = new Date(Date.now() - TTL_MS).toISOString();
+    try {
+      for (let i = 0; i < need.length; i += size) {
+        const list = encodeURIComponent(need.slice(i, i + size).map((t) => `"${t}"`).join(','));
+        const r = await fetch(
+          `${URL}/rest/v1/google_tiles?select=tile,category,places&tile=in.(${list})&category=in.(${categories.join(',')})&fetched_at=gte.${since}`,
+          { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } },
+        );
+        if (!r.ok) return false;
+        for (const row of (await r.json()) as { tile: string; category: string; places: TilePlace[] }[]) {
+          this.remote.set(`${row.tile}|${row.category}`, row.places);
+        }
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** يسأل Google عن مربعات (عن طريق السيرفر، ٨ طلبات بالكثير)، وتنحفظ مثل مربعات السواقة. `false` = ما وصل رد */
+  async askFor(tiles: string[], categories: CategoryId[]): Promise<boolean> {
+    if (!URL || !KEY || !tiles.length || !categories.length || googlePaused()) return false;
+    // طلب السواقة شغال: ننتظره بدل ما نطلب معه
+    for (let i = 0; this.busy && i < 40; i++) await new Promise((r) => setTimeout(r, 250));
+    if (this.busy) return false;
+    return this.fetch(tiles.flatMap((t) => categories.map((c) => `${t}|${c}`)), categories);
+  }
+
+  private async fetch(missing: string[], order: CategoryId[]): Promise<boolean> {
     this.busy = true;
     const started = Date.now();
     try {
@@ -97,7 +156,7 @@ class TilePlaces implements PlacesSource {
       });
       if (!r.ok) {
         tripLog.request({ t: started, asked: missing, done: [], pending: missing.length, ok: false, ms: Date.now() - started });
-        return;
+        return false;
       }
       const j = (await r.json()) as { places?: TilePlace[]; done?: string[]; pending?: number; refused?: boolean };
       if (j.refused) pauseGoogle();
@@ -111,9 +170,11 @@ class TilePlaces implements PlacesSource {
       for (const [k, places] of byKey) this.entries.set(k, { at: now, places });
       this.rebuild();
       this.save();
+      return true;
     } catch {
       tripLog.request({ t: started, asked: missing, done: [], pending: missing.length, ok: false, ms: Date.now() - started });
       // بدون نت: نكمل بالمحفوظ ونحاول مع الموقع الجاي
+      return false;
     } finally {
       this.busy = false;
     }

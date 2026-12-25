@@ -169,6 +169,22 @@ export function routeGeometry(from: LatLon, to: LatLon): Promise<RouteGeometry> 
   });
 }
 
+/** مسار يمر بنقاط بالترتيب («رايح لوجهة» في تطبيق الجوال)، بخط مفصّل */
+export function routeVia(points: LatLon[]): Promise<{ coords: LatLon[]; distance: number; duration: number }> {
+  return queued(async () => {
+    const coords = points.map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+    const res = await fetchWithTimeout(`${OSRM}/${coords}?overview=full&geometries=geojson`, 15000);
+    const json = await res.json();
+    if (json.code !== 'Ok' || !json.routes?.length) throw new Error(json.code ?? 'NoRoute');
+    const r = json.routes[0];
+    return {
+      coords: r.geometry.coordinates.map(([lon, lat]: [number, number]) => ({ lat, lon })),
+      distance: r.distance,
+      duration: r.duration,
+    };
+  });
+}
+
 // ——— Nominatim: البحث عن مكان محدد ———
 
 export interface SearchResult extends SpecificPlace {

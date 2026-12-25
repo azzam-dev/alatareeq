@@ -16,6 +16,7 @@ import { DoneScreen } from './src/ui/DoneScreen';
 import { GoCheckCard } from './src/ui/GoCheckCard';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
+import { PlanScreen } from './src/ui/PlanScreen';
 import { deadlineNotification } from './src/ui/format';
 import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/ReminderEditor';
 import { SettingsScreen } from './src/ui/SettingsScreen';
@@ -23,7 +24,7 @@ import { TripDetailsScreen } from './src/ui/TripDetailsScreen';
 import { C, ROW, S } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'trip';
+type Screen = Tab | 'settings' | 'trip' | 'plan';
 
 export function App() {
   return (
@@ -105,7 +106,8 @@ function Root() {
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && <NotesScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
+        {screen === 'notes' && <NotesScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} />}
+        {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
           <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />

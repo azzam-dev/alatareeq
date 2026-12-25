@@ -9,6 +9,7 @@ import { Btn, ScreenHeader, SectionHead, Seg } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
 import { addSamples } from './samples';
 import { C, ROW, S } from './theme';
+import { TripModeCard } from './TripModeCard';
 
 type SortBy = 'priority' | 'deadline';
 
@@ -25,12 +26,15 @@ const SORTS: Record<SortBy, (a: Reminder, b: Reminder) => number> = {
 };
 
 /** «مذكرة»: التذاكير اللي بتسويها */
-export function NotesScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void }) {
+export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
+  onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void; onPlan: () => void;
+}) {
   const reminders = useStore((s) => s.reminders);
+  const planning = useStore((s) => s.tripMode) === 'plan';
   const status = useEngine();
   const web = useWebDrive();
   // ملاحظات قبل ما تمشي بس
-  const parked = status.source === 'gps' && !isMoving(status);
+  const parked = !planning && status.source === 'gps' && !isMoving(status);
   const [sortBy, setSortBy] = useState<SortBy>('priority');
 
   const { now, later } = useMemo(() => {
@@ -42,8 +46,9 @@ export function NotesScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) 
     };
   }, [reminders, sortBy]);
 
-  const watching = status.source !== 'none';
+  const watching = status.source === 'test' || (!planning && status.source !== 'none');
   const statusText = status.source === 'test' ? `مشوار تجريبي · ${MODE_TEXT[status.mode]}`
+    : planning ? 'رايح لوجهة، والتنبيهات موقفة'
     : status.source === 'gps' ? (status.waitingFix ? 'ننتظر موقعك' : MODE_TEXT[status.mode])
       : 'المراقبة متوقفة';
   const open = (r: Reminder) => onEdit(draftFromReminder(r));
@@ -55,7 +60,9 @@ export function NotesScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) 
         sub={<Text style={[S.sub, watching && { color: C.brand, fontWeight: '600' }]}>● {statusText}</Text>}
       />
 
-      {status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
+      <TripModeCard onPlan={onPlan} />
+
+      {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
       {parked && !web.soundReady && (
         <Text style={S.note}>المس الشاشة مرة قبل ما تمشي، عشان يشتغل صوت التنبيه.</Text>
       )}

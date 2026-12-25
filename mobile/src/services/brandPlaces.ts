@@ -58,6 +58,12 @@ async function ask(brand: { text: string; area: string } | { text: string; lat: 
   }
 }
 
+/** وجهة بالاسم من Google («مطعم كذا»): طلب واحد، والأقرب أول. `null` = ما وصل رد */
+export async function searchByName(text: string, me: LatLon | null): Promise<BrandPlace[] | null> {
+  const p = me ?? NO_POSITION;
+  return (await ask({ text, lat: p.lat, lon: p.lon }))?.places ?? null;
+}
+
 /** `offline`: ما قدرنا نسأل. `none`: سألنا وما لقينا محل بهالاسم */
 export type BrandLookup = BrandTarget | 'offline' | 'none';
 
@@ -93,15 +99,57 @@ class BrandPlaces {
     for (const r of rems) if (r.target?.kind === 'brand') brands.set(r.target.brandId, r.target);
     for (const b of brands.values()) {
       for (const p of pointsAhead(me.lat, me.lon, heading)) {
-        const area = areaOf(p.lat, p.lon);
-        const whole = this.fresh(`${area}|${b.brandId}`);
-        const need = !whole ? area : whole.full ? quarterOf(p.lat, p.lon) : null;
-        const key = `${need}|${b.brandId}`;
-        if (!need || this.fresh(key) || now - (this.failedAt.get(key) ?? 0) < RETRY_MS) continue;
-        void this.fetchArea(need, b, key);
+        const area = this.missingAt(p, b);
+        const key = `${area}|${b.brandId}`;
+        if (!area || now - (this.failedAt.get(key) ?? 0) < RETRY_MS) continue;
+        void this.fetchArea(area, b, key);
         return;
       }
     }
+  }
+
+  /** المنطقة اللي ناقصة عند هالنقطة: كلها، أو ربعها لو المنطقة وصلت حد الـ٢٠. `null` = محفوظة */
+  private missingAt(p: LatLon, b: BrandTarget): string | null {
+    const area = areaOf(p.lat, p.lon);
+    const whole = this.fresh(`${area}|${b.brandId}`);
+    const need = !whole ? area : whole.full ? quarterOf(p.lat, p.lon) : null;
+    return need && !this.fresh(`${need}|${b.brandId}`) ? need : null;
+  }
+
+  // ——— «رايح لوجهة»: فروع على طريق كامل ———
+
+  all(): Place[] {
+    return this.merged;
+  }
+
+  /** مناطق البراندات الناقصة على الطريق، بالدور بين البراندات عشان كل واحد ياخذ نصيبه من الطلبات */
+  missingAlong(points: LatLon[], brands: BrandTarget[]): { area: string; b: BrandTarget }[] {
+    const seen = new Set<string>();
+    const out: { area: string; b: BrandTarget }[] = [];
+    for (const p of points) {
+      for (const b of brands) {
+        const area = this.missingAt(p, b);
+        const key = `${area}|${b.brandId}`;
+        if (!area || seen.has(key)) continue;
+        seen.add(key);
+        out.push({ area, b });
+      }
+    }
+    return out;
+  }
+
+  /** يسأل عن المناطق الناقصة، طلب Google لكل منطقة و`max` بالكثير. يرجّع كم طلب انصرف */
+  async askAlong(points: LatLon[], brands: BrandTarget[], max: number): Promise<number> {
+    await this.loaded;
+    let used = 0;
+    for (const { area, b } of this.missingAlong(points, brands).slice(0, max)) {
+      if (googlePaused()) break;
+      for (let i = 0; this.busy && i < 40; i++) await new Promise((r) => setTimeout(r, 250));
+      if (this.busy) break;
+      used++;
+      await this.fetchArea(area, b, `${area}|${b.brandId}`);
+    }
+    return used;
   }
 
   private async fetchArea(area: string, b: BrandTarget, key: string) {

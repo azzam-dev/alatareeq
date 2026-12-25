@@ -349,7 +349,9 @@ class Engine {
     // سؤال «وقفت عند…» ما يوقفها: لو كانت إشارة ما نبي تفوتك
     const pg = store.get().pendingGo;
     const waiting = [...(pg ? [pg] : []), ...this.asks].filter((a) => !a.stopped).flatMap((a) => a.reminderIds);
-    const placeRems = reminders.filter((r) => r.status === 'active' && r.target && !waiting.includes(r.id));
+    // «رايح لوجهة»: المستخدم اختار محلاته بنفسه، فما ننبه ولا نصرف طلبات (المشوار التجريبي ينبه دايم)
+    const planning = store.get().tripMode === 'plan' && this.status.source !== 'test';
+    const placeRems = planning ? [] : reminders.filter((r) => r.status === 'active' && r.target && !waiting.includes(r.id));
 
     if (this.trip && this.lastPos) this.trip.distanceM += distanceM(this.lastPos, me);
     this.lastPos = me;

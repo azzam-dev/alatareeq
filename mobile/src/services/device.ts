@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import * as Speech from 'expo-speech';
-import { Alert, AppState, Linking, Platform, Vibration } from 'react-native';
+import { Alert, AppState, Linking, Platform, Share, Vibration } from 'react-native';
 import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
 import type { Settings } from '../../../src/core/types';
@@ -210,6 +210,23 @@ export function openInGoogleMaps(p: LatLon) {
   const url = `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(6)},${p.lon.toFixed(6)}&travelmode=driving`;
   if (Platform.OS === 'web') { openWebUrl(url); return; }
   Linking.openURL(url).catch(() => undefined);
+}
+
+/** يفتح رابط مشوار كامل بنقاط توقفه (`googleMapsUrl` في `src/core/tripPlan.ts`) */
+export function openRoute(url: string) {
+  if (Platform.OS === 'web') { openWebUrl(url); return; }
+  Linking.openURL(url).catch(() => undefined);
+}
+
+/** ينسخ الرابط في المتصفح، وفي Expo Go يفتح قائمة المشاركة (فيها «نسخ»). `false` = المتصفح رفض */
+export async function copyLink(url: string): Promise<boolean> {
+  try {
+    if (Platform.OS === 'web') await navigator.clipboard.writeText(url);
+    else await Share.share({ message: url });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

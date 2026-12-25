@@ -25,8 +25,12 @@ export interface LearnNotice {
   at: number;
 }
 
+/** نوعين (طلب صاحب المشروع ٢٥ ديسمبر ٢٠٢٦): `alerts` ننبهه وهو يسوق (النظام الأول)، و`plan` يحدد وجهته ويختار محلاته قبل ما يمشي */
+export type TripMode = 'alerts' | 'plan';
+
 export interface AppState {
   reminders: Reminder[];
+  tripMode: TripMode;
   settings: Settings;
   /** تفضيلات «الغرض ← المحل» (`src/core/learned.ts`) */
   learned: Learned;
@@ -67,7 +71,7 @@ function splitReminder(r: Reminder): Reminder[] {
 }
 
 const EMPTY: Omit<AppState, 'hydrated'> = {
-  reminders: [], settings: DEFAULT_SETTINGS, learned: {}, learnNotice: null, pendingGo: null, onboarded: false,
+  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, learnNotice: null, pendingGo: null, onboarded: false,
 };
 
 let state: AppState = { ...EMPTY, hydrated: false };
@@ -81,8 +85,8 @@ function emit() {
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { reminders, settings, learned, pendingGo, onboarded } = state;
-    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, settings, learned, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
+    const { reminders, tripMode, settings, learned, pendingGo, onboarded } = state;
+    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, tripMode, settings, learned, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
       .catch(() => undefined);
   }, 150);
 }
@@ -127,6 +131,7 @@ export const store = {
         state = {
           ...state,
           reminders,
+          tripMode: s.tripMode === 'plan' ? 'plan' : 'alerts',
           // «من كم بعيد نبدأ نشيك؟» انشال من الإعدادات (قرار صاحب المشروع ٢٣ سبتمبر): اللي غيّره يرجع للافتراضي
           settings: { ...DEFAULT_SETTINGS, ...s.settings, outerRingM: DEFAULT_SETTINGS.outerRingM },
           learned: s.learned ?? {},
@@ -155,6 +160,9 @@ export const store = {
   },
   setSettings(patch: Partial<Settings>) {
     store.set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  },
+  setTripMode(tripMode: TripMode) {
+    store.set((s) => ({ ...s, tripMode }));
   },
   setPendingGo(pendingGo: PendingGo | null) {
     store.set((s) => ({ ...s, pendingGo }));

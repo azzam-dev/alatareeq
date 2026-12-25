@@ -148,7 +148,9 @@ export function TripDetailsScreen({ onBack }: { onBack: () => void }) {
 /** فوق الخريطة: حالة المحرك، وهل يحسب الحين ولا لا وليش */
 function LiveStrip({ st, settings }: { st: EngineStatus; settings: Settings }) {
   const head = `● ${st.source === 'test' ? 'مشوار تجريبي · ' : ''}${st.waitingFix ? 'ننتظر موقعك' : MODE_TEXT[st.mode]} · ${Math.round(st.speed * 3.6)} كم/س`;
-  const why = !st.trip ? 'المشوار ما بدأ: يبدأ لما تتحرك وعندك تذكير له محل.'
+  const planning = useStore((s) => s.tripMode) === 'plan' && st.source !== 'test';
+  const why = planning ? 'أنت على «رايح لوجهة»، فالتنبيهات موقفة. ترجّعها من «مذكرة».'
+    : !st.trip ? 'المشوار ما بدأ: يبدأ لما تتحرك وعندك تذكير له محل.'
     : st.speed < MIN_SPEED_MS || st.position?.heading == null
       ? `واقف أو بطيء: ما يحسب المحلات لين تمشي أسرع من ${Math.round(MIN_SPEED_MS * 3.6)} كم/س.`
       : `يحسب اللي قدامك (${settings.aheadAngleDeg}° يمين ويسار) وأقرب من ${formatDistance(settings.outerRingM)}.`;
