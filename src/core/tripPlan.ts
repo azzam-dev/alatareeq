@@ -85,8 +85,13 @@ export function makeLine(coords: LatLon[], times: number[] = coords.map(() => 0)
 /** نقطة على الخط، واتجاه السير عندها، والوقت من البداية */
 export function pointAt(line: Line, alongM: number): LatLon & { bearing: number; sec: number } {
   const d = Math.min(Math.max(alongM, 0), line.length);
-  let i = line.at.findIndex((x, k) => k > 0 && x >= d && x > line.at[k - 1]);
-  if (i < 0) i = line.coords.length - 1;
+  const last = line.coords.length - 1;
+  let i = Math.min(1, last);
+  for (let hi = last; i < hi;) {
+    const mid = (i + hi) >> 1;
+    if (line.at[mid] >= d) hi = mid; else i = mid + 1;
+  }
+  while (i < last && line.at[i] === line.at[i - 1]) i++; // نقطة مكررة
   const h = Math.max(0, i - 1);
   const a = line.coords[h];
   const b = line.coords[i];
@@ -159,15 +164,21 @@ export interface Option extends OnLine {
   detourSec: number;
   /** جهتك من الطريق (السواقة على اليمين). الجهة الثانية غالبًا تحتاج ديورة */
   right: boolean;
-  /** وراك من البداية، أو بعد الوجهة: لازم ترجع له */
+  /** وراك من البداية (أو لاصق فيها)، أو بعد الوجهة: لازم ترجع له */
   outside: boolean;
+  /** عند لفّة في طريقك: ممكن بابه على الشارع الثاني، وخرائط Google تلفّ البلوك أو تديور عشانه */
+  corner: boolean;
 }
 
 /** أقرب من كذا للخط ما يفرق وين جهته (دقة مكان المحل) */
 const SIDE_M = 12;
-/** المحل وراك بأكثر من كذا من البداية، أو بعد الوجهة: ما ينعرض */
-const BEHIND_M = 40;
-const PAST_M = 80;
+/** لازم يكون قدامك بكذا على الأقل: أقرب منها ما نعرف أنت طالع من أي جهة */
+const MIN_AHEAD_M = 150;
+/** بعد الوجهة بأكثر من كذا ما ينعرض */
+const PAST_M = 20;
+/** لفّة أكثر من كذا درجة، وأقرب من كذا متر للمحل، تخلّيه «عند لفّة» */
+const TURN_DEG = 45;
+const CORNER_NEAR_M = 120;
 
 /** محلات نوع واحد حول الخط، قبل التأكد من السواقة. جهتك أول، ثم الأقرب للطريق */
 export function optionsFor(need: Need, places: Place[], line: Line, maxDetourSec: number): Option[] {
@@ -180,7 +191,7 @@ export function optionsFor(need: Need, places: Place[], line: Line, maxDetourSec
   return places
     .filter((p) => placeMatches(need.reminders[0], p))
     .map((p) => toOption(p, line))
-    .filter((o) => !o.outside && o.detourSec <= maxDetourSec)
+    .filter((o) => !o.outside && !o.corner && o.detourSec <= maxDetourSec)
     .sort((a, b) => Number(b.right) - Number(a.right) || Math.round(a.offM / 100) - Math.round(b.offM / 100) || a.alongM - b.alongM);
 }
 
@@ -193,15 +204,22 @@ export function toOption(place: Place, line: Line): Option {
   const on = nearOnLine(line, place);
   const at = pointAt(line, on.alongM);
   const turn = ((bearingDeg(at, place) - at.bearing) % 360 + 360) % 360;
-  let outside = false;
-  // اتجاه البداية والنهاية من أول وآخر ١٥٠ م: طلعة الموقف لحالها ممكن تكون عكس الطريق
+  let outside = on.alongM < MIN_AHEAD_M;
+  // اتجاه النهاية من آخر ١٥٠ م: دخلة الموقف لحالها ممكن تكون عكس الطريق
   const near = Math.min(150, line.length);
-  if (on.alongM < 1) outside = aheadOf(line.coords[0], bearingDeg(line.coords[0], pointAt(line, near)), place) < -BEHIND_M;
-  else if (on.alongM > line.length - 1) {
+  if (!outside && on.alongM > line.length - 1) {
     const end = line.coords[line.coords.length - 1];
     outside = aheadOf(end, bearingDeg(pointAt(line, line.length - near), end), place) > PAST_M;
   }
-  return { place, ...on, detourSec: estimateDetourFallback(on.offM).seconds, right: on.offM <= SIDE_M || turn < 180, outside };
+  // الاتجاه على ٢٠ م، عشان تعرّج صغير بالخط ما ينحسب لفّة
+  const heading = (m: number) => bearingDeg(pointAt(line, m - 10), pointAt(line, m + 10));
+  const here = heading(on.alongM);
+  let corner = false;
+  for (let d = -CORNER_NEAR_M; d <= CORNER_NEAR_M && !corner; d += 15) {
+    const m = on.alongM + d;
+    corner = m > 0 && m < line.length && angleDiff(heading(m), here) > TURN_DEG;
+  }
+  return { place, ...on, detourSec: estimateDetourFallback(on.offM).seconds, right: on.offM <= SIDE_M || turn < 180, outside, corner };
 }
 
 /** كم محل نتأكد من سواقته لكل نوع. الأول من جهتك، وربعها من الجهة الثانية (ممكن الشارع بدون جزيرة) */
@@ -230,7 +248,7 @@ export function toCheck(options: Option[]): Option[] {
  */
 const WINDOW_M = 2000;
 /** مسافة زيادة مقبولة (دخلة شارع جانبي وطلعة منه) */
-const MAX_EXTRA_M = 600;
+const MAX_EXTRA_M = 400;
 /** كم متر عكس اتجاهك جنب طريقك نعتبرها رجعة */
 const MAX_BACK_M = 120;
 /** جنب طريقك: يشمل الجهة الثانية وشارع الخدمة والشارع اللي وراه */
