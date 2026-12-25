@@ -1,6 +1,6 @@
 /**
- * خريطة «رايح لوجهة»: صفحة Leaflet في WebView (الجوال) أو iframe (المتصفح). الشاشة ترسل `{ type: 'render', data: PlanMapData, fit }`،
- * والصفحة ترد `{ type: 'tap', lat, lon }` لما المستخدم يحدد نقطة (`data.tap`).
+ * خريطة «رايح لوجهة»: صفحة Leaflet في WebView (الجوال) أو iframe (المتصفح). الشاشة ترسل `{ type: 'render', data: PlanMapData, fit }`.
+ * اختيار الوجهة له خريطة ثانية (`pickMapHtml.ts`).
  */
 export interface PlanMapData {
   route: [number, number][];
@@ -12,8 +12,6 @@ export interface PlanMapData {
   to: [number, number] | null;
   /** `order`: رقم المحل المختار بالترتيب، و`null` = اختيار ما اختاره */
   places: { id: string; lat: number; lon: number; emoji: string; name: string; info: string; order: number | null }[];
-  /** وضع التحديد: لمسة على الخريطة تحط نقطة */
-  tap: boolean;
   /** وين تبدأ الخريطة لو ما فيه شي عليها */
   center: [number, number];
 }
@@ -41,10 +39,6 @@ var map = L.map('map', { zoomControl: false }).setView([24.71, 46.67], 11);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap · OSRM' }).addTo(map);
 var layer = L.layerGroup().addTo(map), data = null, fitTo = null;
 function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); }
-function out(m) {
-  if (window.ReactNativeWebView) window.ReactNativeWebView.postMessage(JSON.stringify(m));
-  else window.parent.postMessage(m, '*');
-}
 function mark(at, cls, html, size, z) {
   return L.marker(at, { zIndexOffset: z, icon: L.divIcon({ className: '', iconSize: [size, size], iconAnchor: [size / 2, cls === 'dest' ? size : size / 2],
     html: '<div class="' + cls + '">' + html + '</div>' }) }).addTo(layer);
@@ -76,7 +70,6 @@ function doFit() {
   map.fitBounds(L.latLngBounds(fitTo), { padding: [28, 28], maxZoom: 16 });
 }
 new ResizeObserver(doFit).observe(document.getElementById('map'));
-map.on('click', function (e) { if (data && data.tap) out({ type: 'tap', lat: e.latlng.lat, lon: e.latlng.wrap().lng }); });
 window.handle = function (m) {
   if (typeof m === 'string') { try { m = JSON.parse(m); } catch (e) { return; } }
   if (m && m.type === 'render') render(m.data, m.fit);

@@ -86,7 +86,8 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
 
       {picking && (
         <PointSheet
-          key={picking} title={picking === 'dest' ? 'وين رايح؟' : 'من وين بتمشي؟'}
+          key={picking} title={picking === 'dest' ? 'وين رايح؟ ابحث عن محل أو حي' : 'من وين بتمشي؟ ابحث عن محل أو حي'}
+          action={picking === 'dest' ? 'هذي وجهتي' : 'ابدأ من هنا'}
           near={picking === 'dest' ? plan.origin : plan.dest}
           onPick={(p) => { setPicking(null); if (picking === 'dest') planner.setDest(p); else planner.setFrom(p); }}
           onHere={picking === 'from' ? () => { setPicking(null); planner.setFrom(null); } : undefined}
@@ -115,7 +116,6 @@ function mapData(plan: PlanState): PlanMapData {
     from: plan.origin && [plan.origin.lat, plan.origin.lon],
     to: plan.dest && [plan.dest.lat, plan.dest.lon],
     places: [...places.values()],
-    tap: false,
     center: plan.dest ? [plan.dest.lat, plan.dest.lon] : [24.7136, 46.6753],
   };
 }

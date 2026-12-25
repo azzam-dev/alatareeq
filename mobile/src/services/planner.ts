@@ -626,20 +626,24 @@ function setPicks(picks: Picks) {
   void updateVia(t);
 }
 
-/** بحث عن وجهة: الأحياء والشوارع والمعالم من خرائط OpenStreetMap مجانًا */
-export async function findPlace(text: string): Promise<PlanPoint[] | null> {
-  try {
-    const list = await searchPlaces(text, state.origin ?? engine.position);
-    return list.map((r) => ({ name: r.name, sub: r.sub, lat: r.lat, lon: r.lon }));
-  } catch {
-    return null;
-  }
-}
+/** نفس البحث حول نفس المكان ما يصرف مرتين */
+const searched = new Map<string, PlanPoint[]>();
 
-/** بحث في Google: المحلات والمطاعم. يصرف طلب واحد من حد اليوم */
-export async function findOnGoogle(text: string): Promise<PlanPoint[] | null> {
-  const list = await searchByName(text, state.origin ?? engine.position);
-  return list && list.slice(0, 8).map((p) => ({ id: p.id, name: p.name, sub: p.branch, lat: p.lat, lon: p.lon }));
+/** حي أو شارع: OpenStreetMap يعرفها، ودالة Google ترجّع المحلات الشغالة بس */
+const AREA = /^(حي|شارع|طريق|مدينة|محافظة|street|road)\s/i;
+
+/** بحث داخل خريطة الاختيار، والأقرب لوسطها أول. المحلات من Google (طلب واحد)، والأحياء والشوارع من OpenStreetMap مجانًا */
+export async function searchPoint(text: string, near: LatLon): Promise<PlanPoint[] | null> {
+  const key = `${text}|${near.lat.toFixed(1)}|${near.lon.toFixed(1)}`;
+  const have = searched.get(key);
+  if (have) return have;
+  const osm = async () => (await searchPlaces(text, near).catch(() => null))?.map((r) => ({ name: r.name, sub: r.sub, lat: r.lat, lon: r.lon })) ?? null;
+  const google = async () => (await searchByName(text, near))?.slice(0, 8).map((p) => ({ id: p.id, name: p.name, sub: p.branch, lat: p.lat, lon: p.lon })) ?? null;
+  const [first, second] = AREA.test(text) ? [osm, google] : [google, osm];
+  const a = await first();
+  const list = a?.length ? a : (await second()) ?? a;
+  if (list?.length) searched.set(key, list);
+  return list;
 }
 
 let needsKey = '';

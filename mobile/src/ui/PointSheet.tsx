@@ -1,21 +1,23 @@
-import { useMemo, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useMemo, useRef, useState } from 'react';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
 import { engine } from '../services/engine';
-import { findOnGoogle, findPlace, type PlanPoint } from '../services/planner';
+import { searchPoint, type PlanPoint } from '../services/planner';
 import { Btn } from './parts';
-import { PlanMap } from './PlanMap';
-import { C, S } from './theme';
+import { PickMap, type PickMapEvent } from './PickMap';
+import { C, ROW, S } from './theme';
 
 const RIYADH: LatLon = { lat: 24.7136, lon: 46.6753 };
 
 /**
- * اختيار نقطة (الوجهة أو البداية): بالبحث، أو بلمسة على الخريطة. البحث بزر مو مع الكتابة: خدمة OpenStreetMap تمنع البحث مع كل حرف،
- * وGoogle يصرف طلب. لو OpenStreetMap ما لقى شي نسأل Google لحالنا.
+ * اختيار نقطة (الوجهة أو البداية): خريطة بس، عليها المحلات والمعالم، والبحث داخلها (طلب صاحب المشروع ٢٥ ديسمبر ٢٠٢٦). تضغط على محل
+ * في الخريطة أو على نتيجة بحث، ثم تأكد. البحث بزر مو مع كل حرف: يصرف طلب Google واحد بالكثير.
  */
-export function PointSheet({ title, near, onPick, onHere, onClose }: {
+export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
   title: string;
+  /** زر التأكيد: «هذي وجهتي» */
+  action: string;
   near: LatLon | null;
   onPick: (p: PlanPoint) => void;
   /** «موقعي الحالي» للبداية */
@@ -24,105 +26,103 @@ export function PointSheet({ title, near, onPick, onHere, onClose }: {
 }) {
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [results, setResults] = useState<{ list: PlanPoint[]; google: boolean } | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [onMap, setOnMap] = useState(false);
-  const [tapped, setTapped] = useState<LatLon | null>(null);
+  const [pins, setPins] = useState<PlanPoint[]>([]);
+  const [searches, setSearches] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const [picked, setPicked] = useState<PlanPoint | null>(null);
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [center] = useState(() => near ?? engine.position ?? RIYADH);
+  const seen = useRef<LatLon>(center);
 
-  const search = async (google: boolean) => {
+  const data = useMemo(() => ({
+    center: [center.lat, center.lon] as [number, number],
+    me: engine.position ? [engine.position.lat, engine.position.lon] as [number, number] : null,
+    pins: pins.map((p) => ({ lat: p.lat, lon: p.lon, name: p.name })),
+    picked: picked && !pins.includes(picked) ? [picked.lat, picked.lon] as [number, number] : null,
+  }), [center, pins, picked]);
+
+  const search = async () => {
     const q = text.trim();
     if (q.length < 2 || busy) return;
     setBusy(true);
-    setError(null);
-    let list = google ? null : await findPlace(q);
-    const osmDown = !google && list === null;
-    let fromGoogle = google;
-    if (!list?.length) {
-      const more = await findOnGoogle(q);
-      if (more) { list = more; fromGoogle = true; }
-    }
+    setNote(null);
+    setPicked(null);
+    const list = await searchPoint(q, seen.current);
     setBusy(false);
-    // Google ما يرجّع الأحياء والشوارع (الدالة تقبل المحلات الشغالة بس)، فـ«ما لقيناه» هنا مو صحيحة
-    if (!list || (osmDown && !list.length)) { setResults(null); setError('ما قدرنا نبحث الحين. حدد المكان على الخريطة.'); return; }
-    setResults({ list, google: fromGoogle });
+    if (!list) { setNote('ما قدرنا نبحث الحين. حرّك الخريطة واضغط على المكان.'); return; }
+    if (!list.length) { setPins([]); setNote('ما لقيناه. اكتبه بشكل ثاني، أو اضغط عليه في الخريطة.'); return; }
+    setPins(list);
+    setSearches((n) => n + 1);
+    if (list.length === 1) setPicked(list[0]);
   };
 
-  const center = near ?? engine.position ?? RIYADH;
-  const map = useMemo(() => ({
-    route: [], others: [], rough: false, from: null, to: tapped ? [tapped.lat, tapped.lon] as [number, number] : null, places: [], tap: true,
-    center: [center.lat, center.lon] as [number, number],
-  }), [tapped, center.lat, center.lon]);
-
-  const useTapped = () => {
-    if (!tapped) return;
-    const city = cityOf(tapped);
-    onPick({ ...tapped, name: city ? `نقطة على الخريطة · ${city}` : 'نقطة على الخريطة' });
+  const onEvent = (e: PickMapEvent) => {
+    if (e.type === 'ready' || e.type === 'failed') setState(e.type);
+    else if (e.type === 'moved') seen.current = { lat: e.lat, lon: e.lon };
+    else if (e.type === 'pin') { setNote(null); setPicked(pins[e.i] ?? null); }
+    else if (e.type === 'tap') {
+      setNote(null);
+      const p = { lat: e.lat, lon: e.lon };
+      const city = cityOf(p) ?? undefined;
+      setPicked({ ...p, name: e.name ?? 'نقطة على الخريطة', sub: city });
+    }
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
-        <View style={styles.sheet}>
-          <View style={styles.handle} />
-          <Text style={S.h2}>{title}</Text>
-          {onMap ? (
+    <Modal visible animationType="slide" onRequestClose={onClose}>
+      <View style={styles.page}>
+        <PickMap data={data} fitKey={String(searches)} onEvent={onEvent} />
+
+        <View style={styles.top} pointerEvents="box-none">
+          <View style={styles.search}>
+            <Pressable accessibilityRole="button" accessibilityLabel="إغلاق" onPress={onClose} hitSlop={10} style={styles.icon}><Text style={styles.iconText}>→</Text></Pressable>
+            <TextInput
+              style={styles.input} value={text} onChangeText={setText} onSubmitEditing={() => void search()} returnKeyType="search"
+              placeholder={title} placeholderTextColor={C.sub} accessibilityLabel="بحث في الخريطة"
+            />
+            <Pressable accessibilityRole="button" accessibilityLabel="دوّر" onPress={() => void search()} disabled={busy} hitSlop={10} style={styles.icon}>
+              {busy ? <ActivityIndicator color={C.brand} /> : <Text style={styles.iconText}>🔍</Text>}
+            </Pressable>
+          </View>
+          {onHere && !picked && <View style={{ alignSelf: 'flex-end' }}><Btn title="◎ موقعي الحالي" onPress={onHere} /></View>}
+          {note && <Text style={S.note} accessibilityRole="alert">{note}</Text>}
+          {state === 'failed' && <Text style={S.note} accessibilityRole="alert">الخريطة ما فتحت. تأكد من النت، أو ابحث بالاسم فوق.</Text>}
+        </View>
+
+        {state === 'loading' && <ActivityIndicator color={C.brand} size="large" style={styles.wait} />}
+
+        <View style={styles.bottom}>
+          {picked ? (
             <>
-              <Text style={S.sub}>قرّب الخريطة والمس المكان.</Text>
-              <View style={styles.map}>
-                <PlanMap data={map} fitKey="pick" onTap={setTapped} />
+              <View>
+                <Text style={S.h2} numberOfLines={2}>{picked.name}</Text>
+                {!!picked.sub && <Text style={S.sub} numberOfLines={1}>{picked.sub}</Text>}
               </View>
-              <View style={S.row}>
-                <Btn title="هذا المكان" kind="primary" onPress={useTapped} disabled={!tapped} flex />
-                <Btn title="رجوع للبحث" onPress={() => setOnMap(false)} flex />
-              </View>
+              <Btn title={action} kind="primary" onPress={() => onPick(picked)} />
             </>
+          ) : state === 'failed' && pins.length ? (
+            // بدون خريطة: النتايج قائمة
+            pins.slice(0, 5).map((p, i) => <Btn key={`${p.lat},${p.lon},${i}`} title={p.sub ? `${p.name} · ${p.sub}` : p.name} onPress={() => setPicked(p)} />)
           ) : (
-            <>
-              <TextInput
-                autoFocus style={S.input} value={text} onChangeText={setText} onSubmitEditing={() => void search(false)}
-                returnKeyType="search" placeholder="حي النرجس، أو اسم مطعم أو مول" placeholderTextColor={C.sub}
-              />
-              <View style={S.row}>
-                <Btn title="دوّر" kind="primary" onPress={() => void search(false)} disabled={text.trim().length < 2 || busy} flex />
-                <Btn title="حدد على الخريطة" onPress={() => setOnMap(true)} flex />
-              </View>
-              {onHere && <Btn title="◎ موقعي الحالي" onPress={onHere} />}
-              {busy && <ActivityIndicator color={C.brand} />}
-              {error && <Text style={S.note}>{error}</Text>}
-              {results && !busy && (
-                <ScrollView style={{ maxHeight: 280 }} keyboardShouldPersistTaps="handled">
-                  {results.list.length === 0 && <Text style={S.sub}>ما لقيناه. اكتبه بشكل ثاني، أو حدده على الخريطة.</Text>}
-                  {results.list.map((p, i) => (
-                    <Pressable
-                      key={`${p.lat},${p.lon},${i}`} accessibilityRole="button" onPress={() => onPick(p)}
-                      style={({ pressed }) => [styles.result, i > 0 && styles.line, pressed && { opacity: 0.6 }]}
-                    >
-                      <Text style={[S.text, { fontWeight: '600' }]}>{p.name}</Text>
-                      {!!p.sub && <Text style={S.sub} numberOfLines={1}>{p.sub}</Text>}
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              )}
-              {results && !busy && !results.google && (
-                <Btn title="مو موجود؟ دوّر في Google" kind="ghost" onPress={() => void search(true)} />
-              )}
-            </>
+            <Text style={S.sub}>{pins.length ? 'اضغط على واحد من النتايج في الخريطة.' : 'اضغط على محل أو معلم في الخريطة، أو ابحث عنه فوق. قرّب عشان تطلع محلات أكثر.'}</Text>
           )}
         </View>
-      </KeyboardAvoidingView>
+      </View>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
-  sheet: {
-    backgroundColor: C.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22,
-    paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28, gap: 12,
+  page: { flex: 1, backgroundColor: C.bg },
+  top: { position: 'absolute', top: 0, left: 0, right: 0, padding: 12, paddingTop: 16, gap: 8 },
+  search: {
+    flexDirection: ROW, alignItems: 'center', backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 6,
+    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
-  handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 4 },
-  map: { height: 380, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
-  result: { paddingVertical: 10 },
-  line: { borderTopWidth: 1, borderTopColor: C.line },
+  // ١٦ عشان Safari ما يقرّب الصفحة لحاله
+  input: { flex: 1, minWidth: 0, fontSize: 16, color: C.ink, paddingVertical: 13, textAlign: 'right', writingDirection: 'rtl' },
+  icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  iconText: { fontSize: 18, color: C.ink },
+  wait: { position: 'absolute', top: '45%', alignSelf: 'center' },
+  bottom: { padding: 16, paddingBottom: 28, gap: 10, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
 });
