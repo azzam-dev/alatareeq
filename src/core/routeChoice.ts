@@ -10,8 +10,8 @@ import { MAX_STOPS, nearOnLine, pointAt, sampleLine, type Ahead, type Line, type
 export const MAX_CHOICES = 3;
 /** طريق ثاني يشارك الأول أكثر من كذا: نفسه تقريبًا، ما يستاهل اختيار */
 const SAME_SHARE = 0.8;
-/** وأطول منه بأكثر من كذا: محد بياخذه */
-const MAX_SLOWER = 1.4;
+/** وأطول منه بأكثر من كذا بدون زحمة: ما ينعرض. مو أقل، لأن الزحمة ممكن تقلب الترتيب (وقت Google يبيّنه) */
+const MAX_SLOWER = 1.45;
 /** أقرب من كذا للخط الثاني: نفس الشارع (وشارع خدمته) */
 const SAME_ROAD_M = 70;
 
@@ -62,19 +62,21 @@ export function distinct<T extends { line: Line; duration: number }>(routes: T[]
   return out;
 }
 
-/** نقطتين على يمين ويسار نص الطريق، نجرّب نمر منها لو الخدمة ما عطت إلا طريق واحد */
+/** نقاط على يمين ويسار نص الطريق، القريبة أول، نجرّب نمر منها لو الخدمة ما عطت إلا طريق واحد */
 export function sidePoints(line: Line): LatLon[] {
   const a = line.coords[0];
   const b = line.coords[line.coords.length - 1];
   const chord = distanceM(a, b);
   if (chord < 3000) return []; // مشوار قصير: الالتفاف أطول من الفايدة
-  const off = Math.min(6000, chord * 0.25);
   const rad = (bearingDeg(a, b) * Math.PI) / 180;
   const mid = { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
-  return [1, -1].map((side) => ({
-    lat: mid.lat - (side * off * Math.sin(rad)) / 111_320,
-    lon: mid.lon + (side * off * Math.cos(rad)) / (111_320 * Math.cos((mid.lat * Math.PI) / 180)),
-  }));
+  return [0.15, -0.15, 0.25, -0.25].map((part) => {
+    const off = Math.sign(part) * Math.min(6000, chord * Math.abs(part));
+    return {
+      lat: mid.lat - (off * Math.sin(rad)) / 111_320,
+      lon: mid.lon + (off * Math.cos(rad)) / (111_320 * Math.cos((mid.lat * Math.PI) / 180)),
+    };
+  });
 }
 
 /** يمر من النقطة ماشي، مو يدخل حارة ويطلع منها: المسافة المباشرة حولها قريبة من مسافة السواقة */
@@ -112,7 +114,7 @@ const roadKey = (name: string) => name.replace(/^(طريق|شارع)\s+/, '').re
 
 /** أهم شارعين في الطريق بترتيبها. اللي ما يمر فيه طريق ثاني له الأولوية، عشان الاسم يفرّق بينهم */
 export function mainRoads(line: Line, spans: RoadSpan[], others: Line[] = []): string[] {
-  const sum = new Map<string, { name: string; score: number; m: number; at: number }>();
+  const sum = new Map<string, { name: string; top: number; score: number; m: number; at: number }>();
   let at = 0;
   for (const s of spans) {
     const name = cleanRoad(s.name);
@@ -125,8 +127,8 @@ export function mainRoads(line: Line, spans: RoadSpan[], others: Line[] = []): s
       const p = pointAt(line, from + ((i + 0.5) * s.meters) / n);
       if (!others.some((o) => isOn(o, p, p.bearing))) own += s.meters / n;
     }
-    const have = sum.get(roadKey(name)) ?? { name, score: 0, m: 0, at: from };
-    sum.set(roadKey(name), { name: name.length > have.name.length ? name : have.name, score: have.score + s.meters + own * 2, m: have.m + s.meters, at: have.at });
+    const have = sum.get(roadKey(name)) ?? { name, top: 0, score: 0, m: 0, at: from };
+    sum.set(roadKey(name), { name: s.meters > have.top ? name : have.name, top: Math.max(s.meters, have.top), score: have.score + s.meters + own * 2, m: have.m + s.meters, at: have.at });
   }
   return [...sum]
     .filter(([, x]) => x.m >= Math.min(1500, line.length * 0.12))

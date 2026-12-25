@@ -42,11 +42,11 @@ describe('طرق مختلفة', () => {
     expect(b).toBeLessThan(north.length - 900);
     expect(ownPart(straight, [straight])).toBeNull();
   });
-  it('نقطتين على جنبين الطريق، والمشوار القصير بدون', () => {
+  it('نقاط على جنبين الطريق، والمشوار القصير بدون', () => {
     const [r, l] = sidePoints(straight);
     expect(r.lat).toBeLessThan(24.7);
     expect(l.lat).toBeGreaterThan(24.7);
-    expect(nearOnLine(straight, r).offM).toBeCloseTo(2500, -2);
+    expect(nearOnLine(straight, r).offM).toBeCloseTo(1500, -2);
     expect(sidePoints(path([0, 0], [2000, 0]))).toEqual([]);
   });
   it('دخلة حارة والرجعة منها ما تنعد طريق', () => {
@@ -76,7 +76,7 @@ describe('اسم الطريق', () => {
     ];
     expect(mainRoads(north, spans, [straight])).toEqual(['طريق العروبة', 'الدائري الشمالي']);
     expect(mainRoads(straight, [], [])).toEqual([]);
-    expect(mainRoads(straight, [{ name: 'طريق الإمام سعود بن عبد العزيز', meters: 4000 }, { name: 'الإمام سعود بن عبدالعزيز', meters: 4000 }]))
+    expect(mainRoads(straight, [{ name: 'طريق الإمام سعود بن عبد العزيز', meters: 5000 }, { name: 'الإمام سعود بن عبدالعزيز', meters: 4000 }]))
       .toEqual(['طريق الإمام سعود بن عبد العزيز']);
   });
 });

@@ -177,7 +177,7 @@ function Routes({ plan, onEdit }: { plan: PlanState; onEdit: () => void }) {
       )}
       {!times.busy && times.at > 0 && routes.some((r) => r.time) && (
         <Text style={S.sub}>
-          الوقت من Google Maps {times.traffic ? 'مع زحمة الحين' : '(ما بان فيه فرق للزحمة)'}، الساعة {clock(times.at)}. ما يشمل وقوفك عند المحل.
+          الوقت من Google Maps {times.traffic ? 'مع زحمة الحين' : '(ما بان فيه فرق للزحمة)'}، الساعة {clock(times.at)}، وما يشمل وقوفك. الدقايق بين قوسين تقدير للمحل لحاله بدون زحمة.
         </Text>
       )}
       <Btn title="شف الخريطة وعدّل المحلات" onPress={onEdit} />
@@ -219,6 +219,7 @@ function RouteCard({ route: r, name, on, settling, asking, direct, fastestSec, t
           {r.stops.map((s, i) => (
             <Text key={s.place.id} style={S.text}>
               {i + 1}. <Text style={{ fontWeight: '600' }}>{nameOf(s.place)}</Text>: {itemsText(s.reminders)}
+              {(r.extra[s.place.id] ?? 0) >= 45 && <Text style={{ color: C.sub }}> ({formatDetour(r.extra[s.place.id])})</Text>}
             </Text>
           ))}
           {r.missed.length > 0 && <Text style={styles.missed}>ما فيه محل قدامك لـ: {r.missed.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
