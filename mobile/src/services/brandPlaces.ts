@@ -139,14 +139,17 @@ class BrandPlaces {
     return [...out.filter((x) => x.area.split(':').length < 3), ...out.filter((x) => x.area.split(':').length === 3)];
   }
 
-  /** يسأل عن المناطق الناقصة، طلب Google لكل منطقة و`max` بالكثير. يرجّع كم طلب انصرف */
-  async askAlong(points: LatLon[], brands: BrandTarget[], max: number): Promise<number> {
+  /**
+   * يسأل عن المناطق الناقصة، طلب Google لكل منطقة و`max` بالكثير. يرجّع كم طلب انصرف. `enough`: لقينا فرع على الطريق، فما نكمّل
+   * نسأل عن هالبراند
+   */
+  async askAlong(points: LatLon[], brands: BrandTarget[], max: number, enough: (b: BrandTarget) => boolean = () => false): Promise<number> {
     await this.loaded;
     let used = 0;
     const tried = new Set<string>();
     // نحسب الناقص من جديد بعد كل رد: المنطقة اللي وصلت حد الـ٢٠ (دانكن في وسط الرياض) ينقصها ربعها اللي على طريقك
     while (used < max && !googlePaused()) {
-      const next = this.missingAlong(points, brands).find((x) => !tried.has(`${x.area}|${x.b.brandId}`));
+      const next = this.missingAlong(points, brands.filter((b) => !enough(b))).find((x) => !tried.has(`${x.area}|${x.b.brandId}`));
       if (!next) break;
       const { area, b } = next;
       tried.add(`${area}|${b.brandId}`);

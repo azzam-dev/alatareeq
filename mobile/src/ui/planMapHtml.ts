@@ -4,6 +4,8 @@
  */
 export interface PlanMapData {
   route: [number, number][];
+  /** الطرق الثانية اللي يقدر يختارها، باهتة */
+  others: [number, number][][];
   /** خط تقريبي (خدمة المسار ما ردت) */
   rough: boolean;
   from: [number, number] | null;
@@ -50,6 +52,7 @@ function mark(at, cls, html, size, z) {
 function render(d, fit) {
   data = d;
   layer.clearLayers();
+  (d.others || []).forEach(function (r) { L.polyline(r, { color: '#7C8782', weight: 5, opacity: 0.55, interactive: false }).addTo(layer); });
   if (d.route.length > 1) {
     L.polyline(d.route, { color: '#fff', weight: 9, opacity: 0.9, interactive: false }).addTo(layer);
     L.polyline(d.route, { color: '#0F6B4F', weight: 5, opacity: 0.95, interactive: false, dashArray: d.rough ? '4 10' : null }).addTo(layer);

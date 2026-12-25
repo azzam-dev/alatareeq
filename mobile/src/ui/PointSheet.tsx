@@ -49,7 +49,7 @@ export function PointSheet({ title, near, onPick, onHere, onClose }: {
 
   const center = near ?? engine.position ?? RIYADH;
   const map = useMemo(() => ({
-    route: [], rough: false, from: null, to: tapped ? [tapped.lat, tapped.lon] as [number, number] : null, places: [], tap: true,
+    route: [], others: [], rough: false, from: null, to: tapped ? [tapped.lat, tapped.lon] as [number, number] : null, places: [], tap: true,
     center: [center.lat, center.lon] as [number, number],
   }), [tapped, center.lat, center.lon]);
 

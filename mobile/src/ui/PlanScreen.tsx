@@ -2,12 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatDetour, formatDistance, formatMinutes, itemsText, placeTitle, targetLabel } from '../../../src/core/compose';
 import { ENOUGH_OPTIONS, MAX_STOPS_BROWSER, type Ahead } from '../../../src/core/tripPlan';
+import type { RouteTime } from '../../../src/core/googleRoutes';
 import type { Place } from '../../../src/core/types';
 import { copyLink, openRoute } from '../services/device';
-import { planner, usePlan, type NeedOptions, type PlanState } from '../services/planner';
+import { planner, usePlan, type NeedOptions, type PlanState, type RouteChoice } from '../services/planner';
 import { emojiOf } from '../services/tripDetails';
 import { useStore } from '../state/store';
-import { Btn, ScreenHeader } from './parts';
+import { Btn, ScreenHeader, Seg } from './parts';
 import { PlanMap } from './PlanMap';
 import type { PlanMapData } from './planMapHtml';
 import { PointSheet } from './PointSheet';
@@ -15,16 +16,20 @@ import { C, ROW, S } from './theme';
 
 const nameOf = (p: Place) => (p.branch ? `${placeTitle(p)} · ${p.branch}` : placeTitle(p));
 
-/** «رايح لوجهة»: وين رايح ← المحلات اللي على الطريق لكل نوع ← الخط ← خرائط Google بنقاط التوقف */
+/**
+ * «رايح لوجهة»: وين رايح ← «الطرق» (كل طريق ووقته ومحلاته، ويختار واحد) و«المحلات والخريطة» (يعدّل محلات طريقه) ← خرائط Google بنقاط
+ * التوقف. وقت Google ما ينعرض مع خريطة OpenStreetMap (شروط Google)، فهو في «الطرق» بس.
+ */
 export function PlanScreen({ onBack }: { onBack: () => void }) {
   const plan = usePlan();
   const reminders = useStore((s) => s.reminders);
   const [picking, setPicking] = useState<'dest' | 'from' | null>(null);
+  const [view, setView] = useState<'routes' | 'map'>('routes');
 
   // تذكير انضاف أو خلص والشاشة مفتوحة: نحسب من جديد (بعد ما يخلص الحساب اللي شغال)
   useEffect(() => { void planner.refresh(); }, [reminders, plan.busy]);
 
-  const map = useMemo(() => mapData(plan), [plan.base, plan.via, plan.needs, plan.stops, plan.origin, plan.dest]);
+  const map = useMemo(() => mapData(plan), [plan.base, plan.via, plan.needs, plan.stops, plan.origin, plan.dest, plan.active, plan.routes.length]);
 
   return (
     <View style={{ flex: 1 }}>
@@ -49,15 +54,20 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
         {plan.busy === 'route' && <Busy text="نجيب الطريق…" />}
 
         {plan.base && (
+          <Seg<'routes' | 'map'> options={[['routes', 'الطرق'], ['map', 'المحلات والخريطة']]} value={view} onChange={setView} />
+        )}
+        {plan.base && view === 'routes' && <Routes plan={plan} onEdit={() => setView('map')} />}
+
+        {plan.base && view === 'map' && (
           <>
             <View style={styles.map}>
-              <PlanMap data={map} fitKey={`${plan.base.distance}:${plan.dest?.lat}:${plan.dest?.lon}`} />
+              <PlanMap data={map} fitKey={`${plan.active}:${plan.base.distance}:${plan.dest?.lat}:${plan.dest?.lon}`} />
             </View>
             <Summary plan={plan} />
             {plan.needs.length === 0 && !plan.busy && (
               <Text style={S.sub}>ما عندك تذاكير لها محل. اضغط + وأضف اللي تبي تشتريه، ويطلع هنا وين تلقاه على طريقك.</Text>
             )}
-            {plan.needs.map((n) => <NeedCard key={n.need.key} item={n} picked={plan.picks[n.need.key]} busy={plan.busy !== null} />)}
+            {plan.needs.map((n) => <NeedCard key={`${plan.active}:${n.need.key}`} item={n} picked={plan.picks[n.need.key]} busy={plan.busy !== null} />)}
             {plan.busy === 'places' && <Busy text="ندوّر المحلات اللي على طريقك…" />}
             {plan.quotaOut && (
               <Text style={S.note}>خلصت طلبات Google لليوم، فاللي يطلع من المحفوظ بس. جرّب بكرة لباقي الطريق.</Text>
@@ -100,6 +110,7 @@ function mapData(plan: PlanState): PlanMapData {
   for (const n of plan.needs) if (!plan.picks[n.need.key]) n.options.slice(0, ENOUGH_OPTIONS).forEach((o) => add(o.place, itemsText(n.need.reminders)));
   return {
     route: route?.coords.map((p) => [p.lat, p.lon]) ?? [],
+    others: plan.routes.filter((_, i) => i !== plan.active).map((r) => r.base.coords.map((p) => [p.lat, p.lon])),
     rough: !!plan.via?.rough,
     from: plan.origin && [plan.origin.lat, plan.origin.lon],
     to: plan.dest && [plan.dest.lat, plan.dest.lon],
@@ -128,20 +139,108 @@ function Busy({ text }: { text: string }) {
   );
 }
 
-/** «24 دقيقة · 18 كم»، ومع المحلات كم زادت فعلًا */
+const roadName = (r: RouteChoice, i: number) => (r.roads.length ? r.roads.join(' ثم ') : `طريق ${i + 1}`);
+const countStops = (n: number) => (n === 0 ? 'بدون محلات' : n === 1 ? 'محل واحد' : n === 2 ? 'محلين' : n <= 10 ? `${n} محلات` : `${n} محل`);
+const clock = (at: number) => new Date(at).toLocaleTimeString('ar-SA-u-nu-latn', { hour: 'numeric', minute: '2-digit' });
+
+/** الطرق اللي يختار بينها. بدون خريطة عن قصد: وقت Google ما ينعرض مع خريطة غيره */
+function Routes({ plan, onEdit }: { plan: PlanState; onEdit: () => void }) {
+  const { routes, times } = plan;
+  const settling = plan.busy === 'places';
+  const old = routes.some((r) => !r.time || r.stale);
+  // الأسرع بوقت Google لو وصل لكل الطرق، ولو ما وصل ما نقول «الأسرع»
+  const secs = routes.map((r) => (r.time && !r.stale ? r.time.sec : null));
+  const fastest = routes.length > 1 && secs.every((s) => s !== null) ? secs.indexOf(Math.min(...(secs as number[]))) : -1;
+  const most = Math.max(...routes.map((r) => r.stops.length));
+  const onlyMost = routes.filter((r) => r.stops.length === most).length === 1;
+  return (
+    <>
+      <Text style={S.sub}>
+        {routes.length > 1 ? 'اختر الطريق اللي يناسبك، وكل طريق محلاته قدامك.' : settling ? 'ندوّر محلاتك على الطريق…' : 'ما لقينا إلا طريق واحد يناسب لهالوجهة.'}
+      </Text>
+      {routes.map((r, i) => (
+        <RouteCard
+          key={i} route={r} name={roadName(r, i)} on={i === plan.active} settling={settling} asking={times.busy} direct={times.direct}
+          fastestSec={Math.min(...routes.map((x) => x.base.duration))}
+          tag={[i === fastest && 'الأسرع', routes.length > 1 && !settling && most > 0 && onlyMost && r.stops.length === most && 'محلات أكثر'].filter(Boolean).join(' · ')}
+          onPress={() => planner.choose(i)}
+        />
+      ))}
+      {settling && <Busy text="ندوّر المحلات اللي على كل طريق…" />}
+      {!settling && times.error && (
+        <Text style={S.note} accessibilityRole="alert">
+          {times.error === 'quota' ? 'خلصت طلبات الوقت من Google لليوم.' : 'ما وصل الوقت من Google لكل الطرق.'} الوقت اللي مكتوب عليه «بدون زحمة» تقديري.
+        </Text>
+      )}
+      {!settling && !times.busy && old && (
+        <Btn title={routes.some((r) => r.time) ? 'حدّث الوقت من Google' : 'جيب الوقت من Google'} onPress={planner.times} />
+      )}
+      {!times.busy && times.at > 0 && routes.some((r) => r.time) && (
+        <Text style={S.sub}>
+          الوقت من Google Maps {times.traffic ? 'مع زحمة الحين' : '(ما بان فيه فرق للزحمة)'}، الساعة {clock(times.at)}. ما يشمل وقوفك عند المحل.
+        </Text>
+      )}
+      <Btn title="شف الخريطة وعدّل المحلات" onPress={onEdit} />
+    </>
+  );
+}
+
+function RouteCard({ route: r, name, on, settling, asking, direct, fastestSec, tag, onPress }: {
+  route: RouteChoice; name: string; on: boolean; settling: boolean; asking: boolean; direct: RouteTime | null; fastestSec: number; tag: string;
+  onPress: () => void;
+}) {
+  const google = r.time && !r.stale ? r.time : null;
+  const own = r.via && !r.via.rough ? r.via : r.stops.length ? null : r.base;
+  const meters = google?.meters || own?.distance || r.base.distance;
+  const more = google ? (direct ? google.sec - direct.sec : null) : own ? own.duration - fastestSec : null;
+  return (
+    <Pressable
+      accessibilityRole="radio" aria-checked={on} accessibilityLabel={name} onPress={onPress}
+      style={({ pressed }) => [S.card, { gap: 6 }, on && styles.optionOn, pressed && { opacity: 0.8 }]}
+    >
+      <View style={S.row}>
+        <View style={[styles.radio, on && styles.radioOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
+        <View style={{ flex: 1 }}>
+          <Text style={S.h2} numberOfLines={2}>{name}</Text>
+          {!!tag && <Text style={styles.change}>{tag}</Text>}
+        </View>
+        <View>
+          <Text style={styles.time}>{google ? formatMinutes(google.sec) : asking || settling ? '…' : own ? formatMinutes(own.duration) : '؟'}</Text>
+          {!google && !asking && !settling && own && <Text style={S.sub}>بدون زحمة</Text>}
+        </View>
+      </View>
+      <Text style={S.sub}>
+        {formatDistance(meters)}
+        {!settling && more !== null && !(asking && !google) && ` · ${more < 45 ? 'نفس وقت الطريق المباشر تقريبًا' : `${formatDetour(more)} عن أسرع طريق بدون محلات`}`}
+      </Text>
+      {!settling && (
+        <>
+          <Text style={[S.text, { fontWeight: '700' }]}>{countStops(r.stops.length)}</Text>
+          {r.stops.map((s, i) => (
+            <Text key={s.place.id} style={S.text}>
+              {i + 1}. <Text style={{ fontWeight: '600' }}>{nameOf(s.place)}</Text>: {itemsText(s.reminders)}
+            </Text>
+          ))}
+          {r.missed.length > 0 && <Text style={styles.missed}>ما فيه محل قدامك لـ: {r.missed.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
+          {r.open.length > 0 && <Text style={S.sub}>ما اخترت محل لـ: {r.open.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
+          {r.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاته. بدّل واحد منها من «المحلات والخريطة».</Text>}
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** ملخص الطريق المختار تحت الخريطة. الوقت في «الطرق» */
 function Summary({ plan }: { plan: PlanState }) {
-  const base = plan.base!;
-  if (!plan.stops.length) return <Text style={S.text}>الطريق {formatMinutes(base.duration)} · {formatDistance(base.distance)}، بدون زحمة.</Text>;
-  const extra = plan.via && !plan.via.rough ? Math.max(0, plan.via.duration - base.duration) : null;
+  const r = plan.routes[plan.active];
+  if (!r) return null;
   return (
     <View style={{ gap: 2 }}>
-      <Text style={[S.text, { fontWeight: '700' }]}>
-        {!plan.via ? 'نحسب الطريق مع محلاتك…'
-          : extra === null ? 'ما قدرنا نحسب الوقت. الخط تقريبي، والرابط يشتغل.'
-            : `الطريق ${formatMinutes(plan.via.duration)} · ${formatDistance(plan.via.distance)} (${formatDetour(extra)} عشان المحلات)`}
-      </Text>
+      <Text style={[S.text, { fontWeight: '700' }]}>{roadName(r, plan.active)} · {formatDistance((plan.via && !plan.via.rough ? plan.via : plan.base!).distance)}</Text>
+      {plan.via?.rough && <Text style={S.sub}>الخط تقريبي، والرابط يشتغل.</Text>}
       {plan.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاتك. بدّل واحد منها عشان يكون الطريق كله قدامك.</Text>}
-      <Text style={S.sub}>{plan.stops.map((s, i) => `${i + 1}. ${placeTitle(s.place)}`).join('  ←  ')}  ←  وجهتك</Text>
+      {plan.stops.length > 0 && <Text style={S.sub}>{plan.stops.map((s, i) => `${i + 1}. ${placeTitle(s.place)}`).join('  ←  ')}  ←  وجهتك</Text>}
+      <Text style={S.sub}>الدقايق جنب كل محل: كم يزيد لحاله، بدون زحمة.</Text>
     </View>
   );
 }
@@ -189,7 +288,7 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
 function OptionRow({ option: o, on, onPress }: { option: Ahead; on: boolean; onPress: () => void }) {
   return (
     <Pressable
-      accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={nameOf(o.place)} onPress={onPress}
+      accessibilityRole="radio" aria-checked={on} accessibilityLabel={nameOf(o.place)} onPress={onPress}
       style={({ pressed }) => [styles.option, on && styles.optionOn, pressed && { opacity: 0.7 }]}
     >
       <View style={[styles.radio, on && styles.radioOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
@@ -213,8 +312,11 @@ function GoBar({ plan }: { plan: PlanState }) {
         <Btn title={copied === 'ok' ? '✓ انتسخ' : 'انسخ الرابط'} onPress={() => void copyLink(url).then((ok) => setCopied(ok ? 'ok' : 'fail'))} />
       </View>
       {copied === 'fail' && <Text selectable style={S.sub}>المتصفح ما سمح بالنسخ. اضغط على الرابط مطوّل: {url}</Text>}
-      {n > MAX_STOPS_BROWSER && (
-        <Text style={S.sub}>لازم تطبيق Google Maps يكون في جوالك: المتصفح ياخذ {MAX_STOPS_BROWSER} محلات بس.</Text>
+      {plan.routes[plan.active]?.pass && (
+        <Text style={S.sub}>في الرابط نقطة مرور بدون محل، عشان Google يمشي معك على هالطريق. ممكن يقترح غيره وأنت تسوق.</Text>
+      )}
+      {n + (plan.routes[plan.active]?.pass ? 1 : 0) > MAX_STOPS_BROWSER && (
+        <Text style={S.sub}>لازم تطبيق Google Maps يكون في جوالك: المتصفح ياخذ {MAX_STOPS_BROWSER} نقاط بس.</Text>
       )}
     </View>
   );
@@ -229,6 +331,8 @@ const styles = StyleSheet.create({
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: C.brand, backgroundColor: C.brand },
   tick: { color: '#FFFFFF', fontWeight: '700', fontSize: 14, lineHeight: 18 },
+  time: { color: C.ink, fontWeight: '700', fontSize: 20, textAlign: 'left' },
+  missed: { color: C.warn, fontSize: 14, textAlign: 'right', writingDirection: 'rtl' },
   // فوقه زر + المرفوع عن الشريط
   bar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 32, gap: 6, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
 });

@@ -254,7 +254,14 @@ const MAX_BACK_M = 250;
 /** جنب طريقك: يشمل الجهة الثانية وشارع الخدمة والشارع اللي وراه */
 const NEAR_ROAD_M = 200;
 
+export interface RoadSpan {
+  name: string;
+  meters: number;
+}
+
 export interface Leg {
+  /** أسماء الشوارع بالترتيب */
+  roads?: RoadSpan[];
   distance: number;
   duration: number;
   /** فيها ديورة */
@@ -460,22 +467,26 @@ export function brandPoints(line: Line): LatLon[] {
 // ——— رابط خرائط Google ———
 
 const ll = (p: LatLon) => `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
-const googleId = (id: string) => (id.startsWith('gp:') ? id.slice(3) : null);
+export const googleId = (id: string) => (id.startsWith('gp:') ? id.slice(3) : null);
 
 /**
  * رابط خرائط Google بالمشوار كامل (https://developers.google.com/maps/documentation/urls/get-started). بدون `from` يبدأ من موقع
  * الجوال. رقم المكان عند Google يطلّع اسم المحل بدل الإحداثيات، ولازم يكون لكل نقاط التوقف أو لا ينرسل (الترتيب واحد لواحد).
+ * `shape`: نقطة مرور قبل المحل رقم `before`، عشان Google يمشي على الطريق المختار (الرابط ما فيه طريقة ثانية).
  */
-export function googleMapsUrl(to: LatLon & { id?: string }, stops: Stop[], from?: LatLon | null): string {
+export function googleMapsUrl(to: LatLon & { id?: string }, stops: Stop[], from?: LatLon | null, shape?: (LatLon & { before: number }) | null): string {
   const params: [string, string][] = [['api', '1']];
   if (from) params.push(['origin', ll(from)]);
   params.push(['destination', ll(to)]);
   const destId = to.id ? googleId(to.id) : null;
   if (destId) params.push(['destination_place_id', destId]);
   const list = stops.slice(0, MAX_STOPS);
-  if (list.length) {
-    params.push(['waypoints', list.map((s) => ll(s.place)).join('|')]);
-    const ids = list.map((s) => googleId(s.place.id));
+  const pass = shape && list.length < MAX_STOPS ? shape : null;
+  const points: (LatLon & { id?: string })[] = list.map((s) => s.place);
+  if (pass) points.splice(pass.before, 0, pass);
+  if (points.length) {
+    params.push(['waypoints', points.map(ll).join('|')]);
+    const ids = points.map((p) => googleId(p.id ?? ''));
     if (ids.every(Boolean)) params.push(['waypoint_place_ids', ids.join('|')]);
   }
   params.push(['travelmode', 'driving']);
