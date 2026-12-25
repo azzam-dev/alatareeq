@@ -5,11 +5,12 @@ import { Platform } from 'react-native';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import {
-  askable, brandPoints, ENOUGH_OPTIONS, googleMapsUrl, makeLine, maxOffM, needsOf, optionsFor, pickPlace, PLAN_REQUESTS, stopsOf,
-  tilesAlong, tilesToAsk, type Line, type Need, type Option, type Picks, type RouteTile, type Stop,
+  aheadOnly, askable, brandPoints, checkPoints, ENOUGH_OPTIONS, googleMapsUrl, guessDrive, judgeDrive, makeLine, maxOffM, needsOf,
+  optionsFor, pickPlace, PLAN_REQUESTS, stopsOf, tilesAlong, tilesToAsk, toCheck, toOption, viaTurnsBack, type Ahead, type Drive, type Leg,
+  type Line, type Need, type Option, type Picks, type RouteTile, type Stop,
 } from '../../../src/core/tripPlan';
 import type { CategoryId, Place } from '../../../src/core/types';
-import { routeVia, searchPlaces } from '../../../src/services/osm';
+import { routeLegs, searchPlaces } from '../../../src/services/osm';
 import { store } from '../state/store';
 import { brandPlaces, searchByName, type BrandTarget } from './brandPlaces';
 import { isClosed } from './closedPlaces';
@@ -18,7 +19,7 @@ import { googlePaused } from './googleQuota';
 import { tilePlaces } from './places';
 
 /**
- * «رايح لوجهة»: الوجهة ← المسار (OSRM) ← محلات كل نوع على الطريق ← المسار مع المختار ← رابط خرائط Google.
+ * «رايح لوجهة»: الوجهة ← المسار (OSRM) ← محلات كل نوع قدامك على نفس الطريق (بدون ديورة، `judge`) ← المسار مع المختار ← رابط خرائط Google.
  * الحساب في `src/core/tripPlan.ts`. الأماكن المحفوظة أول (الجوال، ثم جدول السيرفر)، وGoogle للناقص بس وبحد `PLAN_REQUESTS`.
  */
 
@@ -31,7 +32,10 @@ export interface PlanPoint extends LatLon {
 
 export interface NeedOptions {
   need: Need;
-  options: Option[];
+  /** اللي قدامك على نفس الطريق بس. محل محدد باسمه يطلع حتى لو يرجّعك (`drive.turnsBack`) */
+  options: Ahead[];
+  /** لقيناها حول الطريق وما عرضناها، لأنها ترجّعك */
+  skipped: number;
 }
 
 export interface Route {
@@ -40,6 +44,8 @@ export interface Route {
   duration: number;
   /** خدمة المسار ما ردت: خطوط مستقيمة بين المحلات، بدون وقت */
   rough?: boolean;
+  /** فيه لفّة بين المحلات ما كانت في الطريق أصلًا */
+  turnsBack?: boolean;
 }
 
 export interface PlanState {
@@ -80,6 +86,9 @@ const listeners = new Set<() => void>();
 let run = 0;
 let viaRun = 0;
 let line: Line | null = null;
+let baseLegs: Leg[] = [];
+/** حكم السواقة لكل محل على الطريق الحالي */
+let drives = new Map<string, Drive>();
 
 function set(patch: Partial<PlanState>) {
   state = { ...state, ...patch };
@@ -145,9 +154,56 @@ function compute(tiles: RouteTile[]): { needs: Need[]; short: Need[] } {
     byId.set(p.id, have ? { ...have, brands: [...new Set([...have.brands, ...p.brands])] } : p);
   }
   const places = [...byId.values()].filter((p) => !isClosed(p));
-  const options = needs.map((need) => ({ need, options: need.searchable ? optionsFor(need, places, line!, maxDetourSec()) : [] }));
-  set({ needs: options, stops: stopsOf(state.picks, needs, line) });
-  return { needs, short: options.filter((o) => o.need.searchable && o.need.target.kind !== 'place' && o.options.length < ENOUGH_OPTIONS).map((o) => o.need) };
+  around = needs.map((need) => ({ need, options: need.searchable ? optionsFor(need, places, line!, maxDetourSec()) : [] }));
+  return { needs, short: show() };
+}
+
+/** محلات حول الطريق لكل نوع، قبل حكم السواقة */
+let around: { need: Need; options: Option[] }[] = [];
+
+/** يعرض اللي قدامك بس، ويرجّع الأنواع اللي ما كفّى لها */
+function show(): Need[] {
+  if (!line) return [];
+  const list = around.map(({ need, options }): NeedOptions => (need.target.kind === 'place'
+    ? { need, options: options.flatMap((o) => { const drive = drives.get(o.place.id); return drive ? [{ ...o, drive }] : []; }), skipped: 0 }
+    : { need, options: aheadOnly(options, drives, maxDetourSec()), skipped: options.filter((o) => drives.get(o.place.id)?.turnsBack).length }));
+  // محل اخترته قبل (خطة محفوظة، أو بداية ثانية) وصار يرجّعك: ينشال من المشوار
+  const picks = { ...state.picks };
+  for (const { need, options } of list) {
+    const p = picks[need.key];
+    if (p && drives.has(p.id) && !options.some((o) => o.place.id === p.id)) delete picks[need.key];
+  }
+  set({ needs: list, picks, stops: stopsOf(picks, list.map((n) => n.need), line) });
+  return list.filter((o) => o.need.searchable && o.need.target.kind !== 'place' && o.options.length < ENOUGH_OPTIONS).map((o) => o.need);
+}
+
+/** كم محل في السؤال الواحد لخدمة المسار (٣ نقاط لكل محل) */
+const CHECK_CHUNK = 16;
+
+/** يتأكد من سواقة المحلات اللي ما انحكم عليها، ويعرض اللي قدامك بعد كل دفعة. يرجّع الأنواع الناقصة */
+async function judge(): Promise<Need[]> {
+  const id = run;
+  const l = line;
+  if (!l) return [];
+  const todo = new Map<string, Option>();
+  for (const { need, options } of around) {
+    // المختار نحكم عليه حتى لو صار وراك (خطة محفوظة وتحركت من مكانك)
+    const pick = state.picks[need.key];
+    for (const o of [...toCheck(options), ...(pick ? [toOption(pick, l)] : [])]) if (!drives.has(o.place.id)) todo.set(o.place.id, o);
+  }
+  // بترتيب الطريق: السؤال الواحد يمشي قدام وما يرجع
+  const list = [...todo.values()].sort((a, b) => a.alongM - b.alongM);
+  for (let i = 0; i < list.length; i += CHECK_CHUNK) {
+    const part = list.slice(i, i + CHECK_CHUNK);
+    let legs: Leg[] | null = null;
+    try {
+      legs = await routeLegs(part.flatMap((o) => checkPoints(l, o)));
+    } catch { /* الخدمة ما ردت: نحكم من جهة المحل وقربه */ }
+    if (id !== run) return [];
+    part.forEach((o, k) => drives.set(o.place.id, legs ? judgeDrive(l, o, [legs[k * 3], legs[k * 3 + 1]]) : guessDrive(o)));
+    show();
+  }
+  return show();
 }
 
 const tilesOfLine = (l: Line) => tilesAlong(l, maxOffM(maxDetourSec()));
@@ -161,11 +217,13 @@ async function search(google: 'none' | 'short' | 'all') {
   const tiles = tilesOfLine(line);
   const ids = tiles.map((t) => t.id);
   set({ busy: 'places' });
-  let { needs, short } = compute(tiles);
+  let { needs } = compute(tiles);
   const cats = categoriesOf(needs);
   if (cats.length) await tilePlaces.loadSaved(ids, cats);
   if (id !== run || !line) return;
-  ({ needs, short } = compute(tiles));
+  ({ needs } = compute(tiles));
+  const short = await judge();
+  if (id !== run || !line) return;
 
   const wanted = google === 'all' ? needs.filter((n) => n.searchable) : google === 'short' ? short : [];
   const points = brandPoints(line);
@@ -181,6 +239,8 @@ async function search(google: 'none' | 'short' | 'all') {
     if (ask.length) await tilePlaces.askFor(ask, wantCats);
     if (id !== run) return;
     ({ needs } = compute(tiles));
+    await judge();
+    if (id !== run) return;
   }
   const left = tilePlaces.known(ids, categoriesOf(needs)).missing;
   set({
@@ -195,6 +255,8 @@ async function start(google: 'none' | 'short') {
   const id = ++run;
   const { dest, from } = state;
   line = null;
+  around = [];
+  drives = new Map();
   set({ base: null, via: null, needs: [], stops: [], error: null, needFrom: false, canAskMore: false, quotaOut: false, busy: dest ? 'route' : null });
   if (!dest) return;
   const origin = from ?? (await currentPosition());
@@ -208,16 +270,28 @@ async function start(google: 'none' | 'short') {
     return;
   }
   try {
-    const base = await routeVia([origin, dest]);
+    const legs = await routeLegs([origin, dest]);
     if (id !== run) return;
-    line = makeLine(base.coords);
+    const base = joinLegs(legs);
+    baseLegs = legs;
+    line = makeLine(legs[0].coords, legs[0].times);
     set({ origin, base });
   } catch {
     if (id === run) set({ busy: null, origin, error: 'ما قدرنا نجيب الطريق. تأكد من النت وحاول مرة ثانية.' });
     return;
   }
   await search(google);
-  if (id === run) await updateVia();
+  if (id !== run) return;
+  save(); // محل صار يرجّعك انشال من المشوار
+  await updateVia();
+}
+
+function joinLegs(legs: Leg[]): Route {
+  return {
+    coords: legs.flatMap((l) => l.coords),
+    distance: legs.reduce((s, l) => s + l.distance, 0),
+    duration: legs.reduce((s, l) => s + l.duration, 0),
+  };
 }
 
 /** المسار من جديد بعد أي تغيير في المحلات */
@@ -230,7 +304,8 @@ async function updateVia() {
   set({ via: null });
   let via: Route;
   try {
-    via = await routeVia(points);
+    const legs = await routeLegs(points.map((p) => ({ lat: p.lat, lon: p.lon })));
+    via = { ...joinLegs(legs), turnsBack: !!line && viaTurnsBack(line, baseLegs, legs) };
   } catch {
     // الرابط لخرائط Google يشتغل بدونه، فنرسم خط تقريبي بس
     via = { coords: points.map((p) => ({ lat: p.lat, lon: p.lon })), distance: 0, duration: 0, rough: true };

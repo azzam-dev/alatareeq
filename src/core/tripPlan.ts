@@ -1,7 +1,7 @@
 import { areaOf, quarterOf } from './brandAreas';
 import { estimateDetourFallback } from './detour';
 import { placeMatches } from './gate';
-import { distanceM, type LatLon } from './geo';
+import { angleDiff, bearingDeg, distanceM, type LatLon } from './geo';
 import { GOOGLE_TYPES } from './googlePlaces';
 import { hasPlaceSource, tileBounds, tileOf } from './placeTiles';
 import type { CategoryId, Place, Reminder, Target } from './types';
@@ -68,16 +68,34 @@ export interface Line {
   /** المسافة من البداية لكل نقطة */
   at: number[];
   length: number;
+  /** الوقت من البداية بالثواني لكل نقطة: الطريق السريع غير شوارع الحي */
+  times: number[];
 }
 
-export function makeLine(coords: LatLon[]): Line {
+export function makeLine(coords: LatLon[], times: number[] = coords.map(() => 0)): Line {
   const at: number[] = [];
   let sum = 0;
   coords.forEach((p, i) => {
     if (i) sum += distanceM(coords[i - 1], p);
     at.push(sum);
   });
-  return { coords, at, length: sum };
+  return { coords, at, length: sum, times };
+}
+
+/** نقطة على الخط، واتجاه السير عندها، والوقت من البداية */
+export function pointAt(line: Line, alongM: number): LatLon & { bearing: number; sec: number } {
+  const d = Math.min(Math.max(alongM, 0), line.length);
+  let i = line.at.findIndex((x, k) => k > 0 && x >= d && x > line.at[k - 1]);
+  if (i < 0) i = line.coords.length - 1;
+  const h = Math.max(0, i - 1);
+  const a = line.coords[h];
+  const b = line.coords[i];
+  const seg = line.at[i] - line.at[h];
+  const t = seg ? (d - line.at[h]) / seg : 0;
+  return {
+    lat: a.lat + (b.lat - a.lat) * t, lon: a.lon + (b.lon - a.lon) * t,
+    bearing: seg ? bearingDeg(a, b) : 0, sec: line.times[h] + (line.times[i] - line.times[h]) * t,
+  };
 }
 
 export interface OnLine {
@@ -137,28 +155,172 @@ export function maxOffM(maxDetourSec: number): number {
 
 export interface Option extends OnLine {
   place: Place;
-  /** تقدير قبل ما نحسب المسار الفعلي */
+  /** تقدير هندسي قبل ما نحسب السواقة الفعلية */
   detourSec: number;
+  /** جهتك من الطريق (السواقة على اليمين). الجهة الثانية غالبًا تحتاج ديورة */
+  right: boolean;
+  /** وراك من البداية، أو بعد الوجهة: لازم ترجع له */
+  outside: boolean;
 }
 
-/** محلات نوع واحد على الخط، الأقل تأخير أول ثم الأقرب من البداية */
+/** أقرب من كذا للخط ما يفرق وين جهته (دقة مكان المحل) */
+const SIDE_M = 12;
+/** المحل وراك بأكثر من كذا من البداية، أو بعد الوجهة: ما ينعرض */
+const BEHIND_M = 40;
+const PAST_M = 80;
+
+/** محلات نوع واحد حول الخط، قبل التأكد من السواقة. جهتك أول، ثم الأقرب للطريق */
 export function optionsFor(need: Need, places: Place[], line: Line, maxDetourSec: number): Option[] {
   const t = need.target;
   // محل محدد باسمه: هو نفسه، حتى لو بعيد عن الخط
   if (t.kind === 'place') {
     const p = t.place;
-    return [option({ id: `sp:${p.id}`, name: p.name, lat: p.lat, lon: p.lon, branch: p.branch, categories: [], brands: [] }, line)];
+    return [toOption({ id: `sp:${p.id}`, name: p.name, lat: p.lat, lon: p.lon, branch: p.branch, categories: [], brands: [] }, line)];
   }
   return places
     .filter((p) => placeMatches(need.reminders[0], p))
-    .map((p) => option(p, line))
-    .filter((o) => o.detourSec <= maxDetourSec)
-    .sort((a, b) => Math.round(a.detourSec / 60) - Math.round(b.detourSec / 60) || a.alongM - b.alongM);
+    .map((p) => toOption(p, line))
+    .filter((o) => !o.outside && o.detourSec <= maxDetourSec)
+    .sort((a, b) => Number(b.right) - Number(a.right) || Math.round(a.offM / 100) - Math.round(b.offM / 100) || a.alongM - b.alongM);
 }
 
-function option(place: Place, line: Line): Option {
+/** كم متر المحل قدام النقطة باتجاه معيّن (سالب = وراها) */
+function aheadOf(from: LatLon, bearing: number, p: LatLon): number {
+  return distanceM(from, p) * Math.cos(((bearingDeg(from, p) - bearing) * Math.PI) / 180);
+}
+
+export function toOption(place: Place, line: Line): Option {
   const on = nearOnLine(line, place);
-  return { place, ...on, detourSec: estimateDetourFallback(on.offM).seconds };
+  const at = pointAt(line, on.alongM);
+  const turn = ((bearingDeg(at, place) - at.bearing) % 360 + 360) % 360;
+  let outside = false;
+  // اتجاه البداية والنهاية من أول وآخر ١٥٠ م: طلعة الموقف لحالها ممكن تكون عكس الطريق
+  const near = Math.min(150, line.length);
+  if (on.alongM < 1) outside = aheadOf(line.coords[0], bearingDeg(line.coords[0], pointAt(line, near)), place) < -BEHIND_M;
+  else if (on.alongM > line.length - 1) {
+    const end = line.coords[line.coords.length - 1];
+    outside = aheadOf(end, bearingDeg(pointAt(line, line.length - near), end), place) > PAST_M;
+  }
+  return { place, ...on, detourSec: estimateDetourFallback(on.offM).seconds, right: on.offM <= SIDE_M || turn < 180, outside };
+}
+
+/** كم محل نتأكد من سواقته لكل نوع. الأول من جهتك، وربعها من الجهة الثانية (ممكن الشارع بدون جزيرة) */
+export const CHECK_PER_NEED = 12;
+
+/** اللي نتأكد منها من محلات نوع: موزعة على الطريق، مو كلها عند البداية */
+export function toCheck(options: Option[]): Option[] {
+  const right = options.filter((o) => o.right);
+  const left = options.filter((o) => !o.right);
+  const lefts = Math.min(left.length, Math.max(CHECK_PER_NEED / 4, CHECK_PER_NEED - right.length));
+  const along = (list: Option[], n: number) => {
+    // الملاصق للطريق نصيبه الأول
+    const close = list.filter((o) => o.offM <= 120).sort((a, b) => a.alongM - b.alongM);
+    const got = spread(close, n);
+    return [...got, ...list.filter((o) => o.offM > 120).slice(0, n - got.length)];
+  };
+  return [...along(right, CHECK_PER_NEED - lefts), ...along(left, lefts)];
+}
+
+// ——— «كله قدامي»: السواقة الفعلية للمحل ———
+
+/**
+ * قاعدة صاحب المشروع (٢٥ ديسمبر ٢٠٢٦): كل محل يكون قدامك على نفس الطريق، بدون ديورة ولا رجعة ولا محل وراك. البعد عن الخط
+ * لحاله ما يكفي: محل على بعد ٣٠ م في الجهة الثانية من طريق فيه جزيرة يحتاج ديورتين. فنسأل خدمة المسار: من نقطة قبله على
+ * طريقك ← المحل ← نقطة بعده على طريقك، ونقارنها بالطريق نفسه.
+ */
+const WINDOW_M = 2000;
+/** مسافة زيادة مقبولة (دخلة شارع جانبي وطلعة منه) */
+const MAX_EXTRA_M = 600;
+/** كم متر عكس اتجاهك جنب طريقك نعتبرها رجعة */
+const MAX_BACK_M = 120;
+/** جنب طريقك: يشمل الجهة الثانية وشارع الخدمة والشارع اللي وراه */
+const NEAR_ROAD_M = 200;
+
+export interface Leg {
+  distance: number;
+  duration: number;
+  /** فيها ديورة */
+  uturn: boolean;
+  coords: LatLon[];
+  /** الوقت من أول الجزء لكل نقطة */
+  times: number[];
+}
+
+export interface ViaPoint extends LatLon {
+  /** نلزم المسار يمر باتجاهك هنا */
+  bearing?: number;
+}
+
+export interface Drive {
+  extraSec: number;
+  extraM: number;
+  /** ديورة أو رجعة أو لفّة طويلة */
+  turnsBack: boolean;
+}
+
+function windowOf(line: Line, o: OnLine): [number, number] {
+  return [Math.max(0, o.alongM - WINDOW_M), Math.min(line.length, o.alongM + WINDOW_M)];
+}
+
+/** نقاط السؤال لمحل: قبله، هو، بعده */
+export function checkPoints(line: Line, o: Option): [ViaPoint, ViaPoint, ViaPoint] {
+  const [a, b] = windowOf(line, o);
+  return [pointAt(line, a), { lat: o.place.lat, lon: o.place.lon }, pointAt(line, b)];
+}
+
+/** أمتار ماشيها عكس اتجاه الطريق وهو جنبه */
+export function backwardM(line: Line, path: LatLon[]): number {
+  let sum = 0;
+  for (let i = 1; i < path.length; i++) {
+    const d = distanceM(path[i - 1], path[i]);
+    if (d < 1) continue;
+    const on = nearOnLine(line, { lat: (path[i - 1].lat + path[i].lat) / 2, lon: (path[i - 1].lon + path[i].lon) / 2 });
+    if (on.offM <= NEAR_ROAD_M && angleDiff(bearingDeg(path[i - 1], path[i]), pointAt(line, on.alongM).bearing) > 120) sum += d;
+  }
+  return sum;
+}
+
+/** جزء من الخط، عشان المقارنة ما تمر على مشوار طويل كامل */
+function cut(line: Line, from: number, to: number): Line {
+  const a = pointAt(line, from);
+  const b = pointAt(line, to);
+  return makeLine([a, ...line.coords.filter((_, i) => line.at[i] > from && line.at[i] < to), b].map((p) => ({ lat: p.lat, lon: p.lon })));
+}
+
+/** حكم السواقة: `legs` من قبل المحل له، ومنه للي بعده */
+export function judgeDrive(line: Line, o: Option, legs: [Leg, Leg]): Drive {
+  const [a, b] = windowOf(line, o);
+  const [l1, l2] = legs;
+  const extraM = Math.max(0, l1.distance + l2.distance - (b - a));
+  const extraSec = Math.max(0, Math.round(l1.duration + l2.duration - (pointAt(line, b).sec - pointAt(line, a).sec)));
+  const part = cut(line, a, b);
+  const back = o.outside || l1.uturn || l2.uturn || extraM > MAX_EXTRA_M
+    || backwardM(part, l1.coords) + backwardM(part, l2.coords) > MAX_BACK_M;
+  return { extraSec, extraM, turnsBack: back };
+}
+
+/** بدون خدمة المسار: نقبل اللي على جهتك وملاصق للطريق بس */
+export function guessDrive(o: Option): Drive {
+  return { extraSec: o.detourSec, extraM: o.offM * 2, turnsBack: o.outside || !o.right || o.offM > 120 };
+}
+
+/** المسار مع المحلات كلها فيه ديورة أو رجعة ما كانت في طريقك أصلًا؟ (كل محل لحاله سليم، بس ممكن اللفّة بينهم) */
+export function viaTurnsBack(line: Line, base: Leg[], via: Leg[]): boolean {
+  if (via.some((l) => l.uturn) && !base.some((l) => l.uturn)) return true;
+  const path = via.flatMap((l) => l.coords);
+  // مشوار بين مدن: الحساب ثقيل، ونكتفي بحكم كل محل لحاله
+  return path.length * line.coords.length < 4_000_000 && backwardM(line, path) > MAX_BACK_M * 2;
+}
+
+export interface Ahead extends Option {
+  drive: Drive;
+}
+
+/** اللي قدامك على نفس الطريق بس: الملاصق للطريق أول، ثم الأقرب من البداية */
+export function aheadOnly(options: Option[], drives: ReadonlyMap<string, Drive>, maxDetourSec: number): Ahead[] {
+  return options
+    .flatMap((o) => { const drive = drives.get(o.place.id); return drive && !drive.turnsBack && drive.extraSec <= maxDetourSec ? [{ ...o, drive }] : []; })
+    .sort((a, b) => Math.floor(a.drive.extraM / 200) - Math.floor(b.drive.extraM / 200) || a.alongM - b.alongM);
 }
 
 /** اختيارات المستخدم: نوع المحل ← المحل */

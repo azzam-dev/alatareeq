@@ -1,7 +1,8 @@
-import type { BBox, LatLon } from '../core/geo';
+import { distanceM, type BBox, type LatLon } from '../core/geo';
 import { BRAND_BY_ID, CATEGORIES } from '../core/lexicon';
 import { escapeRegex } from '../core/normalize';
 import { classifyPlace } from '../core/placeKind';
+import type { Leg, ViaPoint } from '../core/tripPlan';
 import type { CategoryId, Place, SpecificPlace } from '../core/types';
 
 // ——— Overpass: الأماكن حسب الفئة أو البراند ———
@@ -169,19 +170,44 @@ export function routeGeometry(from: LatLon, to: LatLon): Promise<RouteGeometry> 
   });
 }
 
-/** مسار يمر بنقاط بالترتيب («رايح لوجهة» في تطبيق الجوال)، بخط مفصّل */
-export function routeVia(points: LatLon[]): Promise<{ coords: LatLon[]; distance: number; duration: number }> {
+interface OsrmStep { duration: number; geometry: { coordinates: [number, number][] }; maneuver: { type: string; modifier?: string } }
+
+/**
+ * مسار يمر بنقاط بالترتيب («رايح لوجهة» في تطبيق الجوال)، كل جزء لحاله: مسافته ووقته وخطه وهل فيه ديورة. `bearing` يلزم المسار يمر بالنقطة باتجاه السير، و
+ * `continue_straight=false` لأن الطلعة من المحل نفسه ممكن تكون بأي اتجاه (الموقف).
+ */
+export function routeLegs(points: ViaPoint[]): Promise<Leg[]> {
   return queued(async () => {
     const coords = points.map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
-    const res = await fetchWithTimeout(`${OSRM}/${coords}?overview=full&geometries=geojson`, 15000);
+    const params = new URLSearchParams({ overview: 'false', steps: 'true', geometries: 'geojson', continue_straight: 'false' });
+    if (points.some((p) => p.bearing !== undefined)) {
+      params.set('bearings', points.map((p) => (p.bearing === undefined ? '' : `${Math.round(p.bearing) % 360},45`)).join(';'));
+    }
+    const res = await fetchWithTimeout(`${OSRM}/${coords}?${params}`, 20000);
     const json = await res.json();
     if (json.code !== 'Ok' || !json.routes?.length) throw new Error(json.code ?? 'NoRoute');
-    const r = json.routes[0];
-    return {
-      coords: r.geometry.coordinates.map(([lon, lat]: [number, number]) => ({ lat, lon })),
-      distance: r.distance,
-      duration: r.duration,
-    };
+    return (json.routes[0].legs as { distance: number; duration: number; steps: OsrmStep[] }[]).map((l) => {
+      const path: LatLon[] = [];
+      const times: number[] = [];
+      let before = 0;
+      for (const s of l.steps) {
+        // وقت الخطوة موزع على نقاطها بالمسافة
+        const pts = s.geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
+        const at = pts.map(() => 0);
+        for (let i = 1; i < pts.length; i++) at[i] = at[i - 1] + distanceM(pts[i - 1], pts[i]);
+        const total = at[at.length - 1] || 1;
+        path.push(...pts);
+        times.push(...at.map((d) => before + (s.duration * d) / total));
+        before += s.duration;
+      }
+      return {
+        distance: l.distance,
+        duration: l.duration,
+        uturn: l.steps.some((s) => s.maneuver.modifier === 'uturn' && s.maneuver.type !== 'depart' && s.maneuver.type !== 'arrive'),
+        coords: path,
+        times,
+      };
+    });
   });
 }
 

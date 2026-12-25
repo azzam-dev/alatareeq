@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { formatDetour, formatDistance, formatMinutes, itemsText, placeTitle, targetLabel } from '../../../src/core/compose';
-import { ENOUGH_OPTIONS, MAX_STOPS_BROWSER, type Option } from '../../../src/core/tripPlan';
+import { ENOUGH_OPTIONS, MAX_STOPS_BROWSER, type Ahead } from '../../../src/core/tripPlan';
 import type { Place } from '../../../src/core/types';
 import { copyLink, openRoute } from '../services/device';
 import { planner, usePlan, type NeedOptions, type PlanState } from '../services/planner';
@@ -140,6 +140,7 @@ function Summary({ plan }: { plan: PlanState }) {
           : extra === null ? 'ما قدرنا نحسب الوقت. الخط تقريبي، والرابط يشتغل.'
             : `الطريق ${formatMinutes(plan.via.duration)} · ${formatDistance(plan.via.distance)} (${formatDetour(extra)} عشان المحلات)`}
       </Text>
+      {plan.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاتك. بدّل واحد منها عشان يكون الطريق كله قدامك.</Text>}
       <Text style={S.sub}>{plan.stops.map((s, i) => `${i + 1}. ${placeTitle(s.place)}`).join('  ←  ')}  ←  وجهتك</Text>
     </View>
   );
@@ -161,7 +162,9 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
       {!need.searchable ? (
         <Text style={S.sub}>هالنوع من المحلات ما له بيانات عندنا للحين.</Text>
       ) : shown.length === 0 ? (
-        <Text style={S.sub}>{busy ? 'ندوّر…' : 'ما لقينا على طريقك في اللي فحصناه.'}</Text>
+        <Text style={S.sub}>{busy ? 'ندوّر…'
+          : item.skipped ? `ما فيه محل قدامك على نفس الطريق. لقينا ${item.skipped} حوله، بس كلها ترجّعك أو تبي ديورة، فما عرضناها.`
+            : 'ما لقينا محل قدامك على نفس الطريق في اللي فحصناه.'}</Text>
       ) : shown.map((o) => (
         <OptionRow key={o.place.id} option={o} on={picked?.id === o.place.id} onPress={() => planner.toggle(need.key, o.place)} />
       ))}
@@ -174,7 +177,7 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
   );
 }
 
-function OptionRow({ option: o, on, onPress }: { option: Option; on: boolean; onPress: () => void }) {
+function OptionRow({ option: o, on, onPress }: { option: Ahead; on: boolean; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="radio" accessibilityState={{ checked: on }} accessibilityLabel={nameOf(o.place)} onPress={onPress}
@@ -183,7 +186,7 @@ function OptionRow({ option: o, on, onPress }: { option: Option; on: boolean; on
       <View style={[styles.radio, on && styles.radioOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
       <View style={{ flex: 1 }}>
         <Text style={[S.text, { fontWeight: '600' }]} numberOfLines={1}>{nameOf(o.place)}</Text>
-        <Text style={S.sub}>بعد {formatDistance(o.alongM)} من البداية · {o.detourSec < 45 ? 'على طريقك' : `${formatDetour(o.detourSec)} تقريبًا`}</Text>
+        <Text style={S.sub}>بعد {formatDistance(o.alongM)} من البداية · {o.drive.extraSec < 45 ? 'على طريقك' : formatDetour(o.drive.extraSec)}{o.drive.turnsBack ? ' · يرجّعك عن طريقك' : ''}</Text>
       </View>
     </Pressable>
   );
