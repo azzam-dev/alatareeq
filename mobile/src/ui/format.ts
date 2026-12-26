@@ -74,10 +74,6 @@ export function reminderMeta(r: Reminder): string[] {
   return out;
 }
 
-export function isLater(r: Reminder, now = Date.now()): boolean {
-  return r.status === 'active' && !!r.notBefore && r.notBefore > now;
-}
-
 export function placeBranch(p: SpecificPlace): string | undefined {
   return p.branch ?? branchOf(p.id);
 }

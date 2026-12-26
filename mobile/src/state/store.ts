@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { withoutFinished } from '../../../src/core/doneGroups';
 import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
 import { DEFAULT_SETTINGS, type Reminder, type Settings, type SpecificPlace } from '../../../src/core/types';
@@ -157,6 +158,10 @@ export const store = {
   },
   deleteReminder(id: string) {
     store.set((s) => ({ ...s, reminders: s.reminders.filter((r) => r.id !== id) }));
+  },
+  /** الحذف من «تمت» */
+  deleteFinished(ids: ReadonlySet<string>) {
+    store.set((s) => ({ ...s, reminders: withoutFinished(s.reminders, ids) }));
   },
   setSettings(patch: Partial<Settings>) {
     store.set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));

@@ -120,3 +120,20 @@ export function groupDoneBy(
   const out = [...sections.values()];
   return [...out.filter((s) => s.key !== 'none'), ...out.filter((s) => s.key === 'none')];
 }
+
+// ——— الحذف من «تمت» ———
+
+/** اللي في «تمت» كلها: اللي جبتها واللي انتهى موعدها */
+export function finished(reminders: Reminder[]): Reminder[] {
+  return reminders.filter((r) => r.status === 'done');
+}
+
+/** بعد الحذف من «تمت». اللي باقي في «مذكرة» ما ينمس حتى لو انطلب */
+export function withoutFinished(reminders: Reminder[], ids: ReadonlySet<string>): Reminder[] {
+  return reminders.filter((r) => r.status !== 'done' || !ids.has(r.id));
+}
+
+/** «تذكير واحد»، «تذكيرين»، «٣ تذاكير»، «١١ تذكير» */
+export function countReminders(n: number): string {
+  return n === 1 ? 'تذكير واحد' : n === 2 ? 'تذكيرين' : n <= 10 ? `${n} تذاكير` : `${n} تذكير`;
+}

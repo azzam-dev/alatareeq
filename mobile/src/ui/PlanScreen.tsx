@@ -26,6 +26,9 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
   const [picking, setPicking] = useState<'dest' | 'from' | null>(null);
   const [view, setView] = useState<'routes' | 'map'>('routes');
 
+  // كل ما يفتحها تبدأ فاضية، وآخر وجهة اقتراح تحت
+  useEffect(() => () => planner.leave(), []);
+
   // تذكير انضاف أو خلص والشاشة مفتوحة: نحسب من جديد (بعد ما يخلص الحساب اللي شغال)
   useEffect(() => { void planner.refresh(); }, [reminders, plan.busy]);
 
@@ -43,6 +46,16 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
         </View>
 
         {!plan.dest && <Btn title="وين رايح؟" kind="primary" onPress={() => setPicking('dest')} />}
+        {!plan.dest && plan.last && (
+          <Pressable
+            accessibilityRole="button" accessibilityLabel={`آخر وجهة: ${plan.last.dest.name}`} onPress={planner.resume}
+            style={({ pressed }) => [S.row, styles.last, pressed && { opacity: 0.6 }]}
+          >
+            <Text style={S.sub}>آخر وجهة</Text>
+            <Text style={[S.text, { flex: 1, fontWeight: '600' }]} numberOfLines={1}>{plan.last.dest.name}</Text>
+            <Text style={styles.change}>اخترها</Text>
+          </Pressable>
+        )}
 
         {plan.error && <Text style={S.note} accessibilityRole="alert">{plan.error}</Text>}
         {plan.error && plan.dest && !plan.base && !plan.busy && (
@@ -88,7 +101,7 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
         <PointSheet
           key={picking} title={picking === 'dest' ? 'وين رايح؟ ابحث عن محل أو حي' : 'من وين بتمشي؟ ابحث عن محل أو حي'}
           action={picking === 'dest' ? 'هذي وجهتي' : 'ابدأ من هنا'}
-          near={plan.origin ?? plan.dest}
+          near={plan.origin ?? plan.dest ?? plan.last?.dest ?? null}
           onPick={(p) => { setPicking(null); if (picking === 'dest') planner.setDest(p); else planner.setFrom(p); }}
           onHere={picking === 'from' ? () => { setPicking(null); planner.setFrom(null); } : undefined}
           onClose={() => setPicking(null)}
@@ -324,6 +337,7 @@ function GoBar({ plan }: { plan: PlanState }) {
 }
 
 const styles = StyleSheet.create({
+  last: { paddingHorizontal: 14, paddingVertical: 10 },
   sep: { height: 1, backgroundColor: C.line },
   change: { color: C.brand, fontWeight: '700', fontSize: 14, textAlign: 'right', writingDirection: 'rtl' },
   map: { height: 280, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: C.line },

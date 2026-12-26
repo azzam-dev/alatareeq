@@ -85,7 +85,17 @@ export interface RouteTimes {
   error: TimesError | null;
 }
 
+/** آخر مشوار: يطلع اقتراح لما يفتح الشاشة، وما يرجع لحاله (طلب صاحب المشروع ٢٦ ديسمبر ٢٠٢٦) */
+export interface LastPlan {
+  at: number;
+  from: PlanPoint | null;
+  dest: PlanPoint;
+  picks: Picks;
+  active: number;
+}
+
 export interface PlanState {
+  last: LastPlan | null;
   /** الطرق، الأسرع بدون زحمة أول. الحقول `base` و`via` و`needs` و`stops` و`picks` للطريق المختار (`active`) */
   routes: RouteChoice[];
   active: number;
@@ -114,12 +124,13 @@ export interface PlanState {
 
 const NO_TIMES: RouteTimes = { busy: false, direct: null, traffic: false, at: 0, error: null };
 const EMPTY: PlanState = {
+  last: null,
   routes: [], active: 0, times: NO_TIMES,
   from: null, dest: null, picks: {}, origin: null, base: null, via: null, needs: [], stops: [], busy: null, error: null, needFrom: false,
   canAskMore: false, quotaOut: false,
 };
 const KEY = 'alatareeq:plan:v1';
-/** الخطة لمشوار اليوم: بعدها نبدأ من جديد */
+/** آخر مشوار لو ضغطه خلال هالمدة يرجع كامل بمحلاته وبدايته، وبعدها ترجع الوجهة بس */
 const KEEP_MS = 12 * 3_600_000;
 const POSITION_MS = 12_000;
 
@@ -183,17 +194,18 @@ function sync(patch: Partial<PlanState> = {}) {
   });
 }
 
+const lastOf = ({ from, dest, picks, active }: PlanState): LastPlan | null => (dest ? { at: Date.now(), from, dest, picks, active } : null);
+
 function save() {
-  const { from, dest, picks, active } = state;
-  if (!dest) AsyncStorage.removeItem(KEY).catch(() => undefined);
-  else AsyncStorage.setItem(KEY, JSON.stringify({ at: Date.now(), from, dest, picks, active })).catch(() => undefined);
+  const last = lastOf(state);
+  // بدون وجهة (غيّر البداية بس): آخر مشوار يبقى محفوظ
+  if (last) AsyncStorage.setItem(KEY, JSON.stringify(last)).catch(() => undefined);
 }
 
 const loaded = (async () => {
   try {
-    const s = JSON.parse((await AsyncStorage.getItem(KEY)) ?? 'null') as
-      { at: number; from: PlanPoint | null; dest: PlanPoint; picks: Picks; active?: number } | null;
-    if (s?.dest && Date.now() - s.at < KEEP_MS) set({ from: s.from ?? null, dest: s.dest, picks: s.picks ?? {}, active: s.active ?? 0 });
+    const s = JSON.parse((await AsyncStorage.getItem(KEY)) ?? 'null') as (Partial<LastPlan> & { dest: PlanPoint }) | null;
+    if (s?.dest) set({ last: { at: s.at ?? 0, from: s.from ?? null, dest: s.dest, picks: s.picks ?? {}, active: s.active ?? 0 } });
   } catch { /* تخزين تالف: نبدأ فاضي */ }
 })();
 
@@ -664,6 +676,14 @@ export async function searchPoint(text: string, near: LatLon): Promise<PlanPoint
 let needsKey = '';
 const keyOfNeeds = () => needsOf(store.get().reminders, Date.now()).map((n) => `${n.key}:${n.reminders.length}`).join('|');
 
+/** يوقف أي حساب شغال وينسى الطرق */
+function reset() {
+  run++;
+  tracks = [];
+  direct = null;
+  needsKey = '';
+}
+
 export const planner = {
   getSnapshot: () => state,
   subscribe(fn: () => void) {
@@ -686,16 +706,27 @@ export const planner = {
   retry() {
     void start('short');
   },
-  /** الشاشة انفتحت أو تغيرت التذاكير: نحسب اللي ناقص بس */
+  /** ضغط «آخر وجهة»: مشوار اليوم يرجع كامل من المحفوظ بدون طلبات Google، والأقدم وجهته بس كأنه اختارها الحين */
+  resume() {
+    const { last } = state;
+    if (!last) return;
+    if (Date.now() - last.at > KEEP_MS) { planner.setDest(last.dest); return; }
+    set({ from: last.from, dest: last.dest, picks: last.picks, active: last.active });
+    save();
+    needsKey = keyOfNeeds();
+    void start('none');
+  },
+  /** طلع من الشاشة: المرة الجاية تبدأ فاضية، واللي كان يصير «آخر وجهة» */
+  leave() {
+    const last = lastOf(state) ?? state.last;
+    reset();
+    set({ ...EMPTY, last });
+  },
+  /** تغيرت التذاكير والشاشة مفتوحة: نحسب اللي ناقص بس */
   async refresh() {
     await loaded;
-    if (!state.dest || state.busy) return;
+    if (!state.dest || state.busy || !state.base) return;
     const key = keyOfNeeds();
-    if (!state.base) {
-      // خطة محفوظة من قبل: نرجّعها من المحفوظ بدون طلبات Google
-      if (!state.error) { needsKey = key; await start('none'); }
-      return;
-    }
     if (key === needsKey) return;
     const kinds = (k: string) => new Set(k.split('|').map((x) => x.slice(0, x.lastIndexOf(':'))));
     const before = kinds(needsKey);
@@ -744,13 +775,11 @@ export const planner = {
     const t = tracks[active];
     return dest ? googleMapsUrl(dest, stops, from, t?.shape ? { ...t.shape, before: passAt(t) } : null) : null;
   },
+  /** حذف كل البيانات: حتى آخر وجهة */
   clear() {
-    run++;
-    tracks = [];
-    direct = null;
-    needsKey = '';
+    reset();
     set({ ...EMPTY });
-    save();
+    AsyncStorage.removeItem(KEY).catch(() => undefined);
   },
 };
 

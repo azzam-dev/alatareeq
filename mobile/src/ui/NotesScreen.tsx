@@ -1,31 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { notesList, type NotesView } from '../../../src/core/notesView';
 import type { Priority, Reminder } from '../../../src/core/types';
 import { isMoving, useEngine } from '../services/engine';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
-import { formatWhen, isLater, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
-import { Btn, ScreenHeader, SectionHead, Seg } from './parts';
+import { formatWhen, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
+import { Btn, ScreenHeader, SectionHead } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
 import { addSamples } from './samples';
 import { C, ROW, S } from './theme';
 import { TripModeCard } from './TripModeCard';
 
-type SortBy = 'priority' | 'deadline';
-
-const RANK: Record<Priority, number> = { high: 0, normal: 1, low: 2 };
 const PRIORITY_COLOR: Record<Priority, string> = { high: C.bad, normal: C.warn, low: C.mute };
 
-const byPriority = (a: Reminder, b: Reminder) => RANK[a.priority ?? 'normal'] - RANK[b.priority ?? 'normal'];
-// بدون موعد آخر شي
-const byDeadline = (a: Reminder, b: Reminder) => (a.deadline ?? Infinity) - (b.deadline ?? Infinity);
-const newest = (a: Reminder, b: Reminder) => b.createdAt - a.createdAt;
-const SORTS: Record<SortBy, (a: Reminder, b: Reminder) => number> = {
-  priority: (a, b) => byPriority(a, b) || byDeadline(a, b) || newest(a, b),
-  deadline: (a, b) => byDeadline(a, b) || byPriority(a, b) || newest(a, b),
-};
-
-/** «مذكرة»: التذاكير اللي بتسويها */
+/** «مذكرة»: التذاكير اللي بتسويها، بثلاث خانات: «الكل» و«الأولوية» و«الموعد» (اللي لها موعد بس) */
 export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
   onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void; onPlan: () => void;
 }) {
@@ -35,16 +24,11 @@ export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
   const web = useWebDrive();
   // ملاحظات قبل ما تمشي بس
   const parked = !planning && status.source === 'gps' && !isMoving(status);
-  const [sortBy, setSortBy] = useState<SortBy>('priority');
+  // ما ينحفظ: كل ما تفتح «مذكرة» تبدأ بـ«الكل»
+  const [view, setView] = useState<NotesView>('all');
 
-  const { now, later } = useMemo(() => {
-    const active = reminders.filter((r) => r.status === 'active');
-    const sort = SORTS[sortBy];
-    return {
-      now: active.filter((r) => !isLater(r)).sort(sort),
-      later: active.filter((r) => isLater(r)).sort(sort),
-    };
-  }, [reminders, sortBy]);
+  const { now, later } = useMemo(() => notesList(reminders, view, Date.now()), [reminders, view]);
+  const empty = !reminders.some((r) => r.status === 'active');
 
   const watching = status.source === 'test' || (!planning && status.source !== 'none');
   const statusText = status.source === 'test' ? `مشوار تجريبي · ${MODE_TEXT[status.mode]}`
@@ -70,7 +54,7 @@ export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
         <Text style={S.note}>الشاشة ممكن تقفل وأنت تسوق ويوقف التنبيه. طفّ «توفير الطاقة»، أو خلّ «القفل التلقائي» على «أبدًا».</Text>
       )}
 
-      {now.length + later.length === 0 ? (
+      {empty ? (
         <View style={[S.card, { alignItems: 'stretch' }]}>
           <Text style={S.h2}>ما عندك تذاكير</Text>
           <Text style={S.sub}>اضغط + وأضف أول تذكير</Text>
@@ -78,26 +62,54 @@ export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
         </View>
       ) : (
         <>
-          <Seg<SortBy> options={[['priority', 'الأولوية'], ['deadline', 'الموعد']]} value={sortBy} onChange={setSortBy} />
-          <Section title="مهم الحين" items={now} onOpen={open} empty="ما فيه شيء حاليًا." />
-          {later.length > 0 && <Section title="لاحقًا" items={later} onOpen={open} />}
+          <ViewTabs value={view} onChange={setView} count={now.length + later.length} />
+          {now.length > 0 ? (
+            <List items={now} onOpen={open} />
+          ) : view === 'deadline' && later.length === 0 ? (
+            <View style={S.card}>
+              <Text style={S.h2}>ما فيه شيء له موعد</Text>
+              <Text style={S.sub}>اكتب الموعد مع الغرض، مثل «خبز بكرة»، أو افتح التذكير وشغّل «آخر موعد».</Text>
+            </View>
+          ) : (
+            <Text style={S.sub}>ما فيه شيء حاليًا.</Text>
+          )}
+          {later.length > 0 && (
+            <View style={{ gap: 8 }}>
+              <SectionHead title="لاحقًا" count={later.length} />
+              <List items={later} onOpen={open} />
+            </View>
+          )}
         </>
       )}
     </ScrollView>
   );
 }
 
-function Section({ title, items, onOpen, empty }: { title: string; items: Reminder[]; onOpen: (r: Reminder) => void; empty?: string }) {
+const VIEWS: [NotesView, string][] = [['all', 'الكل'], ['priority', 'الأولوية'], ['deadline', 'الموعد']];
+
+/** الخانات وعدد اللي فيها بسطر واحد، بدل خانات وعنوان تحتها (طلب صاحب المشروع: الشاشة ما تكون زحمة) */
+function ViewTabs({ value, onChange, count }: { value: NotesView; onChange: (v: NotesView) => void; count: number }) {
   return (
-    <View style={{ gap: 8 }}>
-      <SectionHead title={title} count={items.length} />
-      {items.length === 0 ? (
-        <Text style={S.sub}>{empty}</Text>
-      ) : (
-        <View style={[S.card, { padding: 0, gap: 0 }]}>
-          {items.map((r, i) => <Row key={r.id} r={r} first={i === 0} onOpen={() => onOpen(r)} />)}
-        </View>
-      )}
+    <View style={[S.row, { justifyContent: 'space-between', marginTop: 2 }]}>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        {VIEWS.map(([id, label]) => (
+          <Pressable
+            key={id} accessibilityRole="tab" accessibilityState={{ selected: value === id }} aria-selected={value === id}
+            onPress={() => onChange(id)} hitSlop={{ top: 6, bottom: 6 }} style={[styles.tab, value === id && styles.tabOn]}
+          >
+            <Text style={[styles.tabText, value === id && styles.tabTextOn]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {count > 0 && <Text style={S.sub}>{count}</Text>}
+    </View>
+  );
+}
+
+function List({ items, onOpen }: { items: Reminder[]; onOpen: (r: Reminder) => void }) {
+  return (
+    <View style={[S.card, { padding: 0, gap: 0 }]}>
+      {items.map((r, i) => <Row key={r.id} r={r} first={i === 0} onOpen={() => onOpen(r)} />)}
     </View>
   );
 }
@@ -141,6 +153,11 @@ function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => 
 }
 
 const styles = StyleSheet.create({
+  tabs: { flexDirection: ROW, gap: 4 },
+  tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
+  tabOn: { backgroundColor: C.brand },
+  tabText: { fontSize: 15, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
+  tabTextOn: { color: '#FFFFFF' },
   row: { paddingHorizontal: 14, paddingVertical: 12, alignItems: 'flex-start', flexDirection: ROW },
   dot: { width: 10, height: 10, borderRadius: 5 },
   expire: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: C.badSoft },

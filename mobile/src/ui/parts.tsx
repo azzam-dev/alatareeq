@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, Text, View, type StyleProp, type TextStyle } from 'react-native';
+import { Modal, Pressable, StyleSheet, Switch, Text, View, type StyleProp, type TextStyle } from 'react-native';
 import { C, ROW, S } from './theme';
 
 type BtnKind = 'normal' | 'primary' | 'danger' | 'ghost';
@@ -16,6 +16,26 @@ export function Btn({ title, onPress, kind = 'normal', disabled, flex }: {
     >
       <Text style={[styles.btnText, (kind === 'primary' || kind === 'danger') && { color: '#FFFFFF' }]}>{title}</Text>
     </Pressable>
+  );
+}
+
+/** تأكيد قبل حذف داخل التطبيق: نافذة المتصفح نفسها أزرارها بالإنجليزي في Safari */
+export function ConfirmBox({ title, note, action, onConfirm, onCancel }: {
+  title: string; note?: string; action: string; onConfirm: () => void; onCancel: () => void;
+}) {
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
+      <View style={styles.backdrop}>
+        <View style={styles.box} accessibilityRole="alert" accessibilityViewIsModal>
+          <Text style={[S.h2, { textAlign: 'center', fontSize: 18 }]}>{title}</Text>
+          {note && <Text style={[S.sub, { textAlign: 'center' }]}>{note}</Text>}
+          <View style={[S.row, { marginTop: 8 }]}>
+            <Btn title={action} kind="danger" onPress={onConfirm} flex />
+            <Btn title="لا" onPress={onCancel} flex />
+          </View>
+        </View>
+      </View>
+    </Modal>
   );
 }
 
@@ -70,9 +90,20 @@ export function HelpTitle({ title, help, style }: { title: string; help: string;
   );
 }
 
+/** زر دائري برمز في رأس الشاشة */
+export function IconBtn({ icon, label, onPress }: { icon: string; label: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} hitSlop={8} style={styles.iconBtn}>
+      <Text style={styles.iconText}>{icon}</Text>
+    </Pressable>
+  );
+}
+
 /** رأس الشاشة: العنوان يمين، والإعدادات ⚙ يسار أو سهم رجوع قبل العنوان */
-export function ScreenHeader({ title, sub, help, onSettings, onBack, onMap }: {
+export function ScreenHeader({ title, sub, help, extra, onSettings, onBack, onMap }: {
   title: string; sub?: ReactNode; help?: string; onSettings?: () => void; onBack?: () => void;
+  /** أزرار الشاشة نفسها فوق يسار، قبل 🗺 و⚙ (الحذف في «تمت») */
+  extra?: ReactNode;
   /** مؤقت للاختبار: «الخريطة الحية» */
   onMap?: () => void;
 }) {
@@ -90,11 +121,8 @@ export function ScreenHeader({ title, sub, help, onSettings, onBack, onMap }: {
           {help && <HelpDot open={open} onPress={() => setOpen(!open)} label={title} />}
         </View>
         <View style={[S.row, { gap: 4 }]}>
-          {onMap && (
-            <Pressable accessibilityRole="button" accessibilityLabel="الخريطة الحية" onPress={onMap} hitSlop={8} style={styles.iconBtn}>
-              <Text style={styles.iconText}>🗺</Text>
-            </Pressable>
-          )}
+          {extra}
+          {onMap && <IconBtn icon="🗺" label="الخريطة الحية" onPress={onMap} />}
           {onSettings && (
             <Pressable accessibilityRole="button" accessibilityLabel="الإعدادات" onPress={onSettings} hitSlop={12} style={styles.iconBtn}>
               <Text style={styles.iconText}>⚙</Text>
@@ -160,6 +188,8 @@ const styles = StyleSheet.create({
   danger: { backgroundColor: C.bad },
   ghost: { backgroundColor: 'transparent' },
   btnText: { fontSize: 16, fontWeight: '600', color: C.ink },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: 'rgba(28,33,31,0.45)' },
+  box: { width: '100%', maxWidth: 340, padding: 20, gap: 6, borderRadius: 18, backgroundColor: C.card },
   chips: { flexDirection: ROW, flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999, borderWidth: 1, borderColor: C.line, backgroundColor: '#FFFFFF' },
   chipOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
