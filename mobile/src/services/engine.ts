@@ -14,8 +14,7 @@ import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, relativeTo, type LatLon, type Relative } from '../../../src/core/geo';
 import { joinItems, reminderItems } from '../../../src/core/items';
 import { KinematicsTracker, ModeTracker, TRIP_END_MS, type Sample } from '../../../src/core/motion';
-import { GOOGLE_TYPES } from '../../../src/core/googlePlaces';
-import { hasPlaceSource } from '../../../src/core/placeTiles';
+import { sourcesOf } from '../../../src/core/placeSource';
 import type { CategoryId, EngineMode, Place, Reminder, Settings, SpecificPlace, SuppressReason, Trip } from '../../../src/core/types';
 import { TRIALS, type TrialId } from '../mock/trials';
 import { store, uid, type PendingGo } from '../state/store';
@@ -763,16 +762,14 @@ function nearby(me: LatLon, radiusM: number): Place[] {
   return [...byId.values()];
 }
 
-/** ممكن يطلع لها محل. الفئة اللي ما لها نوع عند Google (خضار، نظارات…) ما تنبه، فما نحجز لها دور من التنبيهات */
+/** ممكن يطلع لها محل. الفئة اللي ما لها محلات (نظارات، سجاد…) ما تنبه، فما نحجز لها دور من التنبيهات */
 function hasPlaces(r: Reminder): boolean {
-  return r.target?.kind !== 'category' || r.target.categories.some((c) => hasPlaceSource(c) && GOOGLE_TYPES[c] !== null);
+  return r.target?.kind !== 'category' || sourcesOf(r.target.categories).length > 0;
 }
 
-/** فئات التذاكير. البراند ما يطلب فئته: أغلب فروع جرير عند Google «إلكترونيات» مو «مكتبة» */
+/** الفئات اللي نطلبها للتذاكير («خضار» ← بقالة). البراند ما يطلب فئته: أغلب فروع جرير عند Google «إلكترونيات» مو «مكتبة» */
 function categoriesOf(rems: Reminder[]): CategoryId[] {
-  const out = new Set<CategoryId>();
-  for (const r of rems) if (r.target?.kind === 'category') r.target.categories.forEach((c) => out.add(c));
-  return [...out].filter(hasPlaceSource);
+  return sourcesOf(rems.flatMap((r) => (r.target?.kind === 'category' ? r.target.categories : [])));
 }
 
 /**

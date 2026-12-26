@@ -29,7 +29,7 @@ export const MONTHLY_PLACES_BUDGET = 2500;
 
 /**
  * أرقام فئات TomTom لكل فئة (أول ١٠ بالكثير في الطلب)، من قائمة `poiCategories` (٦١٠ فئة، ٢٣ سبتمبر). `null` = ما لها
- * رقم عند TomTom، ومخفية لين نلقى حل (قرار صاحب المشروع ١٧ سبتمبر): عطور وحلويات.
+ * رقم عند TomTom: عطور وحلويات. وش يطلع في الاختيار ووين ينبه على Google في `placeSource.ts`.
  */
 export const TOMTOM_CODES: Record<CategoryId, number[] | null> = {
   pharmacy: [7326],
@@ -92,11 +92,6 @@ export const TOMTOM_CODES: Record<CategoryId, number[] | null> = {
   carRental: [7312],
   vet: [9375],
 };
-
-/** الفئة لها أماكن من TomTom (غيرها تنخفي من الاختيار) */
-export function hasPlaceSource(id: CategoryId): boolean {
-  return TOMTOM_CODES[id] !== null;
-}
 
 /**
  * فئة رقم TomTom: الرقم نفسه أو فرعه («7332005» سوبرماركت تحت «7332» سوق). الأطول يغلب، و«7321002» مستشفى

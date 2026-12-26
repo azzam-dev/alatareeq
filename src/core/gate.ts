@@ -1,4 +1,5 @@
 import { distanceM } from './geo';
+import { sameShops, sellsCategory } from './placeSource';
 import type { CategoryId, Place, Reminder, Settings, SuppressReason, Trip } from './types';
 
 /**
@@ -9,7 +10,7 @@ export function placeMatches(r: Reminder, place: Place, hidden?: ReadonlySet<str
   const t = r.target;
   if (!t) return false;
   switch (t.kind) {
-    case 'category': return !hidden?.has(place.id) && t.categories.some((c) => place.categories.includes(c));
+    case 'category': return !hidden?.has(place.id) && t.categories.some((c) => sellsCategory(place, c));
     case 'brand': return place.brands.includes(t.brandId) && (t.brandId.startsWith('name:') || !hidden?.has(place.id));
     case 'place': return place.id === t.place.id || distanceM(place, t.place) < 40;
   }
@@ -96,14 +97,15 @@ export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean)
 function turnsNeeded(rems: Reminder[]): number {
   const single = new Set<CategoryId>();
   const keys = new Set<string>();
+  // «خضار» و«بقالة» نفس المحل: دور واحد
+  const shops: CategoryId[][] = [];
   for (const { target: t } of rems) {
     if (t?.kind === 'brand') keys.add(`b:${t.brandId}`);
     else if (t?.kind === 'place') keys.add(`p:${t.place.id}`);
-    else if (t?.kind === 'category' && t.categories.length === 1) single.add(t.categories[0]);
+    else if (t?.kind === 'category') shops.push(sameShops(t.categories));
   }
-  for (const { target: t } of rems) {
-    if (t?.kind === 'category' && t.categories.length > 1 && !t.categories.some((c) => single.has(c))) keys.add([...t.categories].sort().join('+'));
-  }
+  for (const s of shops) if (s.length === 1) single.add(s[0]);
+  for (const s of shops) if (s.length > 1 && !s.some((c) => single.has(c))) keys.add([...s].sort().join('+'));
   return keys.size + single.size;
 }
 

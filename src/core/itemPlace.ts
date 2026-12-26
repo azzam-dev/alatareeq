@@ -1,0 +1,67 @@
+import {
+  CLOTHES_TO_BUY, COVERED_DEVICES, COVER_WORDS, ITEM_CATEGORIES, OWN_CLOTHES, STRONG_BUY, WASH_WORDS, WEAK_BUY,
+} from './lexicon';
+import { stems, type Tok } from './normalize';
+import type { CategoryId } from './types';
+
+/**
+ * الغرض ← فئات محله، مع الكلام حوله لما الكلمة لها محلين (قواعد بس، بدون ذكاء اصطناعي):
+ * - «ابي اشتري ثوب» ملابس، و«اغسل الثوب» و«اجيب ثيابي» مغسلة. بدون أي علامة («ثوب» لحالها) تبقى مغسلة مثل أول.
+ * - «كفر جوال» جوالات، و«كفرات» كفرات سيارة.
+ */
+
+const hit = (t: string, words: readonly string[]) => stems(t).some((s) => words.includes(s));
+const toBuy = (t: string) => CLOTHES_TO_BUY.find(([words]) => hit(t, words))?.[1];
+/** كلمة تبدأ غرض جديد بواو («خبز وثوب») */
+const joined = (t: string) => /^و/.test(t) && t.length > 3;
+
+/** الملابس في الجملة ← ينغسل ولا ينشرى. تنحسب من الجملة كاملة، لأن الغرض لحاله («ثوب») يضيع منه الفعل */
+export type ClothesUse = Map<string, 'buy' | 'wash'>;
+
+export function clothesUse(toks: Tok[]): ClothesUse {
+  const out: ClothesUse = new Map();
+  let verb: 'strong' | 'weak' | 'wash' | null = null;
+  toks.forEach(({ norm: t }, i) => {
+    if (hit(t, WASH_WORDS)) verb = 'wash';
+    else if (hit(t, STRONG_BUY)) verb = 'strong';
+    // «ابي اغسل ثوب» و«ابي اشتري»: «ابي» ما تغيّر فعل جا بعدها، بس تبدأ وحدة جديدة
+    else if (hit(t, WEAK_BUY)) verb = 'weak';
+    if (!toBuy(t)) return;
+    // «ثوب يبي له غسيل»: المغسلة بعد الكلمة وقبل الغرض الثاني
+    let washAfter = false;
+    for (let k = i + 1; k < toks.length && k <= i + 4 && !joined(toks[k].norm); k++) washAfter ||= hit(toks[k].norm, [...WASH_WORDS, 'مغاسل']) || /^لل(غسيل|كوي|مغسله)$/.test(toks[k].norm);
+    const own = hit(t, OWN_CLOTHES) || /^[وبلف]?ال/.test(t);
+    const use = washAfter || verb === 'wash' || !verb || (verb === 'weak' && own) ? 'wash' : 'buy';
+    for (const s of stems(t)) if (!out.has(s)) out.set(s, use);
+  });
+  return out;
+}
+
+/**
+ * فئات الأغراض في الكلمات، بترتيبها. `use` من `clothesUse` على الجملة كاملة. `both`: ما نعرف الفعل (اقتراحات المحرر)، فنعطي
+ * المغسلة والملابس مع بعض.
+ */
+export function categoriesOfToks(toks: Tok[], use: ClothesUse | 'both'): CategoryId[] {
+  const cats: CategoryId[] = [];
+  const add = (list: CategoryId[]) => { for (const c of list) if (!cats.includes(c)) cats.push(c); };
+  toks.forEach(({ norm: t }, i) => {
+    if (hit(t, COVER_WORDS)) {
+      const next = toks.slice(i + 1, i + 3).map((x) => x.norm);
+      const end = next.findIndex(joined);
+      if ((end < 0 ? next : next.slice(0, end)).some((n) => hit(n, COVERED_DEVICES) || COVERED_DEVICES.includes(n.replace(/^ل/, '')))) {
+        add(['mobile', 'electronics']);
+        return;
+      }
+    }
+    const buy = toBuy(t);
+    if (buy && use !== 'both' && stems(t).some((s) => use.get(s) === 'buy')) { add(buy); return; }
+    for (const [words, cs] of ITEM_CATEGORIES) if (hit(t, words)) add(cs);
+    if (buy && use === 'both') add(buy);
+  });
+  return cats;
+}
+
+/** غرض يعرفه القاموس، حتى لو ما له محل */
+export function isItemWord(t: string): boolean {
+  return ITEM_CATEGORIES.some(([words]) => hit(t, words));
+}

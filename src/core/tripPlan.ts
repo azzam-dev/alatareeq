@@ -2,8 +2,8 @@ import { areaOf, quarterOf } from './brandAreas';
 import { estimateDetourFallback } from './detour';
 import { placeMatches } from './gate';
 import { angleDiff, bearingDeg, distanceM, type LatLon } from './geo';
-import { GOOGLE_TYPES } from './googlePlaces';
-import { hasPlaceSource, tileBounds, tileOf } from './placeTiles';
+import { sameShops, sourcesOf } from './placeSource';
+import { tileBounds, tileOf } from './placeTiles';
 import type { CategoryId, Place, Reminder, Target } from './types';
 
 /**
@@ -32,17 +32,23 @@ export interface Need {
   searchable: boolean;
 }
 
+/** «خضار» و«بقالة» نفس المحل، فأغراضهم مع بعض. اللي ما له محل أبد يبقى بفئته */
+function shopsOf(categories: CategoryId[]): CategoryId[] {
+  const shops = sameShops(categories);
+  return shops.length ? shops : [...categories];
+}
+
 function targetKey(t: Target): string {
   switch (t.kind) {
-    case 'category': return `c:${[...t.categories].sort().join('+')}`;
+    case 'category': return `c:${shopsOf(t.categories).sort().join('+')}`;
     case 'brand': return `b:${t.brandId}`;
     case 'place': return `p:${t.place.id}`;
   }
 }
 
-/** الفئات اللي نقدر نسأل عنها */
+/** الفئات اللي نقدر نسأل عنها («خضار» ← بقالة) */
 export function askable(categories: CategoryId[]): CategoryId[] {
-  return categories.filter((c) => hasPlaceSource(c) && GOOGLE_TYPES[c] !== null);
+  return sourcesOf(categories);
 }
 
 /** التذاكير الحالية مجموعة بالمحل. المؤجلة («من بكرة») ما تدخل */
@@ -54,7 +60,8 @@ export function needsOf(reminders: Reminder[], now: number): Need[] {
     const have = out.get(key);
     if (have) { have.reminders.push(r); continue; }
     out.set(key, {
-      key, target: r.target, reminders: [r],
+      key, reminders: [r],
+      target: r.target.kind === 'category' ? { ...r.target, categories: shopsOf(r.target.categories) } : r.target,
       searchable: r.target.kind !== 'category' || askable(r.target.categories).length > 0,
     });
   }

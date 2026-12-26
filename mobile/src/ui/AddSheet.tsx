@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, Tex
 import { targetLabel } from '../../../src/core/compose';
 import { joinItems } from '../../../src/core/items';
 import { parseReminder } from '../../../src/core/parser';
-import { toReminderInputs, type ReminderInput } from '../../../src/core/reminderInput';
+import { categoriesFor, toReminderInputs, type ReminderInput } from '../../../src/core/reminderInput';
 import type { Reminder, Target } from '../../../src/core/types';
 import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
@@ -19,7 +19,7 @@ export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير ا�
 /**
  * نافذة الإضافة من زر + تحت. لو فهمنا الغرض ومكانه نحفظ مباشرة،
  * وإلا نفتح المحرر يختار فيه المستخدم وين («أتصل على أبوي» ما ينحفظ بدون محل).
- * لو فيها اسم محل («دونات من دنكن») نسأله «تقصد: دانكن دونتس؟» أول، و«لا» تفتح المحرر.
+ * لو فيها اسم محل («دونات من دنكن») نسأله «تقصد: دانكن دونتس؟» أول، و«لا» تفتح المحرر. ولو ممكن يكون اسم محل («بروست الصفا») نسأله قبلها.
  */
 export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   onClose: () => void;
@@ -30,10 +30,12 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const [text, setText] = useState('');
   const { check, ask, reset } = useBrandCheck();
   /** نص جديد (كتابة أو صوت) يلغي سؤال البراند اللي قبله */
-  const edit = (v: string) => { setText(v); setWaiting(null); reset(); };
+  const edit = (v: string) => { setText(v); setWaiting(null); setMaybe(null); reset(); };
   const voice = useVoiceInput(edit);
   /** جملة فيها براند، تنتظر «نعم» أو «لا» */
   const [waiting, setWaiting] = useState<{ raw: string; inputs: ReminderInput[] } | null>(null);
+  /** «بروست الصفا» بدون «من»: نسأله «اسم محل ولا غرض؟» قبل ما ندوّر، عشان الغرض العادي ما يصرف طلب */
+  const [maybe, setMaybe] = useState<ReminderInput | null>(null);
 
   const submit = () => {
     const raw = text.trim();
@@ -42,13 +44,31 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
     voice.cancel();
     // كل غرض تذكير مستقل: اللي له محل ينحفظ، وأول واحد بدون محل يفتح المحرر
     const inputs = toReminderInputs(parseReminder(raw), raw, store.get().learned);
-    const brand = inputs.find((i) => i.otherwise !== undefined)?.target;
-    if (brand?.kind === 'brand') {
+    const named = inputs.find((i) => i.otherwise !== undefined);
+    if (named?.target?.kind === 'brand') {
       setWaiting({ raw, inputs });
-      void ask(brand.label);
+      void ask(named.target.label, { city: named.city, item: categoriesFor(named.title) });
+      return;
+    }
+    const shop = inputs.find((i) => i.maybeStore);
+    if (shop) {
+      setWaiting({ raw, inputs });
+      setMaybe(shop);
       return;
     }
     add(raw, inputs);
+  };
+
+  /** «إيه، اسم محل»: ندوّر عليه، ولو قال «لا» على النتيجة يرجع لمحل الغرض */
+  const findStore = () => {
+    if (!maybe?.maybeStore || !waiting) return;
+    const name = maybe.maybeStore;
+    setWaiting({
+      ...waiting,
+      inputs: waiting.inputs.map((i) => (i === maybe ? { ...i, title: name, needsPlace: false, otherwise: i.target } : i)),
+    });
+    setMaybe(null);
+    void ask(name, { city: maybe.city, item: maybe.target?.kind === 'category' ? maybe.target.categories : [] });
   };
 
   const yes = (target: Target) => {
@@ -95,7 +115,15 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
             autoFocus={!voiceSupported} style={S.input} value={text} onChangeText={(v) => { voice.cancel(); edit(v); }} onSubmitEditing={submit}
             returnKeyType="send" placeholder={voice.listening ? 'أسمعك…' : EXAMPLES[0]} placeholderTextColor={C.sub}
           />
-          {waiting && check
+          {waiting && maybe ? (
+            <View style={S.card}>
+              <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
+              <View style={S.row}>
+                <Btn title="إيه، دوّر عليه" kind="primary" onPress={findStore} flex />
+                <Btn title="لا، غرض" onPress={() => add(waiting.raw, waiting.inputs)} flex />
+              </View>
+            </View>
+          ) : waiting && check
             ? <BrandAsk check={check} onYes={yes} onNo={no} onRetry={() => void ask(check.text)} />
             : voice.listening ? <Btn title="⏹ خلصت" kind="primary" onPress={voice.finish} /> : (
               <View style={S.row}>

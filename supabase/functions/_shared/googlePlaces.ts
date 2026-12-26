@@ -31,8 +31,8 @@ export const GOOGLE_MAX_TYPES = 50;
 export const GOOGLE_FIELD_MASK = 'places.id,places.displayName,places.location,places.types,places.addressComponents,places.businessStatus';
 
 /**
- * أنواع Google لكل فئة (Table A في توثيق Place Types). `null` = ما لها نوع عند Google: عطور ونظارات.
- * «أدوات منزلية» و«حلويات» مخفية عند TomTom ولها أنواع هنا.
+ * أنواع Google لكل فئة (Table A في توثيق Place Types). `null` = ما لها نوع عند Google
+ * (راجعنا القائمة ٢٦ ديسمبر ٢٠٢٦، آخر تحديث لها ١٦ ديسمبر): وين تنبه بدالها في `placeSource.ts`.
  */
 export const GOOGLE_TYPES: Record<CategoryId, string[] | null> = {
   pharmacy: ['pharmacy', 'drugstore'],
@@ -74,7 +74,7 @@ export const GOOGLE_TYPES: Record<CategoryId, string[] | null> = {
   butcher: ['butcher_shop'],
   mall: ['shopping_mall'],
   gym: ['gym', 'fitness_center'],
-  // فئات TomTom الجديدة: أغلبها ما لها نوع عند Google
+  // فئات TomTom الجديدة: أغلبها ما لها نوع عند Google. `null` هنا لأن السيرفر ينسأل عن الفئة المربوطة فيها (`placeSource.ts`)
   produce: null,
   fish: null,
   carpets: null,

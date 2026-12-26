@@ -1,19 +1,22 @@
 import { Text, TextInput, View } from 'react-native';
+import type { CategoryId } from '../../../src/core/types';
 import type { BrandTarget } from '../services/brandPlaces';
 import { BrandAsk, useBrandCheck } from './BrandAsk';
 import { Btn } from './parts';
 import { C, S } from './theme';
 
 /** «براند أو اسم»: يكتب الاسم، «تأكد من الاسم»، ثم «تقصد: دانكن دونتس؟». ما يصير محل التذكير إلا بعد «نعم» */
-export function BrandField({ value, confirmed, onChange, onConfirm }: {
+export function BrandField({ value, item, confirmed, onChange, onConfirm }: {
   value: string;
+  /** فئات الغرض، عشان محلاتها تطلع أول */
+  item: CategoryId[];
   /** أكده المستخدم (أو كان محل التذكير من قبل) */
   confirmed: boolean;
   onChange: (text: string) => void;
   onConfirm: (t: BrandTarget) => void;
 }) {
   const { check, ask, reset } = useBrandCheck();
-  const start = () => { if (!confirmed) void ask(value); };
+  const start = () => { if (!confirmed) void ask(value, { item }); };
   return (
     <View style={{ gap: 8 }}>
       <TextInput

@@ -223,6 +223,12 @@ async function currentPosition(): Promise<LatLon | null> {
   }
 }
 
+/** موقعه لبحث محل باسمه: اللي نعرفه، وإلا نسأل الجوال ٤ ثواني بالكثير. على «رايح لوجهة» المراقبة موقفة فما عندنا موقع جاهز */
+export async function whereAmI(): Promise<LatLon | null> {
+  if (engine.position) return engine.position;
+  return Promise.race([currentPosition().catch(() => null), new Promise<null>((r) => { setTimeout(() => r(null), 4000); })]);
+}
+
 const maxDetourSec = () => store.get().settings.maxDetourMin * 60;
 
 function categoriesOf(needs: Need[]): CategoryId[] {

@@ -1,6 +1,7 @@
 import { targetLabel } from '../../../src/core/compose';
 import { isAllDay, type DeadlineAlert } from '../../../src/core/deadline';
 import { joinItems } from '../../../src/core/items';
+import { alertNote, isSilent } from '../../../src/core/placeSource';
 import type { EngineMode, Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
 import type { DeadlineNotification } from '../services/device';
 import { branchOf } from '../services/places';
@@ -66,7 +67,8 @@ export function isOverdue(r: Reminder, now = Date.now()): boolean {
 }
 
 export function reminderMeta(r: Reminder): string[] {
-  const out = [targetLabel(r.target)];
+  const at = alertNote(r.target);
+  const out = [r.status === 'active' && isSilent(r.target) ? 'ما ينبهك: اضغط واختر محله' : targetLabel(r.target) + (at ? ` (${at})` : '')];
   if (r.notBefore && r.notBefore > Date.now()) out.push(`من ${formatWhen(r.notBefore, new Date(r.notBefore).getHours() !== 0)}`);
   if (r.deadline) out.push(isOverdue(r) ? `فات موعده (${formatDeadline(r.deadline)})` : `آخر موعد ${formatDeadline(r.deadline)}`);
   return out;

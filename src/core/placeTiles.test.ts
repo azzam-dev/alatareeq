@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CATEGORIES } from './lexicon';
 import {
-  affordable, categoryOfCode, chargeFetch, combineCategories, hasPlaceSource, inTile, isTileId, mergeTilePlaces, recordDemand,
+  affordable, categoryOfCode, chargeFetch, combineCategories, inTile, isTileId, mergeTilePlaces, recordDemand,
   splitByCategory, tileBounds, tileCenter, tileOf, tilesAhead, TOMTOM_CODES, type BudgetState, type RawPlace, type TilePlace,
 } from './placeTiles';
 
@@ -15,7 +15,7 @@ describe('أرقام فئات TomTom', () => {
       expect(c.id in TOMTOM_CODES, c.id).toBe(true);
       expect((TOMTOM_CODES[c.id] ?? []).length).toBeLessThanOrEqual(10);
     }
-    expect(CATEGORIES.filter((c) => !hasPlaceSource(c.id)).map((c) => c.id)).toEqual(['perfume', 'sweets']);
+    expect(CATEGORIES.filter((c) => !TOMTOM_CODES[c.id]).map((c) => c.id)).toEqual(['perfume', 'sweets']);
   });
   it('الرقم وفروعه، والأطول يغلب', () => {
     expect(categoryOfCode(7332005)).toBe('grocery');

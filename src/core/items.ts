@@ -98,7 +98,23 @@ function segments(title: string): Word[][] {
       segs[segs.length - 1].push({ w, n, kind: kindOf(n) });
     });
   }
-  return segs.filter((s) => s.length);
+  return withoutWe(segs.filter((s) => s.length));
+}
+
+/** «حنا» = نحن، وبعد فعل الشراء أو لحالها = حناء */
+const WE = new Set(['حنا', 'احنا', 'نحن']);
+
+/** كلام «حنا» مو غرض: «خبز وحنا راجعين»، «خبز حنا في الطريق»، «حنا نبي خبز». و«اشتري حنا» و«خبز وحنا» تبقى */
+function withoutWe(segs: Word[][]): Word[][] {
+  return segs.flatMap((ws) => {
+    const i = ws.findIndex((x, k) => WE.has(x.n) && ws.length > 1 && ws[k - 1]?.kind !== 'buy');
+    if (i < 0) return [ws];
+    const known = (list: Word[]) => list.some((x) => x.kind === 'product' || isVerb(x));
+    const before = ws.slice(0, i);
+    const after = ws.slice(i + 1);
+    const out = [...before, ...(known(after) ? after : [])];
+    return out.length ? [out] : [];
+  });
 }
 
 /** يشيل عبارات المجاملة، والسبب/المكان بعد الغرض */

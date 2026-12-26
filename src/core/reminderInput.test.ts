@@ -76,11 +76,13 @@ describe('فئات TomTom الجديدة (٢٣ سبتمبر)', () => {
     expect(inputs('ابي اشتري طماطم وموز').map((r) => [r.title, r.target])).toEqual([
       ['طماطم', cat('grocery', 'produce')], ['موز', cat('grocery', 'produce')],
     ]);
-    expect(input('ابي اشتري سمك').target).toEqual(cat('fish', 'grocery'));
+    // مو أي بقالة: التموينات الصغيرة ما تبيع سمك (`placeSource.ts`)
+    expect(input('ابي اشتري سمك').target).toEqual(cat('fish'));
     expect(input('ابي اشتري بوية').target).toEqual(cat('paint', 'hardware'));
     expect(input('ابي اشتري كفرات').target).toEqual(cat('tires'));
     expect(input('ابي اشتري مكياج').target).toEqual(cat('cosmetics', 'pharmacy'));
-    expect(input('ابي اشتري زولية').target).toEqual(cat('carpets'));
+    // ما لها محلات عند Google: المستخدم يختار بدل ما تنحفظ ساكتة
+    expect(input('ابي اشتري زولية')).toMatchObject({ target: null, needsPlace: true });
     // «أدوات منزلية» كانت مخفية، وصار لها أماكن
     expect(input('ابي اشتري صحون').target).toEqual(cat('houseware'));
     // القهوة من المقهى، مو البقالة (ملاحظة صاحب المشروع)
@@ -98,11 +100,17 @@ describe('فئات TomTom الجديدة (٢٣ سبتمبر)', () => {
   });
 });
 
-describe('الفئات اللي ما لها أماكن (عطور، حلويات)', () => {
+describe('الفئات اللي ما لها أماكن (عطور، نظارات، سجاد، ستائر، شنط)', () => {
   it('ما تنحط محل، فالمستخدم يختار', () => {
     expect(input('ابي اشتري عطر')).toMatchObject({ title: 'عطر', target: null, needsPlace: true });
     expect(input('ذكرني إذا مريت على محل عطور أشتري عود')).toMatchObject({ target: null, needsPlace: true });
-    expect(input('ابي اشتري كيك وحليب').target).toEqual({ kind: 'category', categories: ['grocery'] });
+    for (const s of ['نظارات', 'سجادة', 'ستارة', 'شنطة', 'بنر', 'مطبخ']) expect(input(`ابي اشتري ${s}`), s).toMatchObject({ title: s, target: null, needsPlace: true });
+    // القماش عند الخياط
+    expect(input('ابي اشتري قماش').target).toEqual(cat('tailor'));
+  });
+  it('الحلويات صارت تنبه (كانت مخفية عشان TomTom)', () => {
+    expect(inputs('ابي اشتري كيك وحليب').map((r) => r.target)).toEqual([cat('sweets'), cat('grocery')]);
+    expect(input('ذكرني إذا مريت على محل حلويات').target).toEqual(cat('sweets'));
   });
 });
 
@@ -110,7 +118,6 @@ describe('أغراض كل الفئات (قاموس ٢٣ سبتمبر)', () => {
   const cats = (s: string) => inputs(s).map((r) => [r.title, r.target]);
   it('كل غرض يروح لفئته', () => {
     expect(cats('ابي اشتري ثلاجة ومكيف')).toEqual([['ثلاجة', cat('electronics')], ['مكيف', cat('electronics')]]);
-    expect(cats('ابي اشتري محفظة')).toEqual([['محفظة', cat('bags')]]);
     expect(cats('ابي اشتري روج')).toEqual([['روج', cat('cosmetics', 'pharmacy')]]);
     expect(cats('ابي اشتري بذور')).toEqual([['بذور', cat('garden')]]);
     expect(cats('ابي اشتري مخدات')).toEqual([['مخدات', cat('houseware', 'furniture')]]);
@@ -118,7 +125,7 @@ describe('أغراض كل الفئات (قاموس ٢٣ سبتمبر)', () => {
     expect(cats('ابي اشتري شاحن ايفون')).toEqual([['شاحن ايفون', cat('mobile', 'electronics')]]);
     expect(cats('ابي اشتري شاكوش ومسامير')).toEqual([['شاكوش', cat('hardware')], ['مسامير', cat('hardware')]]);
     expect(cats('ابي اشتري جنوط')).toEqual([['جنوط', cat('tires', 'carParts')]]);
-    expect(cats('ابي اطبع بروشور')[0][1]).toEqual(cat('print'));
+    expect(cats('ابي طباعة')[0][1]).toEqual(cat('print', 'bookstore'));
   });
   it('كلمات لها معنى ثاني ما تغيّر الفئة', () => {
     // «الساعة» وقت مو مجوهرات
@@ -132,12 +139,11 @@ describe('أغراض كل الفئات (قاموس ٢٣ سبتمبر)', () => {
 describe('توسعة القاموس الثانية', () => {
   it('أغراض شائعة جديدة', () => {
     expect(input('ابي اشتري فريزر').target).toEqual(cat('electronics'));
-    expect(input('ابي اشتري سجاجيد').target).toEqual(cat('carpets'));
     expect(input('ابي اشتري ورد جوري').target).toEqual(cat('florist'));
     expect(input('ابي اشتري اضحية').target).toEqual(cat('butcher'));
     expect(input('ابي اشتري مجلى').target).toEqual(cat('kitchens', 'hardware'));
     expect(input('ابي اشتري ماكياتو').target).toEqual(cat('cafe'));
-    expect(input('ابي اشتري تورتة').target).toBeNull();
+    expect(input('ابي اشتري تورتة').target).toEqual(cat('sweets'));
     expect(input('ابي اشتري مصحف').target).toEqual(cat('bookstore'));
     expect(input('ابي اشتري ليرة ذهب').target).toEqual(cat('jewelry'));
     expect(input('ابي اشتري ببغاء').target).toEqual(cat('pets'));
@@ -152,8 +158,8 @@ describe('توسعة القاموس الثانية', () => {
 describe('محل بالاسم في الجملة: يتأكد منه المستخدم قبل الحفظ', () => {
   const brand = (s: string) => inputs(s).map((i) => [i.title, i.target?.kind === 'brand' ? i.target.label : i.target, i.otherwise]);
   it('«من + اسم» ما نعرفه يبقى براند، مو فئة الغرض', () => {
-    expect(brand('دونات من دنكن')).toEqual([['دونات', 'دنكن', null]]);
-    expect(brand('ابي اشتري دونات من دانكن دونات')).toEqual([['دونات', 'دانكن دونات', null]]);
+    expect(brand('دونات من دنكن')).toEqual([['دونات', 'دنكن', cat('sweets')]]);
+    expect(brand('ابي اشتري دونات من دانكن دونات')).toEqual([['دونات', 'دانكن دونات', cat('sweets')]]);
     // كانت «أي مطعم»، وترجع لها بس لو قال «لا»
     expect(brand('ابي برجر من هرفي بكرة')).toEqual([['برجر', 'هرفي', cat('restaurant')]]);
     expect(brand('ابي قهوة من هاف مليون ضروري')).toEqual([['قهوة', 'هاف مليون', cat('cafe')]]);
@@ -166,5 +172,79 @@ describe('محل بالاسم في الجملة: يتأكد منه المستخ�
     for (const s of ['خبز من البقالة', 'هدية من امي', 'حليب من النوع الكبير', 'خبز وحليب']) {
       expect(inputs(s).every((i) => i.target?.kind === 'category' && i.otherwise === undefined), s).toBe(true);
     }
+  });
+});
+
+describe('الملابس: تنغسل ولا تنشرى', () => {
+  const of = (s: string) => inputs(s).map((i) => [i.title, i.target]);
+  it('الشراء ← ملابس', () => {
+    for (const s of ['ابي اشتري ثوب', 'ابي ثوب جديد', 'ابي اشتري الثوب', 'جيب شماغ', 'محتاج ملابس للعيال']) expect(input(s).target, s).toEqual(cat('clothes'));
+    expect(input('ابي اشتري بطانية').target).toEqual(cat('houseware', 'furniture'));
+  });
+  it('الغسيل والكوي والاستلام ← مغسلة', () => {
+    for (const s of ['اغسل الثوب', 'ابي اغسل ثوبي', 'اكوي ثوبي', 'أستلم الثوب', 'اجيب ثيابي', 'اجيب الثوب', 'ابي غسيل ملابس', 'ثوب للغسيل', 'ثوب', 'غسيل البطانيات']) {
+      expect(input(s).target, s).toEqual(cat('laundry'));
+    }
+  });
+  it('كل غرض بفعله', () => {
+    expect(of('ابي اشتري ثوب واغسل الشماغ')).toEqual([['ثوب', cat('clothes')], ['اغسل الشماغ', cat('laundry')]]);
+    expect(of('اغسل الشماغ واشتري ثوب')).toEqual([['اغسل الشماغ', cat('laundry')], ['ثوب', cat('clothes')]]);
+  });
+  it('المحل الصريح يغلب', () => {
+    expect(input('لو مريت على مغسلة أستلم الثياب').target).toEqual(cat('laundry'));
+    expect(input('استلم الثوب من الخياط').target).toEqual(cat('tailor'));
+  });
+});
+
+describe('«كفر جوال» مو كفر سيارة', () => {
+  it('الجهاز بعد الكفر', () => {
+    for (const s of ['ابي اشتري كفر جوال', 'كفر ايفون', 'كفر للجوال', 'كفرات جوال', 'كفر سامسونج', 'كفر حماية للجوال']) expect(input(s).target, s).toEqual(cat('mobile', 'electronics'));
+  });
+  it('السيارة تبقى كفرات', () => {
+    for (const s of ['ابي اشتري كفرات', 'كفر سيارة', 'كفر']) expect(input(s).target, s).toEqual(cat('tires'));
+    expect(inputs('كفر جوال وكفرات للسيارة').map((i) => i.target)).toEqual([cat('mobile', 'electronics'), cat('tires')]);
+  });
+});
+
+describe('أي محل باسمه، مو البراندات بس («بروست الصفا» في الباحة)', () => {
+  const store = (s: string) => {
+    const i = input(s);
+    return [i.title, i.target?.kind === 'brand' ? i.target.label : null, i.city?.name];
+  };
+  it('بعد «من»، والمدينة مو من الاسم', () => {
+    expect(store('أبي أشتري بروست من بروست الصفا')).toEqual(['بروست', 'بروست الصفا', undefined]);
+    for (const s of ['بروست من بروست الصفا في الباحة', 'بروست من بروست الصفا بالباحة', 'بروست من بروست الصفا الباحة', 'بروست من بروست الصفا بمنطقة الباحة']) {
+      expect(store(s), s).toEqual(['بروست', 'بروست الصفا', 'الباحة']);
+    }
+    expect(store('كيك من حلويات الحمود في بريدة')).toEqual(['كيك', 'حلويات الحمود', 'بريدة']);
+    expect(store('قهوة من هاف مليون في العليا')).toEqual(['قهوة', 'هاف مليون', undefined]);
+  });
+  it('نوعه قبله، أو «إذا مريت على»', () => {
+    expect(store('مطعم بروست الصفا')).toEqual(['', 'مطعم بروست الصفا', undefined]);
+    expect(store('مطعم بروست الصفا في الباحة')).toEqual(['', 'مطعم بروست الصفا', 'الباحة']);
+    expect(store('ملحمة الوفاء في خميس مشيط')).toEqual(['', 'ملحمة الوفاء', 'خميس مشيط']);
+    expect(store('لو مريت على بروست الصفا بالباحة أجيب بروست')).toEqual(['بروست', 'بروست الصفا', 'الباحة']);
+    // «الطائف» هنا اسم المطعم
+    expect(store('مطعم الطائف')).toEqual(['', 'مطعم الطائف', undefined]);
+  });
+  it('«حلويات جرير» محل ثاني غير جرير', () => {
+    expect(store('كيك من حلويات جرير')).toEqual(['كيك', 'حلويات جرير', undefined]);
+    expect(input('كتاب من جرير').target).toMatchObject({ kind: 'brand', brandId: 'jarir' });
+    expect(input('كتاب من مكتبة جرير').target).toMatchObject({ kind: 'brand', brandId: 'jarir' });
+  });
+  it('بدون «من»: نسأله «اسم محل؟»، ومحله من القاموس لو قال غرض', () => {
+    for (const s of ['بروست الصفا', 'أبي بروست الصفا', 'أبي أشتري بروست الصفا', 'رايح بروست الصفا']) {
+      expect(input(s), s).toMatchObject({ maybeStore: 'بروست الصفا', target: cat('restaurant') });
+    }
+    expect(input('بروست الصفا في الباحة')).toMatchObject({ maybeStore: 'بروست الصفا', city: { name: 'الباحة' } });
+    expect(input('بروست الصفا الباحة')).toMatchObject({ maybeStore: 'بروست الصفا', city: { name: 'الباحة' } });
+    expect(input('هرفي')).toMatchObject({ maybeStore: 'هرفي', needsPlace: true });
+    expect(input('حلويات الحمود').maybeStore).toBe('حلويات الحمود');
+  });
+  it('الغرض والمهمة العادية ما تنسأل', () => {
+    for (const s of [
+      'بروست', 'ابي اشتري بطاقة سوا', 'أتصل على أبوي', 'ادفع الفاتورة', 'حليب المراعي', 'لبن الصافي وخبز', 'كيكة الميلاد', 'بيتزا كبيرة', 'الغداء',
+      'خبز وبطاقة سوا', 'ابي اشتري نظارات', 'ذكرني اجدد الرخصة', 'ابي اشتري خبز وحليب بكرة', 'اغسل الثوب', 'ورد جوري',
+    ]) expect(inputs(s).filter((i) => i.maybeStore), s).toEqual([]);
   });
 });

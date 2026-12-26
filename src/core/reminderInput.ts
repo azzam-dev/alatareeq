@@ -1,9 +1,11 @@
+import type { City } from './cities';
+import { categoriesOfToks, clothesUse, isItemWord, type ClothesUse } from './itemPlace';
 import { cleanTitle, splitItems } from './items';
 import { learnedTarget, type Learned } from './learned';
-import { ITEM_CATEGORIES } from './lexicon';
 import { stems, tokenize } from './normalize';
-import { storeAfterFrom, type ParsedReminder } from './parser';
-import { hasPlaceSource } from './placeTiles';
+import { STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
+import { cityInText, nameAfterItem, NOT_STORES, splitCity, storeAfterFrom, type ParsedReminder } from './parser';
+import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
 import type { CategoryId, Priority, Target } from './types';
 
@@ -20,6 +22,13 @@ export interface ReminderInput {
   learned?: true;
   /** براند مكتوب في الجملة: لازم المستخدم يأكده («تقصد: دانكن؟») قبل ما ينحفظ، ولو قال «لا» هذا المحل من القاموس (أو ما فيه) */
   otherwise?: Target | null;
+  /**
+   * ممكن يكون اسم محل بدون «من» («بروست الصفا»). نسأل المستخدم «اسم محل ولا غرض؟» قبل ما ندوّر عليه، لأن كل بحث يصرف طلب Google.
+   * `target` محله من القاموس لو قال غرض
+   */
+  maybeStore?: string;
+  /** المدينة المكتوبة مع المحل («بروست الصفا في الباحة»): ندوّر حولها بدل موقعه */
+  city?: City;
 }
 
 function endOfDay(ts: number): number {
@@ -30,16 +39,10 @@ function endOfDay(ts: number): number {
 
 /**
  * فئات الأغراض المذكورة في النص: «هدية» ← هدايا، «شامبو» ← صيدلية وبقالة.
- * بدون الفئات اللي ما لها أماكن من TomTom («عطر» ← ما فيه محل، فالمستخدم يختار).
+ * بدون الفئات اللي ما لها محلات («عطر» ← المستخدم يختار). `use`: الملابس في الجملة تنغسل ولا تنشرى، وبدونها الاثنين.
  */
-export function categoriesFor(text: string): CategoryId[] {
-  const cats: CategoryId[] = [];
-  for (const t of tokenize(text)) {
-    for (const [words, cs] of ITEM_CATEGORIES) {
-      if (stems(t.norm).some((s) => words.includes(s))) for (const c of cs) if (!cats.includes(c)) cats.push(c);
-    }
-  }
-  return cats.filter(hasPlaceSource);
+export function categoriesFor(text: string, use: ClothesUse | 'both' = 'both'): CategoryId[] {
+  return categoriesOfToks(tokenize(text), use).filter(hasPlaceSource);
 }
 
 /** المحل بدون الفئات اللي ما لها أماكن («إذا مريت على محل عطور» ← ما له محل) */
@@ -56,16 +59,24 @@ function supported(target: Target | null): Target | null {
  */
 export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learned = {}): ReminderInput[] {
   const title = stripPriority(p.title);
+  const use = clothesUse(tokenize(raw));
   let explicit = p.target && !p.inferred ? supported(p.target) : null;
   let fallback = supported(p.target);
   if (!fallback) {
-    const categories = categoriesFor(title);
+    const categories = categoriesFor(title, use);
     if (categories.length) fallback = { kind: 'category', categories };
   }
   // «دونات من دنكن»: محل بالاسم ما نعرفه. القاموس يعطي فئة الغرض بس لو المستخدم قال «لا»
   if (!explicit) {
     const label = storeAfterFrom(stripPriority(raw));
     if (label) explicit = { kind: 'brand', brandId: `name:${label}`, label };
+  }
+  // «مطعم بروست الصفا الباحة»: المدينة مو من الاسم
+  let city = cityInText(raw) ?? undefined;
+  if (explicit?.kind === 'brand' && explicit.brandId.startsWith('name:')) {
+    const s = splitCity(explicit.label);
+    if (s.city) explicit = { kind: 'brand', brandId: `name:${s.name}`, label: s.name };
+    city ??= s.city;
   }
   let deadline: number | undefined;
   if (p.deadline !== undefined) deadline = p.deadline;
@@ -76,28 +87,61 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
   const priority = priorityFromText(raw);
   const one = (itemTitle: string, target: Target | null): ReminderInput => ({
     title: itemTitle, target, deadline, priority, needsPlace: !target,
-    ...(target?.kind === 'brand' && target === explicit ? { otherwise: byItem(itemTitle) } : {}),
+    ...(target?.kind === 'brand' && target === explicit ? { otherwise: byItem(itemTitle), ...(city ? { city } : {}) } : {}),
   });
   const byItem = (itemTitle: string): Target | null => {
-    const categories = categoriesFor(itemTitle);
+    const categories = categoriesFor(itemTitle, use);
     return categories.length ? { kind: 'category', categories } : null;
   };
   // تفضيل المستخدم يغلب القاموس، والمحل الصريح في الجملة يغلبه
   const fromLearned = (itemTitle: string): ReminderInput | null => {
-    const t = explicit ? null : learnedTarget(learned, itemTitle);
+    // تفضيل محفوظ لنوع ما عاد له محلات (نظارات) ما ينفع
+    const t = explicit ? null : supported(learnedTarget(learned, itemTitle));
     return t ? { ...one(itemTitle, t), learned: true } : null;
   };
 
   const items = splitItems(title);
+  const guess = (input: ReminderInput): ReminderInput => {
+    if (explicit || input.learned) return input;
+    const s = splitCity(input.title.replace(/\s+في(\s.*)?$/, ''));
+    const at = city ?? s.city;
+    return maybeStoreName(s.name, raw, input.needsPlace && items.length < 2) ? { ...input, maybeStore: s.name, ...(at ? { city: at } : {}) } : input;
+  };
+
   if (!items.length) {
     const whole = cleanTitle(title);
-    return [fromLearned(whole) ?? one(whole, fallback)];
+    return [guess(fromLearned(whole) ?? one(whole, fallback))];
   }
   return items.map((item) => {
     if (explicit) return one(item, explicit);
     const l = fromLearned(item);
     if (l) return l;
-    const categories = categoriesFor(item);
-    return one(item, categories.length ? { kind: 'category', categories } : fallback);
+    const categories = categoriesFor(item, use);
+    // غرض ما نعرفه مع أغراض نعرفها ياخذ محلها («خبز وهيل»)
+    return guess(one(item, categories.length ? { kind: 'category', categories } : fallback));
   });
 }
+
+/** أكل ينقال باسم محله: «بروست الصفا»، «حلويات الحمود». «حليب المراعي» و«زيت العافية» لا: هذي ماركة الغرض */
+const NAMED_FOOD: CategoryId[] = ['restaurant', 'cafe', 'sweets', 'bakery'];
+
+/**
+ * الغرض ممكن يكون اسم محل انكتب بدون «من»:
+ * - أكل نكرة بعده اسم معرّف: «بروست الصفا»، «ابي اشتري شاورما الضيعة».
+ * - ما نعرفه أبد (`unknown`: لحاله وما له محل) وما قال إنه يشتريه: «هرفي»، «رايح الصفا». ولو قال يشتريه لازم الكلمة الثانية معرّفة
+ *   («بطاقة سوا» غرض).
+ * المهمة («أتصل على أبوي»، «ادفع الفاتورة») لا.
+ */
+export function maybeStoreName(name: string, raw: string, unknown: boolean): boolean {
+  const toks = tokenize(name);
+  if (!toks.length || toks.length > 4) return false;
+  if (toks.some((t) => TASK_VERBS.includes(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)))) return false;
+  if (isItemWord(toks[0].norm)) {
+    return categoriesOfToks(toks.slice(0, 1), 'both').some((c) => NAMED_FOOD.includes(c)) && nameAfterItem(toks, 0);
+  }
+  if (!unknown || toks.some((t) => isItemWord(t.norm) || /^[0-9]/.test(t.norm))) return false;
+  const buying = tokenize(raw).some((t) => STRONG_BUY.includes(t.norm) || WEAK_BUY.includes(t.norm));
+  return name.replace(/\s/g, '').length >= 3 && (!buying || toks.slice(1).some((t) => t.norm.startsWith('ال')));
+}
+
+const PREP_WORDS = new Set(['على', 'علي', 'مع', 'عن', 'الى', 'الي', 'عند', 'حق', 'عشان', 'انا', 'حنا', 'لا', 'ما', 'مو']);

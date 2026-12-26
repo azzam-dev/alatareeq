@@ -1,9 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { areaOf, pointsAhead, quarterOf } from '../../../src/core/brandAreas';
-import { brandCore, brandFilter, guessBrand, knownBrand } from '../../../src/core/brandMatch';
+import { brandCore, brandFilter, knownBrand, sameWrittenKind, storeOptions, type StoreOption } from '../../../src/core/brandMatch';
+import { cityOf, type City } from '../../../src/core/cities';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import { GOOGLE_TTL_DAYS, type BrandPlace } from '../../../src/core/googlePlaces';
-import type { Place, Reminder, Target } from '../../../src/core/types';
+import { splitCity } from '../../../src/core/parser';
+import type { CategoryId, Place, Reminder, Target } from '../../../src/core/types';
 import { store } from '../state/store';
 import { googlePaused, pauseGoogle } from './googleQuota';
 import { tripLog } from './tripLog';
@@ -20,6 +22,8 @@ const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const STORE_KEY = 'alatareeq:brands:google:v1';
 const TTL_MS = GOOGLE_TTL_DAYS * 86_400_000;
 const MAX_ENTRIES = 300;
+/** مفتاح الفروع اللي طلعت من «تقصد كذا؟»، بدل رقم منطقة: ما يعني إن منطقة انسألت كاملة */
+const FOUND = 'found';
 /** طلب فشل (نت ضعيف): ما نعيده على طول */
 const RETRY_MS = 60_000;
 const TIMEOUT_MS = 10_000;
@@ -64,8 +68,31 @@ export async function searchByName(text: string, me: LatLon | null): Promise<Bra
   return (await ask({ text, lat: p.lat, lon: p.lon }))?.places ?? null;
 }
 
+/** محل ممكن يقصده، ووين أقرب فروعه عشان يعرفه («حي الحزم، العقيق»). المعروف في القاموس بدون مكان (ما سألنا) */
+export interface BrandOption {
+  target: BrandTarget;
+  where?: string;
+  /** كم فرع طلع */
+  count: number;
+}
+
 /** `offline`: ما قدرنا نسأل. `none`: سألنا وما لقينا محل بهالاسم */
-export type BrandLookup = BrandTarget | 'offline' | 'none';
+export type BrandLookup = BrandOption[] | 'offline' | 'none';
+
+/** وين ندوّر: المدينة المكتوبة أول، ثم موقعه. `item`: فئات الغرض («بروست» ← مطعم)، ومحلاتها تطلع أول */
+export interface LookupHint {
+  me: LatLon | null;
+  city?: City;
+  item?: CategoryId[];
+}
+
+/** «ما لقينا»: ما نعيد السؤال على طول، بس ما نحفظه لين يقفل التطبيق (ممكن غيّر مكانه أو النتائج تغيرت) */
+const NONE_MS = 5 * 60_000;
+
+function whereOf(p: BrandPlace): string | undefined {
+  const city = cityOf(p);
+  return [p.branch, city].filter((x, i, a) => x && a.indexOf(x) === i).join('، ') || undefined;
+}
 
 class BrandPlaces {
   /** «229:388|name:دانكن دونتس» ← فروعه */
@@ -73,7 +100,7 @@ class BrandPlaces {
   private merged: Place[] = [];
   private busy = false;
   /** أسماء سألنا عنها من فتح التطبيق: نفس الاسم ما يصرف مرتين */
-  private asked = new Map<string, BrandTarget | 'none'>();
+  private asked = new Map<string, { at: number; found: BrandOption[] | 'none' }>();
   private failedAt = new Map<string, number>();
   private saveTimer: ReturnType<typeof setTimeout> | undefined;
   private loaded = this.load();
@@ -183,35 +210,52 @@ class BrandPlaces {
   }
 
   /**
-   * «تقصد كذا؟» لاسم كتبه المستخدم. المعروف في القاموس أو اللي أكده قبل بدون طلب Google، وغيره طلب واحد في منطقتك (ونتيجته تنحفظ لو أكد،
-   * فالسواقة هناك ما تصرف)، ولو ما لقى فيها طلب ثاني في السعودية كلها.
+   * «تقصد كذا؟» لأي اسم كتبه المستخدم، سلسلة أو محل واحد في قرية. المعروف في القاموس أو اللي أكده قبل بدون طلب Google. غيره طلبين
+   * بالكثير، والثاني لما الأول ما يعطي محل اسمه يبدأ باللي كتبه:
+   * - كتب مدينة («في الباحة»): الاسم والمدينة حول وسطها، ثم الاسم لحاله حولها.
+   * - نعرف موقعه: منطقته (١٢ كم، وتنحفظ فالسواقة هناك ما تصرف)، ثم السعودية كلها والأقرب أول.
+   * - ما نعرف شي: السعودية كلها.
+   * الفروع اللي طلعت تنحفظ، فـ«رايح لوجهة» يلقى محل بعيد عن أول الطريق بدون طلبات.
    */
-  async lookup(text: string, me: LatLon | null): Promise<BrandLookup> {
+  async lookup(raw: string, { me, city: said, item = [] }: LookupHint): Promise<BrandLookup> {
+    const { name: text, city: written } = splitCity(raw.trim());
+    const city = said ?? written;
     const known = knownBrand(text);
-    if (known) return { kind: 'brand', brandId: known.id, label: known.label };
+    if (known) return [{ target: { kind: 'brand', brandId: known.id, label: known.label }, count: 0 }];
     const core = brandCore(text);
-    const before = this.asked.get(core);
-    if (before) return before;
-    for (const { target: t } of store.get().reminders) if (t?.kind === 'brand' && t.keys?.includes(core)) return t;
-    const area = me ? areaOf(me.lat, me.lon) : undefined;
-    const wide = { text, lat: (me ?? NO_POSITION).lat, lon: (me ?? NO_POSITION).lon };
-    let got = await ask(area ? { text, area } : wide);
-    if (!got) return 'offline';
-    let guess = guessBrand(text, got.places.map((p) => p.name));
-    const here = !!area && !!guess;
-    if (!guess && area) {
-      got = await ask(wide);
-      if (!got) return 'offline';
-      guess = guessBrand(text, got.places.map((p) => p.name));
+    if (!core) return 'none';
+    const area = !city && me ? areaOf(me.lat, me.lon) : undefined;
+    const key = `${text}|${city?.name ?? area ?? ''}`;
+    const before = this.asked.get(key);
+    if (before && (before.found !== 'none' || Date.now() - before.at < NONE_MS)) return before.found;
+    if (!city) {
+      for (const { target: t } of store.get().reminders) {
+        if (t?.kind === 'brand' && t.keys?.includes(core) && sameWrittenKind(t.label, text)) return [{ target: t, count: 0 }];
+      }
     }
-    if (!guess) {
-      this.asked.set(core, 'none');
-      return 'none';
+
+    const near = city ?? me ?? NO_POSITION;
+    const at = { lat: near.lat, lon: near.lon };
+    const first = await ask(city ? { text: `${text} ${city.name}`, ...at } : area ? { text, area } : { text, ...at });
+    if (!first) return 'offline';
+    let options = storeOptions(text, first.places, at, item);
+    let second: Answer | null = null;
+    if (!options.some((o) => o.exact) && (city || area)) {
+      second = await ask({ text, ...at });
+      const more = second ? storeOptions(text, second.places, at, item) : [];
+      if (more.some((o) => o.exact) || !options.length) options = more;
+      if (!second && !options.length) return 'offline';
     }
-    const target: BrandTarget = { kind: 'brand', brandId: `name:${guess.label}`, label: guess.label, keys: guess.keys };
-    if (here) this.keep(`${area}|${target.brandId}`, target, got);
-    this.asked.set(core, target);
-    return target;
+    const found = options.map((o) => this.optionOf(o, area ? first : undefined, area, second ? { places: [...first.places, ...second.places], full: false } : first));
+    this.asked.set(key, { at: Date.now(), found: found.length ? found : 'none' });
+    return found.length ? found : 'none';
+  }
+
+  private optionOf(o: StoreOption<BrandPlace>, here: Answer | undefined, area: string | undefined, all: Answer): BrandOption {
+    const target: BrandTarget = { kind: 'brand', brandId: `name:${o.label}`, label: o.label, keys: o.keys };
+    if (here && area) this.keep(`${area}|${target.brandId}`, target, here);
+    if (all !== here) this.keep(`${FOUND}|${target.brandId}`, target, all);
+    return { target, count: o.places.length, where: o.places[0] && whereOf(o.places[0]) };
   }
 
   private rebuild() {
@@ -234,7 +278,13 @@ class BrandPlaces {
   private async load() {
     try {
       const saved = JSON.parse((await AsyncStorage.getItem(STORE_KEY)) ?? '[]') as [string, Entry][];
-      for (const [k, e] of saved) if (Date.now() - e.at <= TTL_MS && !this.entries.has(k)) this.entries.set(k, e);
+      for (const [k, e] of saved) {
+        if (Date.now() - e.at > TTL_MS || this.entries.has(k)) continue;
+        // محفوظ قبل تضييق المطابقة: «حلويات جرير» تحت جرير
+        const brandId = k.slice(k.indexOf('|') + 1);
+        const mine = brandId.startsWith('name:') ? () => true : brandFilter(brandId, '');
+        this.entries.set(k, { ...e, places: e.places.filter((p) => mine(p.name)) });
+      }
       this.rebuild();
     } catch { /* تخزين تالف: نبدأ فاضي */ }
   }

@@ -1,4 +1,5 @@
 import { distanceM } from './geo';
+import { normalize } from './normalize';
 
 /**
  * مدينة المكان من إحداثياته: أقرب مدينة سعودية، لو المكان داخل نطاقها. يكمّل بحث المحل في خرائط Google (الاسم + الحي + المدينة)
@@ -51,7 +52,90 @@ const CITIES: [name: string, lat: number, lon: number, km: number][] = [
   ['القنفذة', 19.1264, 41.0789, 12],
   ['النماص', 19.1167, 42.1333, 8],
   ['محايل عسير', 18.546, 42.051, 8],
+  // إحداثيات GeoNames (٢٦ ديسمبر ٢٠٢٦)
+  ['بلجرشي', 19.8594, 41.5572, 10],
+  ['المندق', 20.1588, 41.2834, 8],
+  ['العقيق', 20.2736, 41.6643, 10],
+  ['الليث', 20.148, 40.2722, 10],
+  ['سبت العلايا', 19.5773, 41.9636, 8],
+  ['بارق', 18.9297, 41.9295, 8],
+  ['المجاردة', 19.132, 41.924, 8],
+  ['سراة عبيدة', 18.089, 43.132, 8],
+  ['صامطة', 16.596, 42.9444, 8],
+  ['تثليث', 19.5319, 43.5197, 8],
+  ['رنية', 21.2504, 42.8475, 10],
+  ['الخرمة', 21.9115, 42.0309, 10],
+  ['تربة', 21.2141, 41.6331, 10],
+  ['عفيف', 23.9065, 42.9172, 10],
+  ['ليلى', 22.2921, 46.7238, 10],
+  ['السليل', 20.4607, 45.5779, 10],
+  ['الدلم', 23.991, 47.1618, 8],
+  ['الدرعية', 24.7519, 46.5387, 6],
+  ['رماح', 25.564, 47.1641, 8],
+  ['البدائع', 25.9855, 43.7366, 8],
+  ['رياض الخبراء', 26.0667, 43.5534, 6],
+  ['بقعاء', 27.9065, 42.389, 8],
+  ['تيماء', 27.6223, 38.5388, 10],
+  ['ضباء', 27.3513, 35.6901, 8],
+  ['أملج', 25.0213, 37.2685, 10],
+  ['بدر', 23.7829, 38.7905, 8],
+  ['خيبر', 25.7134, 39.2803, 10],
+  ['طريف', 31.6725, 38.6637, 10],
+  ['بقيق', 25.934, 49.6688, 8],
+  ['سيهات', 26.4835, 50.0485, 4],
+  ['صفوى', 26.6497, 49.9552, 5],
 ];
+
+/** أسماء ثانية لنفس المكان، والمنطقة ← أكبر مدنها. مطبّعة */
+const ALSO: Record<string, string> = {
+  'مكه': 'مكة المكرمة', 'المدينه': 'المدينة المنورة', 'الهفوف': 'الأحساء', 'الحسا': 'الأحساء', 'المبرز': 'الأحساء', 'القصيم': 'بريدة',
+  'عسير': 'أبها', 'الشرقيه': 'الدمام', 'الجوف': 'سكاكا', 'جيزان': 'جازان', 'محايل': 'محايل عسير', 'الخميس': 'خميس مشيط', 'الافلاج': 'ليلى', 'ضبا': 'ضباء',
+};
+
+export interface City {
+  name: string;
+  lat: number;
+  lon: number;
+}
+
+/** اسم مطبّع (كلمة أو كلمتين) ← المدينة */
+const BY_NAME = new Map<string, City>();
+for (const [name, lat, lon] of CITIES) BY_NAME.set(normalize(name), { name, lat, lon });
+for (const [other, name] of Object.entries(ALSO)) BY_NAME.set(other, BY_NAME.get(normalize(name))!);
+
+const REGION = ['منطقه', 'مدينه', 'محافظه'];
+/** أسماء لها معنى ثاني، أو أيام: ما تنحسب مدينة إلا وقبلها «منطقة/مدينة/محافظة» */
+const UNSURE = new Set(['الخميس', 'المدينه', 'بدر', 'ليلي', 'الشرقيه']);
+
+export interface CityMention {
+  city: City;
+  /** كم كلمة تاخذ مع حرف الجر */
+  words: number;
+  /** قبلها «في» أو «بـ» أو «منطقة»: مكان أكيد، مو جزء من اسم المحل («مطعم الطائف») */
+  sure: boolean;
+}
+
+/** مدينة مكتوبة عند الموضع: «في الباحة»، «بالباحة»، «منطقة الباحة»، أو «الباحة» لحالها */
+export function cityAt(toks: { norm: string }[], at: number): CityMention | null {
+  let i = at;
+  let sure = false;
+  const word = (k: number) => toks[k]?.norm ?? '';
+  if (word(i) === 'في') { i++; sure = true; }
+  let head = word(i);
+  if (/^ب/.test(head) && REGION.includes(head.slice(1))) { head = head.slice(1); sure = true; }
+  const region = REGION.includes(head) && !!word(i + 1);
+  if (region) i++;
+  for (const n of [2, 1]) {
+    const text = Array.from({ length: n }, (_, k) => word(i + k)).join(' ');
+    if (n === 2 && !word(i + 1)) continue;
+    for (const [form, prep] of [[text, false], [/^ب/.test(text) ? text.slice(1) : '', true]] as const) {
+      const city = form && BY_NAME.get(form);
+      if (!city || (UNSURE.has(form) && !region)) continue;
+      return { city, words: i - at + n, sure: sure || prep || region };
+    }
+  }
+  return null;
+}
 
 export function cityOf(p: { lat: number; lon: number }): string | undefined {
   let best: { name: string; d: number } | undefined;

@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { knownBrandsOf } from '../../../src/core/brandMatch';
 import { distanceM, type LatLon } from '../../../src/core/geo';
-import { BRANDS } from '../../../src/core/lexicon';
 import { GOOGLE_TTL_DAYS } from '../../../src/core/googlePlaces';
 import { mergeTilePlaces, tileOf, tilesAhead, type TilePlace } from '../../../src/core/placeTiles';
 import type { CategoryId, Place, SpecificPlace } from '../../../src/core/types';
@@ -14,13 +14,6 @@ import { tripLog } from './tripLog';
  */
 export interface PlacesSource {
   near(me: LatLon, radiusM: number): Place[];
-}
-
-const brandRes = BRANDS.map((b) => ({ id: b.id, re: new RegExp(b.osmRegex, 'i') }));
-
-/** براندات المكان من اسمه، أو من اسم البراند عند TomTom («Panda») */
-function brandsOf(texts: string[]): string[] {
-  return brandRes.filter((b) => texts.some((t) => b.re.test(t))).map((b) => b.id);
 }
 
 
@@ -103,7 +96,7 @@ class TilePlaces implements PlacesSource {
         else missing.add(t);
       }
     }
-    return { places: mergeTilePlaces(found, brandsOf), missing };
+    return { places: mergeTilePlaces(found, knownBrandsOf), missing };
   }
 
   /** يقرأ الناقص من جدول `google_tiles` مباشرة: ما يصرف من طلبات Google أبد. `false` = بدون نت */
@@ -185,7 +178,7 @@ class TilePlaces implements PlacesSource {
       const oldest = [...this.entries.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, this.entries.size - MAX_ENTRIES);
       for (const [k] of oldest) this.entries.delete(k);
     }
-    this.merged = mergeTilePlaces([...this.entries.values()].flatMap((e) => e.places), brandsOf);
+    this.merged = mergeTilePlaces([...this.entries.values()].flatMap((e) => e.places), knownBrandsOf);
   }
 
   private async load() {

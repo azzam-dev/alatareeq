@@ -1,28 +1,33 @@
 import { useRef, useState } from 'react';
 import { Text, View } from 'react-native';
-import { brandPlaces, type BrandTarget } from '../services/brandPlaces';
-import { engine } from '../services/engine';
+import type { City } from '../../../src/core/cities';
+import type { CategoryId } from '../../../src/core/types';
+import { brandPlaces, type BrandOption, type BrandTarget } from '../services/brandPlaces';
+import { whereAmI } from '../services/planner';
 import { Btn } from './parts';
 import { S } from './theme';
 
 /** «تقصد كذا؟» (قرار صاحب المشروع ٢٤ ديسمبر ٢٠٢٦): أي براند ما ينحفظ لين يقول المستخدم «نعم»، حتى لو كتبه صح */
 type Check =
   | { step: 'loading' | 'none' | 'offline'; text: string }
-  | { step: 'found'; text: string; target: BrandTarget };
+  | { step: 'found'; text: string; options: BrandOption[] };
 
 /** نسأل بضغطة زر، مو مع الكتابة: كل سؤال ممكن يصرف طلب Google */
 export function useBrandCheck() {
   const [check, setCheck] = useState<Check | null>(null);
   const seq = useRef(0);
-  const ask = async (raw: string) => {
+  const last = useRef<{ city?: City; item?: CategoryId[] }>({});
+  /** `city`: المدينة المكتوبة في الجملة. `item`: فئات الغرض. «جرّب مرة ثانية» بدونها تاخذ آخر سؤال */
+  const ask = async (raw: string, hint = last.current) => {
+    last.current = hint;
     const text = raw.trim();
     if (text.replace(/\s/g, '').length < 2) return;
     const mine = ++seq.current;
     setCheck({ step: 'loading', text });
-    const r = await brandPlaces.lookup(text, engine.position);
+    const r = await brandPlaces.lookup(text, { ...hint, me: hint.city ? null : await whereAmI() });
     // غيّر الاسم أو سكّر قبل ما يوصل الجواب
     if (mine !== seq.current) return;
-    setCheck(typeof r === 'string' ? { step: r, text } : { step: 'found', text, target: r });
+    setCheck(typeof r === 'string' ? { step: r, text } : { step: 'found', text, options: r });
   };
   const reset = () => { seq.current++; setCheck(null); };
   return { check, ask, reset };
@@ -35,14 +40,27 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
   onRetry: () => void;
 }) {
   if (check.step === 'loading') return <Text style={S.sub}>نتأكد من «{check.text}»…</Text>;
+  if (check.step === 'found' && check.options.length === 1) {
+    const [o] = check.options;
+    return (
+      <View style={S.card}>
+        <Text style={S.h2}>تقصد: {o.target.label}؟</Text>
+        {o.where && <Text style={S.sub}>{o.count > 1 ? `لقينا ${o.count} فروع، أقربها: ${o.where}` : o.where}</Text>}
+        <View style={S.row}>
+          <Btn title="نعم" kind="primary" onPress={() => onYes(o.target)} flex />
+          <Btn title="لا" onPress={onNo} flex />
+        </View>
+      </View>
+    );
+  }
   if (check.step === 'found') {
     return (
       <View style={S.card}>
-        <Text style={S.h2}>تقصد: {check.target.label}؟</Text>
-        <View style={S.row}>
-          <Btn title="نعم" kind="primary" onPress={() => onYes(check.target)} flex />
-          <Btn title="لا" onPress={onNo} flex />
-        </View>
+        <Text style={S.h2}>أي واحد تقصد؟</Text>
+        {check.options.map((o, i) => (
+          <Btn key={`${i}-${o.target.label}`} title={o.where ? `${o.target.label} · ${o.where}` : o.target.label} onPress={() => onYes(o.target)} />
+        ))}
+        <Btn title="ولا واحد" kind="ghost" onPress={onNo} />
       </View>
     );
   }
@@ -50,7 +68,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
   return (
     <View style={S.card}>
       <Text style={S.text}>
-        {check.step === 'none' ? `ما لقينا محل اسمه «${check.text}».` : `ما قدرنا نتأكد من «${check.text}» الحين.`}
+        {check.step === 'none' ? `ما لقينا محل اسمه «${check.text}». لو هو في مدينة ثانية اكتبها معه، مثل «بروست الصفا في الباحة».` : `ما قدرنا نتأكد من «${check.text}» الحين.`}
       </Text>
       <View style={S.row}>
         {check.step === 'none'

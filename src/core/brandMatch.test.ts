@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaBounds, areaOf, isAreaId, pointsAhead, quarterOf } from './brandAreas';
-import { brandFilter, guessBrand, isBrandName, knownBrand } from './brandMatch';
-import { GOOGLE_NAMES } from './brandMatch.fixtures';
+import { brandFilter, guessBrand, isBrandName, knownBrand, knownBrandsOf, storeOptions } from './brandMatch';
+import { BAHA_BROAST, GOOGLE_NAMES, LOCAL_STORES, TILE_NAMES } from './brandMatch.fixtures';
 import { rankCategories } from './categoryUsage';
 import type { CategoryId, Reminder } from './types';
 
@@ -88,5 +88,74 @@ describe('الفئات بالأكثر استخدامًا', () => {
   it('البراند ما ينحسب، والتعادل يبقى على ترتيبه', () => {
     const jarir = { target: { kind: 'brand', brandId: 'jarir', label: 'جرير' } } as Reminder;
     expect(rankCategories(['fuel', 'laundry'], [jarir])).toEqual(['fuel', 'laundry']);
+  });
+});
+
+describe('البراند المعروف: اسمه بالضبط، مو أي محل فيه كلمته', () => {
+  it('أسماء حقيقية من الأماكن المحفوظة', () => {
+    for (const [name, brand] of TILE_NAMES) expect(knownBrandsOf([name]), name).toEqual(brand ? [brand] : []);
+  });
+  it('«جرير» ما يطابق محلات ثانية باسمه', () => {
+    const jarir = brandFilter('jarir', 'جرير');
+    for (const n of ['حلويات جرير', 'مطعم جرير', 'محطة جرير', 'تموينات جرير', 'جرير للعطور', 'كافيه دوز - جرير']) expect(jarir(n), n).toBe(false);
+    for (const n of ['جرير', 'مكتبة جرير مخرج ١٠', 'الملقا | مكتبة جرير', 'Jarir Bookstore', 'مكتبة جرير للقرطاسية']) expect(jarir(n), n).toBe(true);
+  });
+  it('باقي البراندات', () => {
+    for (const n of ['لولو للورود', 'لولو كافيه', 'العثيم مول', 'Danube Home', 'التميمي للمقاولات', 'نهدي كير', 'مطعم بنده']) expect(knownBrandsOf([n]), n).toEqual([]);
+    for (const [n, id] of [['HyperPanda', 'panda'], ['Al Nahdi', 'nahdi'], ['بنده مول النخيل', 'panda'], ['IKEA ايكيا', 'ikea'], ['Starbucks Coffee', 'starbucks'], ['Lulu Hypermarket', 'lulu']]) {
+      expect(knownBrandsOf([n]), n).toEqual([id]);
+    }
+  });
+  it('كلام المستخدم: «حلويات جرير» مو جرير، والإنجليزي معروف', () => {
+    expect(knownBrand('حلويات جرير')).toBeNull();
+    expect(knownBrand('مكتبة جرير')?.id).toBe('jarir');
+    expect(knownBrand('Panda')?.id).toBe('panda');
+  });
+});
+
+describe('أي محل باسمه: اختيارات من نتائج Google', () => {
+  const BAHA = { lat: 20.0129, lon: 41.4677 };
+  const at = (names: string[]) => names.map((name, i) => ({ name, lat: 20 + i / 50, lon: 41.4 }));
+  const labels = (q: string, names: string[], item: CategoryId[] = []) => storeOptions(q, at(names), BAHA, item).map((o) => o.label);
+
+  it('«بروست الصفا» في الباحة: اختيار واحد بفروعه، والأقرب أول', () => {
+    const [o, ...more] = storeOptions('بروست الصفا', BAHA_BROAST, BAHA);
+    expect(more).toEqual([]);
+    expect([o.label, o.exact, o.places.length]).toEqual(['بروست الصفا', true, 7]);
+    expect(o.places[0]).toBe(BAHA_BROAST[0]);
+    // وأنت تسوق ينبه عند فروعه بكل كتاباتها، حتى الإنجليزي والعربي بدون فاصل
+    const mine = brandFilter(`name:${o.label}`, o.label, o.keys);
+    expect(BAHA_BROAST.filter((p) => !mine(p.name)).map((p) => p.name)).toEqual(['بروست طازج الصفا']);
+    expect(mine('بروست المروة')).toBe(false);
+  });
+  it('كتابة ثانية أو ترتيب ثاني يلقاه كمان', () => {
+    for (const q of ['بروست الصفاء', 'برست الصفا', 'مطعم بروست الصفا', 'الصفا بروست', 'بروستد الصفا', 'Broast Al Safa']) {
+      expect(storeOptions(q, BAHA_BROAST, BAHA)[0]?.label, q).toBe('بروست الصفا');
+    }
+    for (const n of ['الصفا بروست', 'مطعم الصفا بروست', 'بروستد الصفا', 'Broast Al Safa', 'مطاعم بروست الصفا']) expect(labels('بروست الصفا', [n]), n).toEqual([n]);
+    expect(labels('انوفا', ['Innova Pharmacy', 'صيدلية بسمة'])).toEqual(['Innova Pharmacy']);
+  });
+  it('أسماء محلية من ثلاث مدن، كل واحد وسط الباقي', () => {
+    const all = at(LOCAL_STORES.map(([n]) => n));
+    for (const [name, typed] of LOCAL_STORES) {
+      const found = storeOptions(typed, all, BAHA);
+      const hit = found.find((o) => o.places.some((p) => p.name === name));
+      expect(hit, `${typed} ← ${name}`).toBeDefined();
+      expect(brandFilter(`name:${hit!.label}`, hit!.label, hit!.keys)(name), name).toBe(true);
+    }
+  });
+  it('محلات مختلفة بنفس الاسم: يختار، ومحل الغرض أول', () => {
+    const names = ['صيدلية الصفا', 'مطعم الصفا', 'مطعم الصفا الذهبي', 'بقالة الصفا'];
+    expect(labels('الصفا', names)).toEqual(['صيدلية الصفا', 'مطعم الصفا', 'بقالة الصفا']);
+    expect(labels('الصفا', names, ['restaurant'])[0]).toBe('مطعم الصفا');
+    expect(labels('صيدلية الصفا', names)).toEqual(['صيدلية الصفا']);
+    // اختار الصيدلية: المطعم بنفس الاسم ما ينبه
+    const [o] = storeOptions('صيدلية الصفا', at(names), BAHA);
+    expect(names.filter(brandFilter(`name:${o.label}`, o.label, o.keys))).toEqual(['صيدلية الصفا']);
+  });
+  it('محل ثاني يشبهه بكلمة ما ينعرض، واسم ثاني لنفس المحل ينعرض', () => {
+    expect(labels('بروست المروة', ['بروست الصفا', 'بروست الصفا'])).toEqual([]);
+    expect(labels('جرير', ['مكتبة التيسير', 'مكتبة اي فور'])).toEqual([]);
+    expect(labels('كنتاكي', ['KFC', 'KFC'])).toEqual(['KFC']);
   });
 });

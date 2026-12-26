@@ -13,7 +13,7 @@ const LON = 46.6935;
 const TILE = tileOf(LAT, LON);
 
 describe('أنواع Google لكل فئة', () => {
-  it('كل فئة لها أنواع أو مخفية: عطور ونظارات، وأغلب فئات TomTom الجديدة', () => {
+  it('كل فئة لها أنواع، أو `null` (وين تنبه بدالها في `placeSource.test.ts`)', () => {
     for (const c of CATEGORIES) {
       expect(c.id in GOOGLE_TYPES, c.id).toBe(true);
       for (const t of GOOGLE_TYPES[c.id] ?? []) expect(t).toMatch(/^[a-z_]+$/);

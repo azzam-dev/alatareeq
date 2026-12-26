@@ -3,6 +3,8 @@ import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, Tex
 import { targetLabel } from '../../../src/core/compose';
 import { cleanTitle, joinItems, splitItems } from '../../../src/core/items';
 import { learnFromEdit } from '../../../src/core/learned';
+import { alertNote, isSilent } from '../../../src/core/placeSource';
+import { categoriesFor } from '../../../src/core/reminderInput';
 import type { Priority, Reminder, RemindBefore, SpecificPlace, Target } from '../../../src/core/types';
 import { confirmDelete, openPlaceInGoogleMaps } from '../services/device';
 import { store, uid } from '../state/store';
@@ -32,11 +34,15 @@ export interface Draft {
 }
 
 export function draftFromReminder(r: Reminder): Draft {
+  // نوع ما له محلات (نظارات) محفوظ من قبل: يختار محل بدل ما يبقى ساكت
+  const silent = r.status === 'active' && isSilent(r.target);
   return {
-    id: r.id, title: r.title, target: r.target, notBefore: r.notBefore, deadline: r.deadline, priority: r.priority,
+    id: r.id, title: r.title, target: silent ? null : r.target, notice: silent ? NO_SHOPS : undefined, notBefore: r.notBefore, deadline: r.deadline, priority: r.priority,
     remindBefore: r.remindBefore, raw: r.raw, donePlace: r.status === 'done' ? r.donePlace : undefined, doneAt: r.doneAt,
   };
 }
+
+const NO_SHOPS = 'ما نعرف محلات هالنوع، فما كان ينبهك. اكتب اسم المحل من «براند أو اسم»، أو اختر نوع ثاني.';
 
 type TargetMode = 'category' | 'brand';
 
@@ -138,6 +144,7 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
 
           <HelpTitle title="وين؟" help="تقدر تختار أكثر من فئة. الفئة تعطيك فرص أكثر لأن أي فرع على طريقك ينفع." />
           {target && <Text style={[S.text, { fontWeight: '700' }]}>{targetLabel(target)}</Text>}
+          {alertNote(target) && <Text style={S.sub}>ينبهك عند {alertNote(target)}.</Text>}
           {target?.kind !== 'place' && (
             <>
               <Seg<TargetMode> options={[['category', 'فئة'], ['brand', 'براند أو اسم']]} value={mode} onChange={setMode} />
@@ -153,7 +160,7 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
                 />
               ) : (
                 <BrandField
-                  value={brandText} confirmed={target?.kind === 'brand'}
+                  value={brandText} item={categoriesFor(title)} confirmed={target?.kind === 'brand'}
                   onChange={(v) => { setBrandText(v); setTarget(null); }}
                   onConfirm={(t) => { setBrandText(t.label); setTarget(t); }}
                 />

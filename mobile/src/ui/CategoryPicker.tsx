@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { categoryPicker } from '../../../src/core/categorySearch';
 import { CATEGORY_BY_ID, type CategoryDef } from '../../../src/core/lexicon';
+import { alertsAt } from '../../../src/core/placeSource';
 import type { CategoryId } from '../../../src/core/types';
 import { Btn } from './parts';
 import { C, ROW, S } from './theme';
@@ -113,7 +114,10 @@ function Row({ c, on, onPress }: { c: CategoryDef; on: boolean; onPress: () => v
       accessibilityRole="checkbox" accessibilityState={{ checked: on }} accessibilityLabel={c.label} onPress={onPress}
       style={({ pressed }) => [styles.row, on && styles.rowOn, pressed && { opacity: 0.7 }]}
     >
-      <Text style={[S.text, { flex: 1 }, on && { color: C.brand, fontWeight: '700' }]}>{c.label}</Text>
+      <View style={{ flex: 1 }}>
+        <Text style={[S.text, on && { color: C.brand, fontWeight: '700' }]}>{c.label}</Text>
+        {alertsAt(c.id) && <Text style={S.sub}>ينبهك عند {alertsAt(c.id)}</Text>}
+      </View>
       <View style={[styles.box, on && styles.boxOn]}>
         {on && <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>✓</Text>}
       </View>
