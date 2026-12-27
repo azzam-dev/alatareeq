@@ -54,7 +54,8 @@ const styles = StyleSheet.create({
   line: { flexDirection: ROW, gap: 10 },
   label: { ...rtl, color: C.on, opacity: 0.9, fontSize: 13 },
   name: { ...rtl, color: C.on, fontSize: 25, fontWeight: '700', flexShrink: 1 },
-  dist: { color: C.sand, fontSize: 25, fontWeight: '700' },
+  // ما تنضغط: مع اسم طويل كانت «250 م» تنكسر على سطرين
+  dist: { color: C.sand, fontSize: 25, fontWeight: '700', flexShrink: 0 },
   sub: { ...rtl, color: C.on, fontSize: 18, marginBottom: 6 },
   actions: { paddingTop: 6 },
   action: { flex: 1, minHeight: 52, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },

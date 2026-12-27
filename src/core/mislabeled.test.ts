@@ -22,9 +22,10 @@ describe('نوع غلط عند Google', () => {
   it('البقالات تبقى حتى لو اسمها فيه حروف مشابهة أو حي الورود', () => {
     for (const n of STAY) expect(isMislabeled(n, 'grocery'), n).toBe(false);
   });
-  it('مغسلة السيارات مو مغسلة ملابس', () => {
+  it('مغسلة السيارات ومحل السجاد مو مغسلة ملابس', () => {
+    expect(isMislabeled('شركة ستار الماس للتجارة سجاد وموكيت', 'laundry')).toBe(true);
     expect(isMislabeled('مغسلة سيارات النظرة الساطعة', 'laundry')).toBe(true);
-    for (const n of ['مغسلة الرهدن', 'Klean laundry', 'مغاسل زهور الاقبال', 'مغسلة ملابس']) expect(isMislabeled(n, 'laundry'), n).toBe(false);
+    for (const n of ['مغسلة الرهدن', 'Klean laundry', 'غسيل وصيانة السجاد الفاخر', 'مغاسل زهور الاقبال', 'مغسلة ملابس']) expect(isMislabeled(n, 'laundry'), n).toBe(false);
   });
   it('نوعه الصحيح يبقى: محل الورد يطلع لـ«ورد»', () => {
     const p = { name: 'سحر الورد' };

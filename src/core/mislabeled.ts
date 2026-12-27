@@ -13,6 +13,9 @@ const PERFUME = /^(و?(لل?)?(عود|عطور|بخور)|و?العطور|و?ال
 const FURNITURE = /^(و?(لل?|ال)?(مفروشات|اثاث|موبيليا)|furniture)$/;
 const CLOTHES = /^(و?(لل?|ال)?(عبايات|عبايه))$/;
 const CARS = /^(و?(لل?|ال)?(سيارات|سياره)|carwash)$/;
+/** محل سجاد مو مغسلة، إلا لو يغسل: «مغسلة سجاد»، «غسيل وصيانة السجاد» */
+const CARPETS = /^(و?(لل?|ال)?(سجاد|موكيت)|carpets?)$/;
+const LAUNDRY = /^(و?(لل?|ال)?(مغسله|مغاسل|غسيل|تنظيف)|laundry|cleaning|clean)$/;
 
 /** اسم يقول إنه بقالة في أي مكان منه يكفي: «تموينات ورد التوفير» */
 const GROCERY = /^(و?(لل?|ال)?(بقاله|بقالات|بقالا|تموينات|تموين|سوبرماركت|سوبر|ماركت|هايبر|غذاييه|غذاءيه|خضار|خضروات|فواكه|فواكة|مخابز|غذاء|عسل)|bakala|grocery|supermarket|hypermarket|minimarket|market|mart|foods?)$/;
@@ -27,7 +30,10 @@ const wordsOf = (s: string) => normalize(s).split(/[^0-9a-z؀-ۿ]+/).filter(Bool
 /** المحل نوعه عند Google `category`، واسمه يقول إنه شي ثاني */
 export function isMislabeled(name: string, category: CategoryId): boolean {
   const all = wordsOf(name);
-  if (category === 'laundry') return all.some((w) => CARS.test(w)) || /\bcar wash\b/.test(all.join(' '));
+  if (category === 'laundry') {
+    if (all.some((w) => CARS.test(w)) || /\bcar wash\b/.test(all.join(' '))) return true;
+    return all.some((w) => CARPETS.test(w)) && !all.some((w) => LAUNDRY.test(w));
+  }
   if (category !== 'grocery' || all.some((w) => GROCERY.test(w))) return false;
   return name.split(/[،,|]|\s[-–—]\s/).map(wordsOf).some((part) =>
     !part.some((w) => MARKET.test(w)) &&
