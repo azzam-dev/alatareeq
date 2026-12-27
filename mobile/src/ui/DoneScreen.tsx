@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { countReminders, expiredReminders, finished, groupDone, groupDoneBy, type DoneGroup, type DoneSort } from '../../../src/core/doneGroups';
 import type { Reminder } from '../../../src/core/types';
+import { dots, savedName } from '../../../src/core/readableName';
 import { placeCategories } from '../services/places';
 import { store, useStore } from '../state/store';
 import { formatClock, formatDeadline, formatWhen, placeWithBranch } from './format';
@@ -105,7 +106,7 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
                     {rowsOf(s.groups, pick).map((g) => (
                       <DoneRow
                         key={g.key} g={g} onOpen={open} pick={pick}
-                        meta={[sortBy === 'category' ? g.place?.name : '', g.at ? formatWhen(g.at) : ''].filter(Boolean).join(' · ')}
+                        meta={dots(sortBy === 'category' && g.place && savedName(g.place.name), g.at && formatWhen(g.at))}
                       />
                     ))}
                   </View>
@@ -163,7 +164,7 @@ function DoneDay({ label, groups, onOpen, pick }: { label: string; groups: DoneG
 
 function DoneRow({ g, onOpen, pick, meta: metaText }: { g: DoneGroup; onOpen: (r: Reminder) => void; pick?: Picking; meta?: string }) {
   const undo = () => store.updateReminders(g.reminders.map((r) => r.id), () => ({ status: 'active', doneAt: undefined, donePlace: undefined }));
-  const meta = metaText ?? [g.place?.name, g.at ? formatClock(g.at) : ''].filter(Boolean).join(' · ');
+  const meta = metaText ?? dots(g.place && savedName(g.place.name), g.at && formatClock(g.at));
   if (pick) {
     const on = pick.has(g.reminders[0]);
     return (

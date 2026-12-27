@@ -1,5 +1,6 @@
 import { joinItems } from './items';
 import { BRAND_BY_ID, CATEGORY_BY_ID } from './lexicon';
+import { savedName } from './readableName';
 import type { CategoryId, Reminder, SpecificPlace } from './types';
 
 /** صف واحد في «تم»: تذاكير خلصت من نفس المكان بنفس الزيارة («خبز، صامولي · بنده») */
@@ -112,7 +113,7 @@ export function groupDoneBy(
     }
   } else {
     for (const g of byVisit(sorted)) {
-      if (g.place) add(`place:${g.place.id}`, g.place.name, g, g.place);
+      if (g.place) add(`place:${g.place.id}`, savedName(g.place.name), g, g.place);
       else add('none', NO_PLACE, g);
     }
   }

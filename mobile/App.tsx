@@ -52,7 +52,9 @@ function Root() {
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
   const [tripFrom, setTripFrom] = useState<'tab' | 'settings'>('settings');
-  const [draft, setDraft] = useState<Draft | null>(null);
+  // أكثر من واحد لو الجملة فيها كذا غرض بدون محل: محرر لكل واحد
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const setDraft = (d: Draft) => setDrafts([d]);
   const [adding, setAdding] = useState(false);
   // `learned`: فيها غرض محله من تفضيل المستخدم
   const [added, setAdded] = useState<{ rs: Reminder[]; learned: boolean } | null>(null);
@@ -104,6 +106,9 @@ function Root() {
     return <Onboarding />;
   }
 
+  // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
+  const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
+
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   const openSettings = () => setScreen('settings');
   // مؤقت للاختبار: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
@@ -133,13 +138,13 @@ function Root() {
               </Pressable>
             </View>
           </View>
-        ) : added && (
+        ) : added && fresh.length > 0 && (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
               <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>
-                ✓ انضاف: {addedText(added.rs)}{added.learned ? ' · حسب تفضيلك' : ''}
+                ✓ انضاف: {addedText(fresh)}{added.learned ? ' · حسب تفضيلك' : ''}
               </Text>
-              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { setDraft(draftFromReminder(added.rs[0])); setAdded(null); }}>
+              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { setDraft(draftFromReminder(fresh[0])); setAdded(null); }}>
                 <Text style={styles.toastAction}>تعديل</Text>
               </Pressable>
             </View>
@@ -177,10 +182,10 @@ function Root() {
         <AddSheet
           onClose={() => setAdding(false)}
           onAdded={(rs, learned) => { setAdding(false); store.setLearnNotice(null); setAdded({ rs, learned }); }}
-          onNeedPlace={(d) => { setAdding(false); setDraft(d); }}
+          onNeedPlace={(list) => { setAdding(false); setDrafts(list); }}
         />
       )}
-      {draft && <ReminderEditor draft={draft} onClose={() => setDraft(null)} />}
+      {drafts[0] && <ReminderEditor key={drafts.length} draft={drafts[0]} onClose={() => setDrafts((l) => l.slice(1))} />}
     </SafeAreaView>
   );
 }

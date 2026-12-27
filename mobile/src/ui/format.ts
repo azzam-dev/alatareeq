@@ -3,6 +3,7 @@ import { isAllDay, type DeadlineAlert } from '../../../src/core/deadline';
 import { joinItems } from '../../../src/core/items';
 import { alertNote, isSilent } from '../../../src/core/placeSource';
 import type { EngineMode, Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
+import { dots, savedName } from '../../../src/core/readableName';
 import type { DeadlineNotification } from '../services/device';
 import { branchOf } from '../services/places';
 
@@ -80,6 +81,5 @@ export function placeBranch(p: SpecificPlace): string | undefined {
 
 /** اسم المكان مع فرعه: «هايبر بنده · حي الملك فهد» */
 export function placeWithBranch(p: SpecificPlace): string {
-  const branch = placeBranch(p);
-  return branch ? `${p.name} · ${branch}` : p.name;
+  return dots(savedName(p.name), placeBranch(p));
 }

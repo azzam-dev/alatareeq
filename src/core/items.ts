@@ -89,7 +89,7 @@ function segments(title: string): Word[][] {
       if (w === 'و') return cut();
       let n = normalize(w);
       const known = WAW_WORDS.has(n) || PRODUCT.has(n) || BRAND.has(n) || QUANTITY.has(n);
-      if (started && n.length > 2 && n.startsWith('و') && !known) {
+      if (started && (n.length > 2 || /^و[0-9]/.test(n)) && n.startsWith('و') && !known) {
         cut();
         w = w.slice(1);
         n = n.slice(1);

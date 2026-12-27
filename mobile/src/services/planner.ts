@@ -15,6 +15,7 @@ import {
   type Drive, type Leg, type Line, type Need, type Option, type Picks, type RouteTile, type Stop, type ViaPoint,
 } from '../../../src/core/tripPlan';
 import type { CategoryId, Place } from '../../../src/core/types';
+import { readableName, savedName } from '../../../src/core/readableName';
 import { routeLegs, routeOptions, routeThrough, searchPlaces } from '../../../src/services/osm';
 import { store } from '../state/store';
 import { brandPlaces, searchByName, type BrandTarget } from './brandPlaces';
@@ -664,7 +665,7 @@ export async function searchPoint(text: string, near: LatLon): Promise<PlanPoint
     const areas = hood ? found?.filter((r) => r.area) : null;
     return (areas?.length ? areas : found)?.map((r) => ({ name: r.name, sub: r.sub, lat: r.lat, lon: r.lon })) ?? null;
   };
-  const google = async () => (await searchByName(text, near))?.slice(0, 8).map((p) => ({ id: p.id, name: p.name, sub: p.branch, lat: p.lat, lon: p.lon })) ?? null;
+  const google = async () => (await searchByName(text, near))?.slice(0, 8).map((p) => ({ id: p.id, name: readableName(text) ? savedName(p.name, text) : p.name, sub: p.branch, lat: p.lat, lon: p.lon })) ?? null;
   const [first, second] = AREA.test(text) ? [osm, google] : [google, osm];
   const a = await first();
   const all = a?.length ? a : (await second()) ?? a;

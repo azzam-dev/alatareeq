@@ -1,10 +1,11 @@
 import type { City } from './cities';
+import { onlyGoing, splitErrands } from './clauses';
 import { categoriesOfToks, clothesUse, isItemWord, type ClothesUse } from './itemPlace';
 import { cleanTitle, splitItems } from './items';
 import { learnedTarget, type Learned } from './learned';
 import { stems, tokenize } from './normalize';
 import { STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
-import { cityInText, nameAfterItem, NOT_STORES, splitCity, storeAfterFrom, type ParsedReminder } from './parser';
+import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeAfterFrom, type ParsedReminder } from './parser';
 import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
 import type { CategoryId, Priority, Target } from './types';
@@ -100,6 +101,9 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
     return t ? { ...one(itemTitle, t), learned: true } : null;
   };
 
+  // «أمر على الصيدلية»: مشوار بدون غرض، وكان عنوانه «على»
+  if (explicit && onlyGoing(title)) return [one('', explicit)];
+
   const items = splitItems(title);
   const guess = (input: ReminderInput): ReminderInput => {
     if (explicit || input.learned) return input;
@@ -117,9 +121,25 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
     const l = fromLearned(item);
     if (l) return l;
     const categories = categoriesFor(item, use);
-    // غرض ما نعرفه مع أغراض نعرفها ياخذ محلها («خبز وهيل»)
-    return guess(one(item, categories.length ? { kind: 'category', categories } : fallback));
+    // غرض ما نعرفه مع أغراض نعرفها ياخذ محلها («خبز وهيل»)، والمهمة («قهوة وأغسل السيارة») واللي نعرفه وما له محلات («خبز وعطر») لا
+    const toks = tokenize(item);
+    const own = items.length > 1 && (TASK_VERBS.includes(toks[0]?.norm) || categoriesOfToks(toks, use).length > 0);
+    const other = own ? null : fallback;
+    return guess(one(item, categories.length ? { kind: 'category', categories } : other));
   });
+}
+
+/**
+ * جملة المستخدم كاملة ← تذاكيرها. لو فيها أكثر من محل («اشتري خبز وأمر المغسلة») كل جزء ينقرأ لحاله (`clauses.ts`)، والموعد والأولوية
+ * مشتركة لو الجزء ما قال موعده.
+ */
+export function readReminders(raw: string, learned: Learned = {}, now: Date = new Date()): ReminderInput[] {
+  const parts = splitErrands(raw);
+  const read = (text: string) => toReminderInputs(parseReminder(text, now), text, learned);
+  if (parts.length < 2) return read(raw);
+  const priority = priorityFromText(raw);
+  const deadline = read(raw).find((i) => i.deadline !== undefined)?.deadline;
+  return parts.flatMap(read).map((i) => ({ ...i, priority, deadline: i.deadline ?? deadline }));
 }
 
 /** أكل ينقال باسم محله: «بروست الصفا»، «حلويات الحمود». «حليب المراعي» و«زيت العافية» لا: هذي ماركة الغرض */

@@ -3,6 +3,8 @@ import { distanceM } from '../../../src/core/geo';
 import { CATEGORY_BY_ID } from '../../../src/core/lexicon';
 import type { TilePlace } from '../../../src/core/placeTiles';
 import { DEFAULT_SETTINGS, type CategoryId, type Settings, type SuppressReason } from '../../../src/core/types';
+import { rightlyLabeled } from '../../../src/core/mislabeled';
+import { savedName } from '../../../src/core/readableName';
 import type { CandView, EngineStatus } from './engine';
 import type { TripLog } from './tripLog';
 
@@ -130,7 +132,7 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
   const places = new Map<string, { id: string; name: string; lat: number; lon: number; categories: CategoryId[]; isNew: boolean | null }>();
   for (const r of rows) {
     if (!cats.has(r.category)) continue;
-    for (const p of r.places ?? []) {
+    for (const p of rightlyLabeled(r.places ?? [])) {
       const have = places.get(p.id);
       if (have) {
         if (!have.categories.includes(p.category)) have.categories.push(p.category);
@@ -142,7 +144,7 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
   for (const [id, p] of Object.entries(log.places)) {
     if (!places.has(id)) places.set(id, { id, name: p.name, lat: p.lat, lon: p.lon, categories: p.categories, isNew: null });
   }
-  const nameOf = (p: { name: string; categories: CategoryId[] }) => p.name || CATEGORY_BY_ID[p.categories[0]]?.label || 'محل';
+  const nameOf = (p: { name: string; categories: CategoryId[] }) => savedName(p.name, CATEGORY_BY_ID[p.categories[0]]?.label);
 
   const mapPlaces = [...places.values()].map((p) => {
     const matched = p.id in log.places;
@@ -177,7 +179,7 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
     placesMatched: matchedIds.length,
     alerts: log.alerts.map((a) => {
       const r = log.responses.find((x) => x.alertId === a.id);
-      return { t: a.t, placeId: a.placeId, title: a.title, items: a.items, answer: r ? ANSWER[r.action] ?? r.action : 'ما رديت' };
+      return { t: a.t, placeId: a.placeId, title: savedName(a.title), items: a.items, answer: r ? ANSWER[r.action] ?? r.action : 'ما رديت' };
     }),
     // «سبق ونبهناك عنه» معروف من التنبيهات فوق، فما نكرره لكل فرع
     skipped: matchedIds.filter((id) => markOf(id, true) === 'skipped' && state.get(id)?.reason !== 'notified')
@@ -186,7 +188,7 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
     cut: log.events.some((e) => e.kind === 'cut'),
     map: {
       path, tiles, places: mapPlaces, ringM: settings.outerRingM, aheadDeg: settings.aheadAngleDeg, live,
-      bells: log.points.length ? log.alerts.map((a) => { const p = pointAt(a.t); return { lat: p[1], lon: p[2], title: a.title }; }) : [],
+      bells: log.points.length ? log.alerts.map((a) => { const p = pointAt(a.t); return { lat: p[1], lon: p[2], title: savedName(a.title) }; }) : [],
     },
   };
 }

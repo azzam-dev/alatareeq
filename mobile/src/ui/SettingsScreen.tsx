@@ -1,14 +1,17 @@
 import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { AppState, Linking, Pressable, ScrollView, View } from 'react-native';
+import { AppState, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { learningText, NO_LEARNING, settleIfOver } from '../../../src/core/alertLearning';
 import { formatDetour, formatDistance, targetLabel } from '../../../src/core/compose';
 import type { Settings } from '../../../src/core/types';
-import { confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
+import { savedName } from '../../../src/core/readableName';
+import { CAN_NOTIFY, confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
 import { TRIALS, type TrialId } from '../mock/trials';
 import { engine, useEngine, type CandView } from '../services/engine';
 import { planner } from '../services/planner';
-import { undoClosed, useMyClosed } from '../services/closedPlaces';
+import { brandPlaces } from '../services/brandPlaces';
+import { tilePlaces } from '../services/places';
+import { forgetMine, undoClosed, useMyClosed } from '../services/closedPlaces';
 import { setTripLogOn, useTripLogOn } from '../services/tripLog';
 import { store, useStore } from '../state/store';
 import { formatClock } from './format';
@@ -49,8 +52,17 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
     return () => sub.remove();
   }, [refresh]);
 
+  // المتصفح يسأل عن الموقع بنافذته، والجواب يوصل بعد ما نطلبه: نحدّث الحالة لما يوصل
+  const { source, waitingFix, gpsError } = useEngine();
+  useEffect(() => { void refresh(); }, [refresh, source, waitingFix, gpsError]);
+
   const askGeo = async () => {
-    if (geo === 'denied') { Linking.openSettings().catch(() => undefined); return; }
+    if (geo === 'denied') {
+      // المتصفح ما يفتح إعداداته من الصفحة، فنقول له وين
+      if (Platform.OS === 'web') showNotice('الموقع مقفل على هالصفحة', 'اسمح بالموقع من إعدادات المتصفح لهالصفحة، ثم حدّثها.');
+      else Linking.openSettings().catch(() => undefined);
+      return;
+    }
     await engine.startGps();
     await refresh();
   };
@@ -61,13 +73,16 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
   };
 
   const testNotification = () => {
-    void notify({ alertId: 'test', title: 'أسواق التميمي · ٧٠٠ م', body: 'حليب · +٢ د', category: 'pass', forceShow: true }, 5);
-    showNotice('بعد ٥ ثواني يطلع إشعار تجريبي', 'تقدر تقفل الشاشة وتشوفه. اسحبه لتحت أو اضغط عليه مطوّل عشان تشوف الأزرار.');
+    void notify({ alertId: 'test', title: 'أسواق التميمي · 700 م', body: 'حليب · +2 د', category: 'pass', forceShow: true }, 5);
+    showNotice('بعد 5 ثواني يطلع إشعار تجريبي', 'تقدر تقفل الشاشة وتشوفه. اسحبه لتحت أو اضغط عليه مطوّل عشان تشوف الأزرار.');
   };
 
-  const reset = () => confirmDelete('نحذف كل التذاكير والإعدادات من هالجوال؟', 'ما تقدر ترجعها بعدين.', () => {
-    engine.stop();
+  const reset = () => confirmDelete('نحذف كل تذاكيرك وإعداداتك ومشاويرك من هالجوال؟', 'ما تقدر ترجعها بعدين.', () => {
+    engine.forget();
     planner.clear();
+    forgetMine();
+    brandPlaces.forget();
+    tilePlaces.forget();
     store.resetAll();
   });
 
@@ -78,7 +93,9 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
       <Text style={HEAD}>الصلاحيات</Text>
       <Rows>
         <PermRow label="الموقع" note="ننبهك والتطبيق مفتوح بس." perm={geo} onAsk={() => void askGeo()} />
-        <PermRow label="الإشعارات" perm={notif} onAsk={() => void askNotif()} />
+        {CAN_NOTIFY
+          ? <PermRow label="الإشعارات" perm={notif} onAsk={() => void askNotif()} />
+          : <Text style={S.sub}>الإشعارات ما توصل من المتصفح. التنبيه يطلع لك في الصفحة نفسها وهي مفتوحة.</Text>}
       </Rows>
 
       <Text style={HEAD}>التنبيهات</Text>
@@ -117,8 +134,8 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
 
 /** نفس كل اللي يطلع من الجوال، كل حالة بسطر */
 const SENT = [
-  'وأنت تسوق: منطقتك التقريبية (مربع ١٫٥ كم) وأنواع المحلات اللي تحتاجها، مو أغراضك.',
-  'لو كتبت اسم محل: اسمه ومنطقتك (مربع ١٢ كم)، أو موقعك لو ما لقيناه فيها.',
+  'وأنت تسوق: منطقتك التقريبية (مربع 1.5 كم) وأنواع المحلات اللي تحتاجها، مو أغراضك.',
+  'لو كتبت اسم محل: اسمه ومنطقتك (مربع 12 كم)، أو موقعك لو ما لقيناه فيها.',
   'في «رايح لوجهة»: بداية مشوارك ووجهتك ومحلاتك، لـ OpenStreetMap وGoogle عشان الطريق ووقته.',
   'لو بلّغت إن محل مقفل: المحل ومكانه، ورقم عشوائي لجوالك.',
   'لو شغّلت «سجّل مشاويري»: مسارك والمحلات وردودك.',
@@ -167,7 +184,7 @@ function TestTools({ onTrip, notifOn, onNotif }: { onTrip: () => void; notifOn: 
         <TrialTrip />
         <TripLogCard onOpen={onTrip} />
         <View style={S.row}>
-          <Btn title="جرّب إشعار" onPress={onNotif} disabled={!notifOn} flex />
+          {CAN_NOTIFY && <Btn title="جرّب إشعار" onPress={onNotif} disabled={!notifOn} flex />}
           <Btn title="أضف أمثلة" onPress={addSamples} flex />
         </View>
       </View>
@@ -229,8 +246,8 @@ function ClosedPlaces() {
       <View style={[S.list, { paddingVertical: 14, gap: 12 }]}>
         {list.map(([id, r]) => (
           <View key={id} style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
-            <Text style={[S.text, { flex: 1 }]}>{r.name}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`رجّع ${r.name}`} hitSlop={10} onPress={() => undoClosed(id)}>
+            <Text style={[S.text, { flex: 1 }]}>{savedName(r.title ?? r.name)}</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`رجّع ${savedName(r.title ?? r.name)}`} hitSlop={10} onPress={() => undoClosed(id)}>
               <Text style={{ color: C.sub, fontSize: 18, fontWeight: '700' }}>✕</Text>
             </Pressable>
           </View>
@@ -274,13 +291,14 @@ function PermRow({ label, note, perm, onAsk }: { label: string; note?: string; p
       <View style={[S.row, { justifyContent: 'space-between' }]}>
         <Text style={[S.text, { flex: 1 }]}>{label}</Text>
         <Text style={[S.sub, { color: PERM_COLOR[perm], fontWeight: '600' }]}>{PERM_TEXT[perm]}</Text>
-        {perm !== 'granted' && <Btn title={perm === 'denied' ? 'افتح الإعدادات' : 'فعّل'} onPress={onAsk} />}
+        {perm !== 'granted' && <Btn title={perm !== 'denied' ? 'فعّل' : Platform.OS === 'web' ? 'كيف أفعّله؟' : 'افتح الإعدادات'} onPress={onAsk} />}
       </View>
       {note && <Text style={S.sub}>{note}</Text>}
     </View>
   );
 }
 
+const countAlerts = (n: number) => (n === 0 ? 'بدون تنبيهات' : n === 1 ? 'تنبيه واحد' : n === 2 ? 'تنبيهين' : `${n} تنبيهات`);
 const SPEEDS = [1, 5, 10];
 const CAND_STATUS: Record<CandView['status'], string> = {
   pending: 'نقيّمه',
@@ -326,7 +344,7 @@ function TrialTrip() {
           <View style={[S.row, { justifyContent: 'space-between' }]}>
             <Text style={S.text}>{Math.round(status.test.progress * 100)}% من المسار</Text>
             <Text style={S.text}>{Math.round(status.speed * 3.6)} كم/س</Text>
-            <Text style={S.text}>{status.trip ? `${status.trip.alerts} تنبيهات` : '—'}</Text>
+            <Text style={S.text}>{status.trip ? countAlerts(status.trip.alerts) : '—'}</Text>
           </View>
           <Btn title="أوقف المشوار" kind="danger" onPress={() => engine.stopTest()} />
           {status.candidates.length > 0 && (

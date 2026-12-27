@@ -18,6 +18,8 @@ export interface SpecificPlace {
   name: string;
   lat: number;
   lon: number;
+  /** اسمه عند Google لو `name` المعروض غيره (بلغة ما تنقرا): للبحث في الخرائط وبلاغ «المحل مقفل» */
+  original?: string;
   /** يميّز الفرع عن فروع نفس الاسم: الحي («حي الملك فهد») أو الشارع */
   branch?: string;
 }

@@ -2,7 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { requestNotifications } from '../services/device';
+import { CAN_NOTIFY, requestNotifications } from '../services/device';
 import { engine } from '../services/engine';
 import { store } from '../state/store';
 import { AlertCard } from './AlertCard';
@@ -28,7 +28,7 @@ export function Onboarding() {
   };
 
   const askPermissions = async () => {
-    await requestNotifications();
+    if (CAN_NOTIFY) await requestNotifications();
     await engine.startGps();
     setStep(2);
   };
@@ -62,13 +62,17 @@ export function Onboarding() {
 
           {step === 1 && (
             <>
-              <Text style={styles.head}>نحتاج منك شيئين</Text>
+              <Text style={styles.head}>{CAN_NOTIFY ? 'نحتاج منك شيئين' : 'نحتاج منك شي واحد'}</Text>
               <View style={styles.rule} />
               <Text style={styles.strong}>موقعك</Text>
               <Text style={styles.say}>عشان نعرف وش قدامك، والتطبيق مفتوح بس.</Text>
-              <View style={styles.rule} />
-              <Text style={styles.strong}>الإشعارات</Text>
-              <Text style={styles.say}>عشان يوصلك التنبيه وترد عليه بضغطة.</Text>
+              {CAN_NOTIFY && (
+                <>
+                  <View style={styles.rule} />
+                  <Text style={styles.strong}>الإشعارات</Text>
+                  <Text style={styles.say}>عشان يوصلك التنبيه وترد عليه بضغطة.</Text>
+                </>
+              )}
             </>
           )}
 
@@ -84,7 +88,7 @@ export function Onboarding() {
         {step === 0 && <Go title="التالي" onPress={() => setStep(1)} />}
         {step === 1 && (
           <>
-            <Go title="اسمح بالصلاحيات" onPress={() => void askPermissions()} />
+            <Go title={CAN_NOTIFY ? 'اسمح بالصلاحيات' : 'اسمح بالموقع'} onPress={() => void askPermissions()} />
             <Later title="بعدين" onPress={() => setStep(2)} />
           </>
         )}

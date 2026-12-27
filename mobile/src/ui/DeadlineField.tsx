@@ -4,6 +4,7 @@ import {
   effectiveRemind, isAllDay, newDeadline, remindOptions, remindTime, shiftDay, shiftTime,
 } from '../../../src/core/deadline';
 import type { RemindBefore } from '../../../src/core/types';
+import { CAN_NOTIFY } from '../services/device';
 import { formatClock, formatWhen, REMIND_LABEL } from './format';
 import { Chip, Chips, Stepper, ToggleRow } from './parts';
 import { Text } from './Text';
@@ -34,6 +35,7 @@ export function DeadlineField({ deadline, remind, onChange, onRemindChange }: {
   const at = remindTime(deadline, remind);
   const passed = deadline < now;
   const status = passed ? 'هالوقت فات'
+    : !CAN_NOTIFY ? 'نرتبه أول، والتذكير قبله ما يوصل من المتصفح'
     : at === null ? 'ما بنذكرك'
       : at > now ? `بنذكرك ${formatWhen(at)}`
         : 'وقت التذكير فات';
@@ -50,10 +52,10 @@ export function DeadlineField({ deadline, remind, onChange, onRemindChange }: {
         onMinus={() => onChange(shiftTime(deadline, -1, now))} onPlus={() => onChange(shiftTime(deadline, 1, now))}
       />
       <View style={[S.row, { gap: 6 }]}>
-        <Text style={[S.sub, passed && { color: C.bad, fontWeight: '600' }]}>{status} ·</Text>
-        <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }} hitSlop={8} onPress={() => setChoosing(!choosing)}>
+        <Text style={[S.sub, passed && { color: C.bad, fontWeight: '600' }]}>{status}{CAN_NOTIFY ? ' ·' : ''}</Text>
+        {CAN_NOTIFY && <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }} hitSlop={8} onPress={() => setChoosing(!choosing)}>
           <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>تغيير</Text>
-        </Pressable>
+        </Pressable>}
       </View>
       {choosing && (
         <Chips>

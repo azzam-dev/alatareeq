@@ -34,6 +34,8 @@ export function useBrandCheck() {
   return { check, ask, reset };
 }
 
+const branches = (n: number) => (n === 2 ? 'فرعين' : n <= 10 ? `${n} فروع` : `${n} فرع`);
+
 export function BrandAsk({ check, onYes, onNo, onRetry }: {
   check: Check;
   onYes: (t: BrandTarget) => void;
@@ -46,7 +48,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
     return (
       <View style={S.card}>
         <Text style={S.h2}>تقصد: {o.target.label}؟</Text>
-        {o.where && <Text style={S.sub}>{o.count > 1 ? `لقينا ${o.count} فروع، أقربها: ${o.where}` : o.where}</Text>}
+        {o.where && <Text style={S.sub}>{o.count > 1 ? `لقينا ${branches(o.count)}، أقربها: ${o.where}` : o.where}</Text>}
         <View style={S.row}>
           <Btn title="نعم" kind="primary" onPress={() => onYes(o.target)} flex />
           <Btn title="لا" onPress={onNo} flex />

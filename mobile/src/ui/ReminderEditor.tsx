@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
-import { targetLabel } from '../../../src/core/compose';
+import { errandTitle, targetLabel } from '../../../src/core/compose';
 import { cleanTitle, joinItems, splitItems } from '../../../src/core/items';
 import { learnFromEdit } from '../../../src/core/learned';
 import { alertNote, isSilent } from '../../../src/core/placeSource';
 import { categoriesFor } from '../../../src/core/reminderInput';
 import type { Priority, Reminder, RemindBefore, SpecificPlace, Target } from '../../../src/core/types';
+import { savedName } from '../../../src/core/readableName';
 import { confirmDelete, openPlaceInGoogleMaps } from '../services/device';
 import { store, uid } from '../state/store';
 import { BrandField } from './BrandField';
@@ -66,7 +67,7 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
   const save = () => {
     if (!target) return;
     const base = {
-      title: cleanTitle(title) || targetLabel(target),
+      title: cleanTitle(title) || errandTitle(target),
       trigger: 'pass' as const,
       target,
       notBefore: draft.notBefore,
@@ -105,7 +106,7 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
           {draft.donePlace && (
             <View style={[S.card, { backgroundColor: C.brandSoft, borderColor: 'transparent' }]}>
               <Text style={S.sub}>خلّصته من{draft.doneAt ? ` · ${formatWhen(draft.doneAt)}` : ''}</Text>
-              <Text style={[S.h2, { fontSize: 20 }]}>{draft.donePlace.name}</Text>
+              <Text style={[S.h2, { fontSize: 20 }]}>{savedName(draft.donePlace.name)}</Text>
               {placeBranch(draft.donePlace) && <Text style={[S.text, { fontWeight: '600' }]}>فرع {placeBranch(draft.donePlace)}</Text>}
               <Btn title="افتح في خرائط Google" kind="primary"
                 onPress={() => openPlaceInGoogleMaps({ ...draft.donePlace!, branch: placeBranch(draft.donePlace!) })} />

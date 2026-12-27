@@ -188,6 +188,17 @@ export const tripLog = {
     save();
   },
 
+  /** «احذف كل بياناتي»: المشوار الشغال والمحفوظة واللي تنتظر الرفع، والتسجيل يرجع مطفي */
+  clear() {
+    cur = null;
+    history = [];
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    for (const k of [CURRENT_KEY, PENDING_KEY, HISTORY_KEY]) AsyncStorage.removeItem(k).catch(() => undefined);
+    setTripLogOn(false);
+    changed(true);
+  },
+
   /** نهاية المشوار: نرفعه، ولو ما نفع يبقى وينرفع بعدين */
   finish(t: number) {
     if (!cur) return;

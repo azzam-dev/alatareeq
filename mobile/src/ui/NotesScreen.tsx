@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { countReminders } from '../../../src/core/doneGroups';
 import { namesLine, notesList, type NotesView } from '../../../src/core/notesView';
 import type { Priority, Reminder } from '../../../src/core/types';
+import { dots } from '../../../src/core/readableName';
 import { isMoving, useEngine } from '../services/engine';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
@@ -246,7 +247,7 @@ function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => 
         </View>
         {r.notFoundAt && (
           <Text style={[S.sub, { color: C.warn, fontWeight: '600' }]}>
-            ما حصلته في {placeWithBranch(r.notFoundAt.place)} · {formatWhen(r.notFoundAt.at)}
+            ما حصلته في {dots(placeWithBranch(r.notFoundAt.place), formatWhen(r.notFoundAt.at))}
           </Text>
         )}
         <Text style={[S.sub, overdue && { color: C.bad, fontWeight: '600' }]}>

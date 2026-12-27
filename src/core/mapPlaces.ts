@@ -1,4 +1,5 @@
 import type { LatLon } from './geo';
+import { readableName } from './readableName';
 
 /**
  * محلات ومعالم خريطة الاختيار من بلاط OpenFreeMap المتجهي (مخطط OpenMapTiles، طبقة `poi`). نقرا النقاط اللي لها اسم بس، والباقي نتخطاه.
@@ -137,13 +138,14 @@ function readLayer(r: Reader, t: TileId): MapPlace[] {
     if (type !== 1 || geo.length < 3) continue;
     const p: Record<string, string | number | null> = {};
     for (let i = 0; i + 1 < tags.length; i += 2) p[keys[tags[i]]] = values[tags[i + 1]];
-    const title = p['name:ar'] ?? p['name:nonlatin'] ?? p.name;
+    const names = [p['name:ar'], p['name:nonlatin'], p.name, p['name:latin'], p['name:en']].filter(Boolean).map(String);
     const cls = String(p.class ?? ''); const sub = String(p.subclass ?? '');
-    if (!title || SKIP.has(cls) || SKIP.has(sub)) continue;
+    if (!names.length || SKIP.has(cls) || SKIP.has(sub)) continue;
     const kind = KINDS[sub] ?? KINDS[cls];
     const x = (t.x + zigzag(geo[1]) / extent) / 2 ** t.z; const y = (t.y + zigzag(geo[2]) / extent) / 2 ** t.z;
     out.push({
-      name: String(title).trim(), emoji: kind?.[0] ?? '📌', kind: kind?.[1] ?? '',
+      // اسم بلغة ما تنقرا: الاسم الثاني لو له، وإلا نوعه
+      name: names.map(readableName).find(Boolean) ?? kind?.[1] ?? 'مكان', emoji: kind?.[0] ?? '📌', kind: kind?.[1] ?? '',
       rank: (Number(p.rank) || 99) + (MAJOR.has(sub) || MAJOR.has(cls) ? -1000 : MINOR.has(sub) || MINOR.has(cls) ? 500 : 0),
       lat: (Math.atan(Math.sinh(Math.PI * (1 - 2 * y))) * 180) / Math.PI, lon: x * 360 - 180,
     });

@@ -289,6 +289,14 @@ class BrandPlaces {
     } catch { /* تخزين تالف: نبدأ فاضي */ }
   }
 
+  /** «احذف كل بياناتي»: المحلات اللي كتبت أسماءها */
+  forget() {
+    clearTimeout(this.saveTimer);
+    this.entries.clear();
+    this.rebuild();
+    AsyncStorage.removeItem(STORE_KEY).catch(() => undefined);
+  }
+
   private save() {
     clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {

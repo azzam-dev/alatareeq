@@ -18,7 +18,10 @@ const ALL_KEY = 'alatareeq:closed:all';
 const REFRESH_MS = 6 * 3_600_000;
 
 export interface MyReport {
+  /** اسمه عند المصدر، للمطابقة */
   name: string;
+  /** اللي انعرض له وقت البلاغ («بقالة» لو اسمه ما ينقرا) */
+  title?: string;
   at: number;
   /** وصل السيرفر (وإلا نحاول مرة ثانية)، أو ما ينرسل أصلًا (من بعيد) */
   sent: boolean;
@@ -113,11 +116,11 @@ export function isClosed(p: PlaceRef): boolean {
 }
 
 /** onSite: الجوال عند المحل (يحسبها المحرك من الموقع الحقيقي)، فالبلاغ يشيله عند الكل */
-export function reportClosed(p: PlaceRef, onSite: boolean) {
+export function reportClosed(p: PlaceRef, onSite: boolean, title?: string) {
   const { id, name, lat, lon } = p;
   if (mine[id]) return;
   const send = shared(id) && onSite;
-  mine = { ...mine, [id]: { name, lat, lon, onSite, at: Date.now(), sent: !send } };
+  mine = { ...mine, [id]: { name, title, lat, lon, onSite, at: Date.now(), sent: !send } };
   saveMine();
   emit();
   if (!send) return;
@@ -136,6 +139,13 @@ export function undoClosed(id: string) {
   saveMine();
   emit();
   if (shared(id)) void deviceId().then((device) => call({ action: 'undo', placeId: id, device })).then(() => refreshAll());
+}
+
+/** «احذف كل بياناتي»: تبليغاتك تنمسح من الجوال، واللي وصل السيرفر يبقى للكل */
+export function forgetMine() {
+  mine = {};
+  AsyncStorage.removeItem(MINE_KEY).catch(() => undefined);
+  emit();
 }
 
 /** تبليغاتك (للإعدادات). `mine` كائن جديد مع كل تغيير */

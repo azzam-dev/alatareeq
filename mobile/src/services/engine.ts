@@ -25,6 +25,7 @@ import { announce, dismissNotification, dismissStaleNotifications, notify, openI
 import { brandPlaces } from './brandPlaces';
 import { tilePlaces } from './places';
 import { RoutePlayer } from './routePlayer';
+import { dots, readableName } from '../../../src/core/readableName';
 import { isClosed, reportClosed } from './closedPlaces';
 import { tripLog } from './tripLog';
 import { keepScreenOn } from './webDrive';
@@ -335,6 +336,14 @@ class Engine {
     this.kin.reset();
   }
 
+  /** «احذف كل بياناتي»: المشوار الشغال ما ينحفظ ولا يرتفع، والأسئلة اللي تنتظر تنمسح */
+  forget() {
+    tripLog.clear();
+    this.asks = [];
+    for (const a of this.alerts.splice(0)) if (a.notifId) void dismissNotification(a.notifId);
+    this.stop();
+  }
+
   stop() {
     this.stopSource();
     if (this.modes.forceEnd() && this.trip) this.finishTrip();
@@ -601,7 +610,7 @@ class Engine {
     a.notifId = DRIVE_NOTIFICATION;
     this.alerts.push(a);
     announce(this.settings(), spoken);
-    void notify({ alertId: a.id, identifier: a.notifId, title: `${a.label ? `${a.label}: ` : ''}${a.title}${a.distanceText ? ` · ${a.distanceText}` : ''}`, body: a.sub, category: a.kind });
+    void notify({ alertId: a.id, identifier: a.notifId, title: `${a.label ? `${a.label}: ` : ''}${dots(a.title, a.distanceText)}`, body: a.sub, category: a.kind });
     this.emit();
   }
 
@@ -649,7 +658,7 @@ class Engine {
         // وفي الحالتين الأغراض تنبه عند غيره
         if (a.place) {
           this.hiddenPlaces.add(a.place.id);
-          if (action === 'closed') reportClosed(a.place, this.atPlace(a.place));
+          if (action === 'closed') reportClosed(a.place, this.atPlace(a.place), a.title);
         }
         // «أقرب بديل» ما انحسب من حد المشوار، فما يرجع منه شي
         if (trip && c?.alertId === alertId) onWrongPlace(trip, ids, action === 'closed');
@@ -705,7 +714,7 @@ class Engine {
     const p = store.get().pendingGo;
     if (!p) return;
     if (closed) {
-      reportClosed(p.place, this.atPlace(p.place));
+      reportClosed({ ...p.place, name: p.place.original ?? p.place.name }, this.atPlace(p.place), p.place.name);
       tripLog.event(this.engineNow(), 'closed', `بلّغت إن ${p.place.name} مقفل`);
     }
     const now = Date.now();
@@ -772,8 +781,10 @@ function isReply(action: string): action is Reply {
   return ['go', 'notHere', 'later', 'done', 'closed'].includes(action);
 }
 
+/** المعروض اسمه المقروء، والأصلي يبقى معه لو تغيّر */
 function specificOf(p: Place, title: string): SpecificPlace {
-  return { id: p.id, name: title, lat: p.lat, lon: p.lon, branch: p.branch };
+  const hidden = !!p.name && readableName(p.name) !== p.name.trim();
+  return { id: p.id, name: title, lat: p.lat, lon: p.lon, branch: p.branch, ...(hidden ? { original: p.name } : {}) };
 }
 
 /** الأماكن الناقصة حول طريقك: الفئات بطلب واحد لكل مربع (الأكثر استخدامًا أول)، وكل براند باسمه لحاله */

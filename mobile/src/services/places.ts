@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { knownBrandsOf } from '../../../src/core/brandMatch';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import { GOOGLE_TTL_DAYS } from '../../../src/core/googlePlaces';
+import { rightlyLabeled } from '../../../src/core/mislabeled';
 import { mergeTilePlaces, tileOf, tilesAhead, type TilePlace } from '../../../src/core/placeTiles';
 import type { CategoryId, Place, SpecificPlace } from '../../../src/core/types';
 import { brandPlaces } from './brandPlaces';
@@ -96,7 +97,7 @@ class TilePlaces implements PlacesSource {
         else missing.add(t);
       }
     }
-    return { places: mergeTilePlaces(found, knownBrandsOf), missing };
+    return { places: mergeTilePlaces(rightlyLabeled(found), knownBrandsOf), missing };
   }
 
   /** يقرأ الناقص من جدول `google_tiles` مباشرة: ما يصرف من طلبات Google أبد. `false` = بدون نت */
@@ -178,7 +179,7 @@ class TilePlaces implements PlacesSource {
       const oldest = [...this.entries.entries()].sort((a, b) => a[1].at - b[1].at).slice(0, this.entries.size - MAX_ENTRIES);
       for (const [k] of oldest) this.entries.delete(k);
     }
-    this.merged = mergeTilePlaces([...this.entries.values()].flatMap((e) => e.places), knownBrandsOf);
+    this.merged = mergeTilePlaces(rightlyLabeled([...this.entries.values()].flatMap((e) => e.places)), knownBrandsOf);
   }
 
   private async load() {
@@ -190,6 +191,15 @@ class TilePlaces implements PlacesSource {
       for (const [k, e] of saved) if (now - e.at <= TTL_MS && !this.entries.has(k)) this.entries.set(k, e);
       this.rebuild();
     } catch { /* تخزين تالف: نبدأ فاضي */ }
+  }
+
+  /** «احذف كل بياناتي»: المناطق اللي مريت فيها. جدول السيرفر يرجّعها بدون طلب Google */
+  forget() {
+    clearTimeout(this.saveTimer);
+    this.entries.clear();
+    this.remote.clear();
+    this.rebuild();
+    AsyncStorage.removeItem(STORE_KEY).catch(() => undefined);
   }
 
   private save() {

@@ -4,6 +4,7 @@ import { formatDetour, formatDistance, formatMinutes, itemsText, placeTitle, tar
 import { ENOUGH_OPTIONS, MAX_STOPS_BROWSER, type Ahead } from '../../../src/core/tripPlan';
 import type { RouteTime } from '../../../src/core/googleRoutes';
 import type { Place } from '../../../src/core/types';
+import { dots, tellApart } from '../../../src/core/readableName';
 import { copyLink, openRoute } from '../services/device';
 import { planner, usePlan, type NeedOptions, type PlanState, type RouteChoice } from '../services/planner';
 import { emojiOf } from '../services/tripDetails';
@@ -15,7 +16,7 @@ import { PointSheet } from './PointSheet';
 import { Text } from './Text';
 import { C, ROW, S } from './theme';
 
-const nameOf = (p: Place) => (p.branch ? `${placeTitle(p)} · ${p.branch}` : placeTitle(p));
+const nameOf = (p: Place) => dots(placeTitle(p), p.branch);
 
 /**
  * «رايح لوجهة»: وين رايح ← «الطرق» (كل طريق ووقته ومحلاته، ويختار واحد) و«المحلات والخريطة» (يعدّل محلات طريقه) ← خرائط Google بنقاط
@@ -164,7 +165,9 @@ function Routes({ plan, onEdit }: { plan: PlanState; onEdit: () => void }) {
   const old = routes.some((r) => !r.time || r.stale);
   // الأسرع بوقت Google لو وصل لكل الطرق، ولو ما وصل ما نقول «الأسرع»
   const secs = routes.map((r) => (r.time && !r.stale ? r.time.sec : null));
-  const fastest = routes.length > 1 && secs.every((s) => s !== null) ? secs.indexOf(Math.min(...(secs as number[]))) : -1;
+  const best = secs.every((s) => s !== null) ? Math.min(...(secs as number[])) : -1;
+  // ونفس الدقايق المكتوبة (8 و8) ما نقول واحد منها أسرع
+  const fastest = routes.length > 1 && secs.filter((s) => s !== null && formatMinutes(s) === formatMinutes(best)).length === 1 ? secs.indexOf(best) : -1;
   const most = Math.max(...routes.map((r) => r.stops.length));
   const onlyMost = routes.filter((r) => r.stops.length === most).length === 1;
   return (
@@ -254,7 +257,7 @@ function Summary({ plan }: { plan: PlanState }) {
       <Text style={[S.text, { fontWeight: '700' }]}>{roadName(r, plan.active)} · {formatDistance((plan.via && !plan.via.rough ? plan.via : plan.base!).distance)}</Text>
       {plan.via?.rough && <Text style={S.sub}>الخط تقريبي، والرابط يشتغل.</Text>}
       {plan.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاتك. بدّل واحد منها عشان يكون الطريق كله قدامك.</Text>}
-      {plan.stops.length > 0 && <Text style={S.sub}>{plan.stops.map((s, i) => `${i + 1}. ${placeTitle(s.place)}`).join('  ←  ')}  ←  وجهتك</Text>}
+      {plan.stops.length > 0 && <Text style={S.sub}>{plan.stops.map((s, i) => `${i + 1}. ${placeTitle(s.place)}`).join(' \u200F ←  ')}{' \u200F ←  '}وجهتك</Text>}
       <Text style={S.sub}>الدقايق جنب كل محل: كم يزيد لحاله، بدون زحمة.</Text>
     </View>
   );
@@ -268,6 +271,8 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
   // المختار يبقى ظاهر حتى لو ترتيبه صار بعيد
   const chosen = picked && options.find((o) => o.place.id === picked.id);
   const shown = chosen && !first.includes(chosen) ? [chosen, ...first] : first;
+  // بقالتين اسمهم ما ينقرا: «بقالة (1)» و«بقالة (2)»
+  const names = tellApart(shown.map((o) => nameOf(o.place)));
   return (
     <View style={S.card}>
       <View>
@@ -280,8 +285,8 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
         <Text style={S.sub}>{busy ? 'ندوّر…'
           : out.length ? 'ما فيه محل قدامك بدون ديورة وبدون تأخير واجد.'
             : 'ما لقينا محل قدامك على الطريق في اللي فحصناه.'}</Text>
-      ) : shown.map((o) => (
-        <OptionRow key={o.place.id} option={o} on={picked?.id === o.place.id} onPress={() => planner.toggle(need.key, o.place)} />
+      ) : shown.map((o, i) => (
+        <OptionRow key={o.place.id} option={o} name={names[i]} on={picked?.id === o.place.id} onPress={() => planner.toggle(need.key, o.place)} />
       ))}
       {!all && options.length > first.length && (
         <Pressable accessibilityRole="button" onPress={() => setAll(true)} hitSlop={8}>
@@ -300,15 +305,15 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
   );
 }
 
-function OptionRow({ option: o, on, onPress }: { option: Ahead; on: boolean; onPress: () => void }) {
+function OptionRow({ option: o, name, on, onPress }: { option: Ahead; name: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable
-      accessibilityRole="radio" aria-checked={on} accessibilityLabel={nameOf(o.place)} onPress={onPress}
+      accessibilityRole="radio" aria-checked={on} accessibilityLabel={name} onPress={onPress}
       style={({ pressed }) => [styles.option, on && styles.optionOn, pressed && { opacity: 0.7 }]}
     >
       <View style={[styles.radio, on && styles.radioOn]}>{on && <Text style={styles.tick}>✓</Text>}</View>
       <View style={{ flex: 1 }}>
-        <Text style={[S.text, { fontWeight: '600' }]} numberOfLines={1}>{nameOf(o.place)}</Text>
+        <Text style={[S.text, { fontWeight: '600' }]} numberOfLines={1}>{name}</Text>
         <Text style={S.sub}>بعد {formatDistance(o.alongM)} من البداية · {o.drive.extraSec < 45 ? 'على طريقك' : formatDetour(o.drive.extraSec)}{o.drive.turnsBack ? ' · يرجّعك عن طريقك' : ''}</Text>
       </View>
     </Pressable>

@@ -3,6 +3,7 @@ import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-nat
 import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
 import type { MapPlace } from '../../../src/core/mapPlaces';
+import { dots, tellApart } from '../../../src/core/readableName';
 import { engine } from '../services/engine';
 import { placesIn } from '../services/mapPlaces';
 import { searchPoint, type PlanPoint } from '../services/planner';
@@ -108,7 +109,7 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
               {busy ? <ActivityIndicator color={C.brand} /> : <Text style={styles.iconText}>🔍</Text>}
             </Pressable>
           </View>
-          {onHere && !picked && <View style={{ alignSelf: 'flex-end' }}><Btn title="◎ موقعي الحالي" onPress={onHere} /></View>}
+          {onHere && !picked && <View style={styles.here}><Btn title="◎ موقعي الحالي" onPress={onHere} /></View>}
           {note && <Text style={S.note} accessibilityRole="alert">{note}</Text>}
           {failed && <Text style={S.note} accessibilityRole="alert">الخريطة ما فتحت. تأكد من النت، أو ابحث بالاسم فوق.</Text>}
         </View>
@@ -126,7 +127,7 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
             </>
           ) : failed && pins.length ? (
             // بدون خريطة: النتايج قائمة
-            pins.slice(0, 5).map((p, i) => <Btn key={`${p.lat},${p.lon},${i}`} title={p.sub ? `${p.name} · ${p.sub}` : p.name} onPress={() => setPicked(p)} />)
+            tellApart(pins.slice(0, 5).map((p) => dots(p.name, p.sub))).map((name, i) => <Btn key={`${i}-${name}`} title={name} onPress={() => setPicked(pins[i])} />)
           ) : (
             <Text style={S.sub}>{hint}</Text>
           )}
@@ -146,6 +147,8 @@ const styles = StyleSheet.create({
   // ١٦ عشان Safari ما يقرّب الصفحة لحاله
   input: { flex: 1, minWidth: 0, fontSize: 16, color: C.ink, paddingVertical: 13, textAlign: 'right', writingDirection: 'rtl' },
   icon: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  // فوق الخريطة: بدون لون كان كلامه يضيع مع أسماء الشوارع
+  here: { alignSelf: 'flex-end', backgroundColor: C.card, borderRadius: 10 },
   iconText: { fontSize: 18, color: C.ink },
   wait: { position: 'absolute', top: '45%', alignSelf: 'center' },
   bottom: { padding: 16, paddingBottom: 28, gap: 10, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },

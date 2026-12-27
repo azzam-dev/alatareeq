@@ -52,7 +52,8 @@ function placeHint(toks: Tok[], i: number): number {
 }
 
 export function isStop(t: string): boolean {
-  return has(TASK_VERBS, t) || has(CONNECTORS, t) || has(COMMANDS, t) || has(CONDITIONALS, t) ||
+  // «البنك وأسدد القرض»: الفعل بعد واو يبدأ مهمة ثانية، مو من اسم المحل
+  return has(TASK_VERBS, t) || (t.startsWith('و') && has(TASK_VERBS, t.slice(1))) || has(CONNECTORS, t) || has(COMMANDS, t) || has(CONDITIONALS, t) ||
     t === 'الساعه' || t === 'بكره' || t === 'بعد' || t === 'قبل' || t === 'اليوم' || t === 'الليله';
 }
 
@@ -104,6 +105,9 @@ function placeAt(toks: Tok[], i: number, allowFree: boolean): PlaceHit | null {
     words.push(k++);
   }
   if (!words.length) return null;
+  // «وأنا راجع من الدوام»: مو اسم محل
+  const first = toks[start + (has(PREPS, toks[start].norm) && words.length > 1 ? 1 : 0)].norm;
+  if (stems(first).some((s) => NOT_STORES.has(s))) return null;
   const label = toks.slice(start, k).map((t) => t.orig.replace(/[،,.؟?!]+$/, '')).join(' ');
   return { target: { kind: 'brand', brandId: `name:${label}`, label }, match: { start: i, end: k + placeHint(toks, k) } };
 }
@@ -202,8 +206,13 @@ export function parseReminder(text: string, now: Date = new Date()): ParsedRemin
     const route = matchPhraseAt(toks, i, ROUTE_PHRASES);
     if (route) {
       trigger = 'pass';
-      use(route.start, route.end);
-      placeFrom = route.end;
+      let p = route.end;
+      // «وأنا راجع أمر المغسلة»، «وأنا راجع من الدوام»: الفعل وحرف الجر مو من اسم المحل، و«الدوام» مو محل
+      p = (matchPhraseAt(toks, p, PASS_VERBS) ?? matchPhraseAt(toks, p, ARRIVE_VERBS))?.end ?? p;
+      while (p < toks.length && has(PREPS, n(p))) p++;
+      if (p < toks.length && stems(n(p)).some((s) => NOT_STORES.has(s))) p++;
+      else placeFrom = p;
+      use(route.start, p);
       continue;
     }
     // «إذا مريت» / «لما أوصل» / «أول ما أوصل» / «عند وصولي»

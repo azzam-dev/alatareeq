@@ -42,12 +42,16 @@ export function classifyPlace(tags: Record<string, string>): { categories: Categ
 
 const BRAND_RES = new Map(CATEGORIES.map((c) => [c.id, BRANDS.filter((b) => b.category === c.id).map((b) => new RegExp(b.osmRegex, 'i'))]));
 
+const namedAs = (name: string, c: CategoryDef) =>
+  nameMentions([name], [...c.words, ...c.nameWords]) || BRAND_RES.get(c.id)!.some((re) => re.test(name));
+
 function kindDef(place: Place): { category: CategoryDef; label: string } | undefined {
   for (const c of CATEGORIES) {
     const hit = c.osm.find(([k, v]) => place.kind === `${k}=${v}`);
     if (hit) return { category: c, label: hit[2] };
   }
-  const id = place.categories[0];
+  // محل له كذا فئة: اللي اسمه يدل عليها أول («مكتبة جرير» مكتبة، مو «إلكترونيات · مكتبة جرير»)
+  const id = place.categories.find((x) => place.name && CATEGORY_BY_ID[x] && namedAs(place.name, CATEGORY_BY_ID[x])) ?? place.categories[0];
   return id ? { category: CATEGORY_BY_ID[id], label: CATEGORY_BY_ID[id].label } : undefined;
 }
 
@@ -55,8 +59,5 @@ function kindDef(place: Place): { category: CategoryDef; label: string } | undef
 export function placeKind(place: Place): { label: string; named: boolean } | undefined {
   const def = kindDef(place);
   if (!def) return undefined;
-  const c = def.category;
-  const named = !!place.name && (
-    nameMentions([place.name], [...c.words, ...c.nameWords]) || BRAND_RES.get(c.id)!.some((re) => re.test(place.name)));
-  return { label: def.label, named };
+  return { label: def.label, named: !!place.name && namedAs(place.name, def.category) };
 }

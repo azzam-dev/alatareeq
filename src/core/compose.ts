@@ -1,9 +1,11 @@
 import { BRAND_BY_ID, CATEGORY_BY_ID } from './lexicon';
 import { placeKind } from './placeKind';
+import { readableName } from './readableName';
 import type { Place, Reminder, Settings, SuppressReason, Target } from './types';
 
 export function formatDistance(m: number): string {
-  if (m < 1000) return `${Math.max(50, Math.round(m / 50) * 50)} م`;
+  // 975 م وفوق تتقرب لـ1000، فتنقال «1 كم»
+  if (m < 975) return `${Math.max(50, Math.round(m / 50) * 50)} م`;
   return `${(m / 1000).toFixed(m < 10_000 ? 1 : 0).replace(/\.0$/, '')} كم`;
 }
 
@@ -38,11 +40,30 @@ export function targetLabel(t: Target | null): string {
   }
 }
 
-/** اسم المكان للعرض، مع نوعه قبله لو الاسم ما يدل عليه: «سوبرماركت · الرماية» */
+/** عنوان مشوار بدون غرض («أمر المغسلة»): «مغسلة»، وتحته «أي مغسلة» */
+export function errandTitle(t: Target | null): string {
+  if (t?.kind === 'category' && t.categories.length === 1) return CATEGORY_BY_ID[t.categories[0]].label;
+  if (t?.kind === 'brand') return BRAND_BY_ID[t.brandId]?.label ?? t.label;
+  return targetLabel(t);
+}
+
+/** اسم المكان اللي ينعرض: المقروء منه (`readableName.ts`). محل اختاره المستخدم بنفسه يبقى باسمه، ولو كتب اسمه فالاسم اللي كتبه */
+function shownName(place: Place): string | undefined {
+  if (place.id.startsWith('sp:')) return place.name || undefined;
+  return readableName(place.name) ?? place.brands.find((b) => b.startsWith('name:'))?.slice(5);
+}
+
+/** اسم المكان للعرض، مع نوعه قبله لو الاسم ما يدل عليه: «سوبرماركت · الرماية». ولو اسمه بلغة ما تنقرا فنوعه بس: «بقالة» */
 export function placeTitle(place: Place, sep = ' · '): string {
-  const kind = placeKind(place);
-  if (!place.name) return kind?.label ?? 'مكان';
-  return !kind || kind.named ? place.name : `${kind.label}${sep}${place.name}`;
+  const name = shownName(place);
+  const kind = placeKind(name === place.name ? place : { ...place, name: name ?? '' });
+  if (!name) return kind?.label ?? 'مكان';
+  return !kind || kind.named ? name : `${kind.label}${sep}${name}`;
+}
+
+/** متر أو كيلو للنطق */
+function spokenDistance(m: number): string {
+  return m < 975 ? `${Math.max(50, Math.round(m / 50) * 50)} متر` : `${(m / 1000).toFixed(1).replace(/\.0$/, '')} كيلو`;
 }
 
 /** `at`: اسم المحل اللي يخص السبب («نبهناك عند…») */
@@ -82,7 +103,7 @@ export function driveAlert(place: Place, distance: number, detourSeconds: number
   const [brand] = brands;
   const named = brands.size === 1 ? brand : null;
   const slow = detourSeconds >= 45;
-  const dist = distance < 1000 ? `${Math.round(distance / 50) * 50} متر` : `${(distance / 1000).toFixed(1).replace(/\.0$/, '')} كيلو`;
+  const dist = spokenDistance(distance);
   return {
     title: named ?? placeTitle(place),
     sub: [itemsText(rs), ...(slow ? [formatDetour(detourSeconds)] : [])].join(' · '),
@@ -92,7 +113,7 @@ export function driveAlert(place: Place, distance: number, detourSeconds: number
 
 /** نص مختصر للنطق أثناء القيادة */
 export function spokenAlert(place: Place, distance: number, detourSeconds: number, rs: Reminder[]): string {
-  const dist = distance < 1000 ? `${Math.round(distance / 50) * 50} متر` : `${(distance / 1000).toFixed(1)} كيلو`;
+  const dist = spokenDistance(distance);
   const detour = detourSeconds < 45 ? 'تحويلة بسيطة' : `تحويلة ${formatMinutes(detourSeconds)}`;
   return `${placeTitle(place, ' ')} بعد ${dist}، ${detour}. عندك: ${itemsText(rs, 2)}`;
 }

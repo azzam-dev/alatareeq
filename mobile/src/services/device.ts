@@ -28,6 +28,9 @@ export function showNotice(title: string, message: string) {
 
 // ——— الإشعارات ———
 
+/** `expo-notifications` لـ iPhone وAndroid بس: في نسخة المتصفح ما يوصل إشعار أبد، فما نطلب إذنه ولا نوعد فيه */
+export const CAN_NOTIFY = Platform.OS !== 'web';
+
 type ActionHandler = (alertId: string, action: string) => void;
 
 /** أزرار كل نوع تنبيه (نفس أزرار بطاقة التنبيه داخل التطبيق) */
@@ -178,7 +181,7 @@ function speak(text: string) {
 
 /** زر «جرّب الصوت»: نفس صوت التنبيه، حتى لو «اقرأ التنبيه بصوت» مطفي */
 export function testVoice() {
-  try { speak('أسواق التميمي بعد ٧٠٠ متر، تحويلة دقيقتين. حليب'); } catch { /* تجاهل */ }
+  try { speak('أسواق التميمي بعد 700 متر، تحويلة دقيقتين. حليب'); } catch { /* تجاهل */ }
 }
 
 export function announce(s: Settings, spoken: string | null) {
@@ -235,10 +238,10 @@ export async function copyLink(url: string): Promise<boolean> {
  * والاسم لحاله ممكن يفتح فرع ثاني. المدينة من الإحداثيات (`cityOf`) لأن أماكن TomTom فيها الحي بس.
  * الدقيق ١٠٠٪ يجي مع رقم المكان من Google Places.
  */
-export function openPlaceInGoogleMaps(p: LatLon & { name: string; branch?: string }) {
+export function openPlaceInGoogleMaps(p: LatLon & { name: string; original?: string; branch?: string }) {
   const ll = `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
   // العنوان المعروض فيه النوع قبل الاسم («صيدلية · كنوز»)، والبحث يبي الاسم بس، ومعه الفرع يضيّق الفروع
-  const name = p.name.split(' · ').pop()?.trim() ?? '';
+  const name = p.original ?? p.name.split(' · ').pop()?.trim() ?? '';
   const city = cityOf(p);
   const q = encodeURIComponent([name, p.branch, city !== p.branch ? city : undefined].filter(Boolean).join(' '));
   const web = name

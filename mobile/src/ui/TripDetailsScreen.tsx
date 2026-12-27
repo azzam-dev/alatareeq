@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
-import { formatDistance } from '../../../src/core/compose';
+import { formatDistance, placeTitle } from '../../../src/core/compose';
 import { distanceM } from '../../../src/core/geo';
 import type { Settings } from '../../../src/core/types';
+import { DOT, dots } from '../../../src/core/readableName';
 import { useEngine, type EngineStatus } from '../services/engine';
 import { candText, emojiOf, fetchTileRows, liveMap, summarize, type TileRow } from '../services/tripDetails';
 import { useTripLogs, useTripLogOn, type TripLog } from '../services/tripLog';
@@ -121,7 +122,7 @@ export function TripDetailsScreen({ onBack }: { onBack: () => void }) {
                 <View style={S.card}>
                   {view.alerts.length === 0 ? <Text style={S.sub}>ما جاك تنبيه.</Text> : view.alerts.map((a) => (
                     <Pressable key={a.t} accessibilityRole="button" onPress={() => goTo(a.placeId)} style={{ gap: 2 }}>
-                      <Text style={S.text}><Text style={{ fontWeight: '700' }}>{formatClock(a.t)} {a.title}</Text> · {a.items}</Text>
+                      <Text style={S.text}><Text style={{ fontWeight: '700' }}>{formatClock(a.t)} {a.title}</Text>{DOT}{a.items}</Text>
                       <Text style={S.sub}>ردك: {a.answer}</Text>
                     </Pressable>
                   ))}
@@ -181,7 +182,7 @@ function LiveList({ st, settings, alertedIds, onPick }: {
         {cands.length === 0 ? (
           <Text style={S.sub}>
             {`ما فيه محل يناسبك قدامك وأقرب من ${formatDistance(settings.outerRingM)}.`}
-            {nearest && me ? ` أقرب واحد حولك: ${nearest.name || 'محل'} · ${formatDistance(distanceM(me, nearest))}.` : ' وما فيه محل يناسب تذاكيرك حولك (٤ كم).'}
+            {nearest && me ? ` أقرب واحد حولك: ${dots(placeTitle(nearest), formatDistance(distanceM(me, nearest)))}.` : ' وما فيه محل يناسب تذاكيرك حولك (4 كم).'}
           </Text>
         ) : cands.map((c) => {
           const alerted = alertedIds.has(c.id) || c.status === 'alerted';
@@ -189,7 +190,7 @@ function LiveList({ st, settings, alertedIds, onPick }: {
           return (
             <Pressable key={c.id} accessibilityRole="button" onPress={() => onPick(c.id)} style={{ gap: 2 }}>
               <Text style={S.text}>
-                <Text style={{ fontWeight: '700' }}>{emojiOf(c.categories)} {c.name}</Text> · {formatDistance(c.distance)}
+                <Text style={{ fontWeight: '700' }}>{emojiOf(c.categories)} {c.name}</Text>{DOT}{formatDistance(c.distance)}
               </Text>
               <Text style={[S.sub, { color }]}>{candText(c, alerted)}</Text>
               {c.titles.length > 0 && <Text style={S.sub}>عندك: {c.titles.join('، ')}</Text>}
