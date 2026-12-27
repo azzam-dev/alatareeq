@@ -1,4 +1,5 @@
 // منسوخ من src/core/googlePlaces.ts بـ npm run functions. لا تعدّله هنا
+import { isGroceryName } from './groceryName.ts';
 import { inTile, TILE_SEARCH_RADIUS_M, tileCenter, type TilePlace } from './placeTiles.ts';
 import type { CategoryId } from './types.ts';
 
@@ -101,9 +102,21 @@ export function categoriesOfTypes(types: string[]): CategoryId[] {
     .map(([id]) => id);
 }
 
-/** أنواع Google لسؤال عن فئات (بدون تكرار) */
-export function googleTypesFor(categories: CategoryId[]): string[] {
-  return [...new Set(categories.flatMap((c) => GOOGLE_TYPES[c] ?? []))];
+/** فئات المكان من أنواعه، والبقالة من اسمه كمان (`groceryName.ts`) */
+function categoriesOf(types: string[], name: string): CategoryId[] {
+  const list = categoriesOfTypes(types);
+  return !list.includes('grocery') && isGroceryName(name) ? [...list, 'grocery'] : list;
+}
+
+/**
+ * نوع غلط نسأل عنه مع الفئة، ومن رده ما ناخذ إلا اللي اسمه يقول إنه منها: بقالات نوعها «مول». في نفس الطلب، فما يزيد طلب.
+ * «مكتب شركة» و«مستودع» لا: أغلبها موزعين، وتاخذ من الـ٢٠ نتيجة.
+ */
+const MISTYPED: Partial<Record<CategoryId, string[]>> = { grocery: ['shopping_mall'] };
+
+/** أنواع Google لسؤال عن فئات (بدون تكرار). `exact` = أنواع الفئة نفسها بس (الطلب الثاني لمنطقة مزحومة) */
+export function googleTypesFor(categories: CategoryId[], exact = false): string[] {
+  return [...new Set(categories.flatMap((c) => [...(GOOGLE_TYPES[c] ?? []), ...(exact ? [] : MISTYPED[c] ?? [])]))];
 }
 
 /** الفئات مجموعات بحيث أنواعها ٥٠ بالكثير لكل سؤال، والفئة اللي ما لها نوع تنشال */
@@ -180,7 +193,7 @@ export function googleToTile(results: GooglePlace[], tile: string, categories: C
     if (seen.has(p.id) || !inTile(tile, lat, lon)) continue;
     seen.add(p.id);
     const branch = branchOf(p);
-    for (const category of categoriesOfTypes(p.types ?? [])) {
+    for (const category of categoriesOf(p.types ?? [], name)) {
       out.get(category)?.push({ id: `gp:${p.id}`, name, lat, lon, branch, category });
     }
   }
@@ -206,7 +219,7 @@ export function googleToBrand(results: GooglePlace[]): BrandPlace[] {
     const lon = p.location?.longitude;
     if (!p.id || !name || lat === undefined || lon === undefined || p.businessStatus !== 'OPERATIONAL') continue;
     if (out.some((x) => x.id === `gp:${p.id}`)) continue;
-    out.push({ id: `gp:${p.id}`, name, lat, lon, branch: branchOf(p), categories: categoriesOfTypes(p.types ?? []) });
+    out.push({ id: `gp:${p.id}`, name, lat, lon, branch: branchOf(p), categories: categoriesOf(p.types ?? [], name) });
   }
   return out;
 }

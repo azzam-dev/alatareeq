@@ -23,8 +23,12 @@ export interface PlacesSource {
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-/** مفتاح جديد عشان أماكن TomTom المحفوظة ما تختلط بأماكن Google */
-const STORE_KEY = 'alatareeq:places:google:v1';
+/**
+ * v2 (٢٧ ديسمبر ٢٠٢٦): البقالات صارت تنعرف من اسمها على السيرفر (`src/core/groceryName.ts`)، والمحفوظ في الجوال قبلها ناقصها.
+ * الجوال يرجّع مناطقه من جدول السيرفر بدون طلبات Google.
+ */
+const STORE_KEY = 'alatareeq:places:google:v2';
+const OLD_STORE_KEY = 'alatareeq:places:google:v1';
 /** شروط Google: ٣٠ يوم بالكثير */
 const TTL_MS = GOOGLE_TTL_DAYS * 86_400_000;
 const FUNCTION = 'nearby-places-google';
@@ -184,6 +188,7 @@ class TilePlaces implements PlacesSource {
   }
 
   private async load() {
+    AsyncStorage.removeItem(OLD_STORE_KEY).catch(() => undefined);
     try {
       const raw = await AsyncStorage.getItem(STORE_KEY);
       if (!raw) return;

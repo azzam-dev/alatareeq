@@ -48,11 +48,11 @@ async function google(method: 'searchNearby' | 'searchText', body: Record<string
   return ((await r.json()).places ?? []) as GooglePlace[];
 }
 
-/** سؤال Nearby Search واحد عن كل الفئات المعطاة في المربع */
-function askTile(tile: string, categories: CategoryId[]): Promise<GooglePlace[]> {
+/** سؤال Nearby Search واحد عن كل الفئات المعطاة في المربع. `exact` = بدون الأنواع الغلط (`googleTypesFor`) */
+function askTile(tile: string, categories: CategoryId[], exact = false): Promise<GooglePlace[]> {
   const c = searchCircle(tile);
   return google('searchNearby', {
-    includedTypes: googleTypesFor(categories),
+    includedTypes: googleTypesFor(categories, exact),
     maxResultCount: GOOGLE_MAX_RESULTS,
     locationRestriction: { circle: { center: { latitude: c.lat, longitude: c.lon }, radius: c.radiusM } },
   });
@@ -149,7 +149,7 @@ Deno.serve(async (req) => {
       if (top && fetches < MAX_FETCHES) {
         try {
           fetches++;
-          got = [...got, ...await askTile(tile, [top])];
+          got = [...got, ...await askTile(tile, [top], true)];
         } catch (e) {
           if (e instanceof Refused) refused = true;
         }

@@ -37,7 +37,11 @@ describe('أنواع Google لكل فئة', () => {
   it('الأنواع بدون تكرار، و٥٠ بالكثير لكل سؤال', () => {
     expect(googleTypesFor(['pharmacy', 'grocery', 'perfume'])).toEqual([
       'pharmacy', 'drugstore', 'grocery_store', 'supermarket', 'hypermarket', 'discount_supermarket', 'convenience_store', 'market',
+      'shopping_mall',
     ]);
+    // الطلب الثاني لمنطقة مزحومة: البقالات بس
+    expect(googleTypesFor(['grocery'], true)).toEqual(GOOGLE_TYPES.grocery);
+    expect(googleTypesFor(['pharmacy', 'fuel'])).not.toContain('shopping_mall');
     const all = CATEGORIES.map((c) => c.id);
     const groups = combineGoogleCategories(all);
     expect(groups.length).toBeGreaterThan(1);
@@ -115,6 +119,20 @@ describe('رد Google ← أماكن المربع', () => {
     expect(got.get('pharmacy')!.map((p) => [p.id, p.branch])).toEqual([['gp:a', 'المصيف'], ['gp:b', undefined]]);
     expect(got.get('fuel')).toEqual([]);
     expect(got.has('restaurant')).toBe(false);
+  });
+  it('بقالة نوعها «مول» تطلع من اسمها، والمول وأسواق الذهب والموزع لا', () => {
+    const shop = (id: string, text: string, types: string[]): GooglePlace =>
+      ({ id, displayName: { text }, location: at(0.001), types: [...types, 'point_of_interest'], businessStatus: 'OPERATIONAL' });
+    const list = [
+      shop('1', 'التعاونية للمواد الغذائية فرع السيح', ['shopping_mall']), shop('2', 'العليا مول', ['shopping_mall']), shop('3', 'أسواق الذهب', ['shopping_mall', 'jewelry_store']),
+      shop('4', 'مستودع النخبة للمواد الغذائية', ['shopping_mall']), shop('5', 'تموينات العليا', ['supermarket']), shop('6', 'أسواق الجملة للمواد الغذائية', ['supermarket']),
+    ];
+    const got = googleToTile(list, TILE, ['grocery', 'mall']);
+    // ٦: Google نفسه حاطها سوبرماركت، فتبقى
+    expect(got.get('grocery')!.map((p) => p.id)).toEqual(['gp:1', 'gp:5', 'gp:6']);
+    expect(got.get('mall')!.map((p) => p.id)).toEqual(['gp:1', 'gp:2', 'gp:3', 'gp:4']);
+    // ما انطلبت بقالة: ما تنضاف
+    expect([...googleToTile(list, TILE, ['jewelry']).keys()]).toEqual(['jewelry']);
   });
   it('الحي أول، والشارع لو ما فيه حي', () => {
     const street: GooglePlace = {
