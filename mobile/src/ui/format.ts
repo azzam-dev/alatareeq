@@ -3,7 +3,7 @@ import { isAllDay, type DeadlineAlert } from '../../../src/core/deadline';
 import { joinItems } from '../../../src/core/items';
 import { alertNote, isSilent } from '../../../src/core/placeSource';
 import type { EngineMode, Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
-import { dots, savedName } from '../../../src/core/readableName';
+import { dots, hoodName, savedName } from '../../../src/core/readableName';
 import type { DeadlineNotification } from '../services/device';
 import { branchOf } from '../services/places';
 
@@ -76,7 +76,7 @@ export function reminderMeta(r: Reminder): string[] {
 }
 
 export function placeBranch(p: SpecificPlace): string | undefined {
-  return p.branch ?? branchOf(p.id);
+  return hoodName(p.branch) ?? branchOf(p.id);
 }
 
 /** اسم المكان مع فرعه: «هايبر بنده · حي الملك فهد» */

@@ -92,10 +92,10 @@ function draw() {
   if (data.me) L.marker(data.me, { interactive: false, icon: L.divIcon({ className: '', iconSize: [20, 20], html: '<div class="me"></div>' }) }).addTo(marks);
   data.pins.forEach(function (p, i) {
     var on = i === data.chosen;
-    mark([p.lat, p.lon], '<div class="pin' + (on ? ' on' : '') + '"><b>' + (i + 1) + '</b><span dir="auto">' + esc(p.name) + '</span></div>', on ? 2500 : 2000, marks)
+    mark([p.lat, p.lon], '<div class="pin' + (on ? ' on' : '') + '"><b>' + (i + 1) + '</b><span dir="auto">' + esc(p.name) + '</span></div>', on ? 20000 : 2000 + (data.pins.length - i) * 1000, marks)
       .on('click', function () { out({ type: 'pin', i: i }); });
   });
-  if (data.picked) L.marker(data.picked, { interactive: false, zIndexOffset: 3000, icon: L.divIcon({ className: '', iconSize: [44, 40], iconAnchor: [22, 40], html: '<div class="picked">📍</div>' }) }).addTo(marks);
+  if (data.picked) L.marker(data.picked, { interactive: false, zIndexOffset: 30000, icon: L.divIcon({ className: '', iconSize: [44, 40], iconAnchor: [22, 40], html: '<div class="picked">📍</div>' }) }).addTo(marks);
   drawSpots();
 }
 function doFit() {

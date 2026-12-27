@@ -40,6 +40,31 @@ export function savedName(name: string | undefined, or = 'محل'): string {
   return readableName(name) ?? or;
 }
 
+/** كلمات تجي من Google مكان اسم الحي: «الخزف السعودي · Dis»، «صيدلية · جنب» */
+const NOT_HOOD = new Set([
+  'فرعي', 'فرع', 'عام', 'جنب', 'سابقا', 'عريض', 'قديم', 'جديد', 'شارع', 'طريق', 'حي', 'مدينة', 'بجوار', 'مقابل', 'خلف',
+  'dis', 'dist', 'district', 'branch', 'street', 'st', 'road', 'rd', 'and', 'the', 'riyadh', 'unnamed',
+]);
+const NOT_HOOD_START = /^(عمار[ةهہ]|مبن[ىي]|محل|عطار[ةهہ]|بجوار|جنب|مقابل|خلف)( |$)/;
+
+/**
+ * اسم الحي اللي ينعرض جنب المحل، أو `undefined` لو اللي عند Google ما هو اسم حي: رقم مبنى («7912»)، نص كلمة («Dis»)، أو وصف
+ * («جنب»). بدون حي أحسن من حي غلط: المحل نفسه على الخريطة.
+ */
+export function hoodName(raw: string | undefined): string | undefined {
+  const cut = tidy((readableName(raw) ?? '').replace(/[(（].*$/, '').replace(/\s*[0-9٠-٩]+\s*$/, '').replace(/^_+/, ''));
+  if (!cut || /[0-9٠-٩]/.test(cut)) return undefined;
+  const bare = cut.toLowerCase().replace(/[\u064B-\u0652]/g, '').replace(/^ال/, '');
+  if (NOT_HOOD.has(bare) || NOT_HOOD_START.test(cut)) return undefined;
+  if (ARABIC.test(cut)) return cut;
+  return /^[A-Z]/.test(cut) && cut.length > 3 ? cut : undefined;
+}
+
+/** نفس المحلات بحي ينقرا */
+export function withHood<T extends { branch?: string }>(list: T[]): T[] {
+  return list.map((p) => (p.branch ? { ...p, branch: hoodName(p.branch) } : p));
+}
+
 /** نميّز بين اختيارات لها نفس الكلام: «بقالة» و«بقالة» ← «بقالة (1)» و«بقالة (2)» */
 export function tellApart(labels: string[]): string[] {
   const seen = new Map<string, number>();

@@ -26,7 +26,8 @@ export function formatMinutes(sec: number): string {
 export function itemsText(rs: Reminder[], max = 3): string {
   const titles = rs.map((r) => r.title || 'تذكير');
   if (titles.length <= max) return titles.join('، ');
-  return `${titles.slice(0, max).join('، ')} و${titles.length - max} غيرها`;
+  const rest = titles.length - max;
+  return `${titles.slice(0, max).join('، ')} و${rest === 1 ? 'واحد' : rest} غيرها`;
 }
 
 export function targetLabel(t: Target | null): string {

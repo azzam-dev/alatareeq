@@ -11,9 +11,10 @@ import type { CategoryId, Place, Target } from './types';
  *
  * محلات الخضار والأسماك عند Google نوعها «بقالة» أصلًا («العميم للخضار والفواكه»، «سوق الاسماك والدجاج» في `google_tiles`).
  */
-const NEAREST: Partial<Record<CategoryId, { from: CategoryId; at: string; only?: RegExp }>> = {
+const NEAREST: Partial<Record<CategoryId, { from: CategoryId; at?: string; only?: RegExp }>> = {
   produce: { from: 'grocery', at: 'البقالات ومحلات الخضار' },
-  spices: { from: 'grocery', at: 'محلات العطارة', only: /عطار[هة]|بهارات|spice/i },
+  // بدون `at`: «أي عطارة (محلات العطارة)» تكرار
+  spices: { from: 'grocery', only: /عطار[هة]|بهارات|spice/i },
   // التموينات الصغيرة ما تبيع سمك: السوبرماركت الكبير وسوق السمك بس، من الاسم
   fish: {
     from: 'grocery', at: 'السوبرماركت الكبير ومحلات السمك',
@@ -53,7 +54,7 @@ export function sellsCategory(place: Pick<Place, 'name' | 'categories'>, id: Cat
   return !!near && place.categories.includes(near.from) && (!near.only || near.only.test(place.name));
 }
 
-/** «عند البقالات ومحلات الخضار»: وين ينبه فعلًا، للفئة المربوطة بغيرها بس */
+/** «عند البقالات ومحلات الخضار»: وين ينبه فعلًا، للفئة المربوطة بغيرها بس، إذا اسمها ما يقوله */
 export function alertsAt(id: CategoryId): string | undefined {
   return GOOGLE_TYPES[id] ? undefined : NEAREST[id]?.at;
 }

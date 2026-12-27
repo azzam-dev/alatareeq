@@ -23,7 +23,8 @@ describe('كل فئة: تنبه، أو مربوطة بغيرها، أو مخفي
   it('ما فيه فئة ظاهرة وما تنبه أبد، والمربوطة مكتوب وين', () => {
     for (const { id } of CATEGORIES.filter((c) => hasPlaceSource(c.id))) {
       expect(googleTypesFor(sourcesOf([id])).length, id).toBeGreaterThan(0);
-      expect(!!alertsAt(id), id).toBe(!GOOGLE_TYPES[id]);
+      // «أي عطارة» تقوله لحالها
+      expect(!!alertsAt(id), id).toBe(!GOOGLE_TYPES[id] && id !== 'spices');
     }
     expect(hasPlaceSource('sweets')).toBe(true);
   });

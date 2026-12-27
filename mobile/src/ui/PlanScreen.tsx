@@ -103,7 +103,7 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
         <PointSheet
           key={picking} title={picking === 'dest' ? 'وين رايح؟ ابحث عن محل أو حي' : 'من وين بتمشي؟ ابحث عن محل أو حي'}
           action={picking === 'dest' ? 'هذي وجهتي' : 'ابدأ من هنا'}
-          near={plan.origin ?? plan.dest ?? plan.last?.dest ?? null}
+          near={plan.origin ?? plan.from ?? plan.dest ?? plan.last?.dest ?? null}
           onPick={(p) => { setPicking(null); if (picking === 'dest') planner.setDest(p); else planner.setFrom(p); }}
           onHere={picking === 'from' ? () => { setPicking(null); planner.setFrom(null); } : undefined}
           onClose={() => setPicking(null)}
@@ -240,7 +240,7 @@ function RouteCard({ route: r, name, on, settling, asking, direct, fastestSec, t
             </Text>
           ))}
           {r.missed.length > 0 && <Text style={styles.missed}>ما فيه محل قدامك لـ: {r.missed.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
-          {r.open.length > 0 && <Text style={S.sub}>ما اخترت محل لـ: {r.open.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
+          {r.open.length > 0 && <Text style={S.sub}>بدون محل: {r.open.map((n) => itemsText(n.reminders)).join('، ')}. تقدر تختار له من «المحلات والخريطة»</Text>}
           {r.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاته. بدّل واحد منها من «المحلات والخريطة».</Text>}
         </>
       )}

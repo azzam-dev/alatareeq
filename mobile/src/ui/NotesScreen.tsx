@@ -1,10 +1,11 @@
-import { useMemo, useState } from 'react';
+import * as Location from 'expo-location';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { countReminders } from '../../../src/core/doneGroups';
 import { namesLine, notesList, type NotesView } from '../../../src/core/notesView';
 import type { Priority, Reminder } from '../../../src/core/types';
 import { dots } from '../../../src/core/readableName';
-import { isMoving, useEngine } from '../services/engine';
+import { engine, isMoving, useEngine } from '../services/engine';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
 import { formatWhen, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
@@ -45,6 +46,18 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
       : 'المراقبة متوقفة';
   const open = (r: Reminder) => onEdit(draftFromReminder(r));
 
+  // قال «بعدين» في الترحيب، أو قفل الموقع: بدونه ما يوصل ولا تنبيه، و«المراقبة متوقفة» لحالها ما تقول وش يسوي
+  const off = !planning && !empty && status.source === 'none' && !status.gpsError;
+  const [geo, setGeo] = useState<'ask' | 'denied' | null>(null);
+  useEffect(() => {
+    if (!off) { setGeo(null); return; }
+    let on = true;
+    Location.getForegroundPermissionsAsync()
+      .then((p) => { if (on) setGeo(p.status === 'granted' ? null : p.status === 'denied' ? 'denied' : 'ask'); })
+      .catch(() => undefined);
+    return () => { on = false; };
+  }, [off]);
+
   // `null` = مو في وضع الحذف
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const picking = picked !== null && !empty;
@@ -73,6 +86,14 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
           />
           <TripModeCard onPlan={onPlan} />
           {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
+          {off && geo && (
+            <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
+              <Text style={[S.text, { flexShrink: 1 }]}>{geo === 'ask' ? 'ننبهك لما تسمح بموقعك.' : 'موقعك مقفل، فما نقدر ننبهك.'}</Text>
+              <Pressable accessibilityRole="button" onPress={geo === 'ask' ? () => void engine.startGps() : onSettings} hitSlop={4} style={styles.action}>
+                <Text style={[styles.actionText, { color: C.brand }]}>{geo === 'ask' ? 'اسمح بالموقع' : 'الإعدادات'}</Text>
+              </Pressable>
+            </View>
+          )}
           {parked && !web.soundReady && (
             <Text style={S.note}>المس الشاشة مرة قبل ما تمشي، عشان يشتغل صوت التنبيه.</Text>
           )}

@@ -2,7 +2,7 @@ import { normalize } from './normalize';
 import type { CategoryId } from './types';
 
 /**
- * Google يصنّف بعض المحلات غلط: محل ورد أو عود أو مفروشات أو قطع سيارات أو مواد بناء نوعه «بقالة»، ومغسلة سيارات نوعها «مغسلة»، فكان الخبز يودّي لمحل ورد (طلب
+ * Google يصنّف بعض المحلات غلط: محل ورد أو عود أو مفروشات أو قطع سيارات أو مواد بناء نوعه «بقالة»، ومغسلة سيارات نوعها «مغسلة»، وبنشر نوعه «محطة وقود»، فكان الخبز يودّي لمحل ورد (طلب
  * صاحب المشروع ٢٧ ديسمبر ٢٠٢٦). نشوف اسم المحل: كلمات كاملة بس («سعود» و«العويس» ما فيها «عود»)، والشك يبقى.
  * يشيل النوع الغلط بس: نفس المحل يطلع لـ«ورد»، ولو كتب المستخدم اسمه. ومحلات الحلويات والقهوة والعطارة تروح لنوعها (`rightCategory`).
  */
@@ -13,15 +13,24 @@ const PERFUME = /^(و?(لل?)?(عود|عطور|بخور)|و?العطور|و?ال
 const FURNITURE = /^(و?(لل?|ال)?(مفروشات|اثاث|موبيليا)|furniture)$/;
 const CLOTHES = /^(و?(لل?|ال)?(عبايات|عبايه))$/;
 const CARS = /^(و?(لل?|ال)?(سيارات|سياره)|carwash)$/;
-/** محل سجاد مو مغسلة، إلا لو يغسل: «مغسلة سجاد»، «غسيل وصيانة السجاد» */
+/** محل سجاد أو مغسلة سجاد ما تغسل ثوب، إلا لو اسمه يقول ملابس: «غسيل وصيانة السجاد الفاخر» انعرض لـ«ثوبي» في «رايح لوجهة» */
 const CARPETS = /^(و?(لل?|ال)?(سجاد|موكيت)|carpets?)$/;
-const LAUNDRY = /^(و?(لل?|ال)?(مغسله|مغاسل|غسيل|تنظيف)|laundry|cleaning|clean)$/;
+const WASHES_CLOTHES = /^(و?(لل?|ال)?(ملابس|ثياب|ثوب|بطانيات|بطاطين)|laundry|clothes|garments?|dry)$/;
+
+/** «بنشر» و«زينة سيارات» و«تغيير بطاريات» نوعها عند Google «محطة وقود»، و«أعبي السيارة» راح لها */
+const CAR_SHOP = /^(و?(لل?|ال)?(بنشر|بناشر|كفرات|بطاريات|زيت|زيوت|زينه|سطحه|صيانه|ورشه|ديزل|غيار)|tires?|tyres?|batteries|oils)$/;
+const STATION = /^(و?(لل?|ال)?(محطه|محطات|وقود|بنزين|محروقات)|gas|station|petrol|fuel)$/;
+const SWEETS = /^(و?(لل?|ال)?(حلويات|سكاكر|كيك|شوكولاته|شوكولا|كنافه|بقلاوه)|sweets?|chocolates?|cakes?|pastry|candy)$/;
+/** صيدلية بيطرية وطب شعبي ما تبيع بنادول */
+const NOT_PHARMACY = /^(و?(لل?|ال)?(بيطريه|بيطري|بيطره|شعبي|حيوانات)|vet|veterinary)$/;
+const NOT_BOOKS = /^(و?(لل?|ال)?(ستائر|ستاير|ورشه|ديزل|محامص|محمصه)|coffee)$/;
 
 /** اسم يقول إنه بقالة في أي مكان منه يكفي: «تموينات ورد التوفير» */
 const GROCERY = /^(و?(لل?|ال)?(بقاله|بقالات|بقالا|تموينات|تموين|سوبرماركت|سوبر|ماركت|هايبر|غذاييه|غذاءيه|خضار|خضروات|فواكه|فواكة|مخابز|غذاء)|bakala|grocery|supermarket|hypermarket|minimarket|market|mart|foods?)$/;
 /** «عسل عرش الزهور» محل عسل مو ورد */
 const HONEY = /^(و?(لل?|ال)?عسل)$/;
-const BUILDING = /مواد ?(ال)?بناء/;
+/** «الخزف السعودي»: بلاط وأدوات صحية */
+const BUILDING = /مواد ?(ال)?بناء|(^| )(ال)?(خزف|سيراميك)( |$)|\bceramics?\b/;
 /** «أسواق» تحمي الجزء اللي هي فيه بس: «مركز خالد للعود، أسواق طيبة» محل عود، و«أسواق ورد الياسمين» بقالة */
 const MARKET = /^(و?(لل?|ال)?(اسواق|سوق))$/;
 
@@ -36,8 +45,12 @@ export function isMislabeled(name: string, category: CategoryId): boolean {
   const all = wordsOf(name);
   if (category === 'laundry') {
     if (all.some((w) => CARS.test(w)) || /\bcar wash\b/.test(all.join(' '))) return true;
-    return all.some((w) => CARPETS.test(w)) && !all.some((w) => LAUNDRY.test(w));
+    return all.some((w) => CARPETS.test(w)) && !all.some((w) => WASHES_CLOTHES.test(w));
   }
+  if (category === 'fuel') return all.some((w) => CAR_SHOP.test(w)) && !all.some((w) => STATION.test(w));
+  if (category === 'pharmacy') return all.some((w) => NOT_PHARMACY.test(w));
+  if (category === 'bookstore') return all.some((w) => NOT_BOOKS.test(w) || CLOTHES.test(w));
+  if (category === 'sweets') return all.some((w) => FLOWERS.test(w)) && !all.some((w) => SWEETS.test(w));
   if (category !== 'grocery' || all.some((w) => GROCERY.test(w) || HONEY.test(w))) return false;
   return partsOf(name).some((part) =>
     !part.some((w) => MARKET.test(w)) &&
@@ -50,7 +63,7 @@ export function isMislabeled(name: string, category: CategoryId): boolean {
  */
 const FOOD_KIND: [CategoryId, RegExp][] = [
   ['spices', /^(و?(لل?|ال)?(عطاره|بهارات)|spices?)$/],
-  ['sweets', /^(و?(لل?|ال)?(حلويات|سكاكر|كيك|شوكولاته|شوكولا|كنافه|بقلاوه)|sweets?|chocolates?|cakes?|pastry|candy)$/],
+  ['sweets', SWEETS],
   ['cafe', /^(و?(لل?|ال)?(قهوه|مقهي|كافيه|كوفي)|coffee|cafe)$/],
 ];
 

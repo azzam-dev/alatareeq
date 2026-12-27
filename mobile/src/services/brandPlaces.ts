@@ -5,6 +5,7 @@ import { cityOf, type City } from '../../../src/core/cities';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import { GOOGLE_TTL_DAYS, type BrandPlace } from '../../../src/core/googlePlaces';
 import { splitCity } from '../../../src/core/parser';
+import { hoodName, withHood } from '../../../src/core/readableName';
 import type { CategoryId, Place, Reminder, Target } from '../../../src/core/types';
 import { store } from '../state/store';
 import { googlePaused, pauseGoogle } from './googleQuota';
@@ -91,7 +92,7 @@ const NONE_MS = 5 * 60_000;
 
 function whereOf(p: BrandPlace): string | undefined {
   const city = cityOf(p);
-  return [p.branch, city].filter((x, i, a) => x && a.indexOf(x) === i).join('، ') || undefined;
+  return [hoodName(p.branch), city].filter((x, i, a) => x && a.indexOf(x) === i).join('، ') || undefined;
 }
 
 class BrandPlaces {
@@ -272,7 +273,7 @@ class BrandPlaces {
         byId.set(p.id, { ...p, categories: [...p.categories], brands: [brandId] });
       }
     }
-    this.merged = [...byId.values()];
+    this.merged = withHood([...byId.values()]);
   }
 
   private async load() {

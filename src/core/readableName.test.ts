@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { driveAlert, formatDistance, placeTitle } from './compose';
+import { driveAlert, formatDistance, itemsText, placeTitle } from './compose';
 import { groupDoneBy } from './doneGroups';
 import { placeKind } from './placeKind';
-import { DOT, dots, readableName, savedName, tellApart } from './readableName';
+import { DOT, dots, hoodName, readableName, savedName, tellApart } from './readableName';
 import type { Place, Reminder } from './types';
 
 const place = (name: string, over: Partial<Place> = {}): Place => ({ id: 'gp:1', name, lat: 24.7, lon: 46.7, categories: ['grocery'], brands: [], ...over });
@@ -76,5 +76,28 @@ describe('الأسماء مع الأرقام', () => {
   });
   it('المسافة ما تطلع «1000 م»', () => {
     expect([974, 975, 999, 1000, 1240].map(formatDistance)).toEqual(['950 م', '1 كم', '1 كم', '1 كم', '1.2 كم']);
+  });
+});
+
+// كل القيم من مربعات Google المحفوظة (٢٧ ديسمبر ٢٠٢٦)
+describe('اسم الحي جنب المحل', () => {
+  it('مو اسم حي: ما ينعرض', () => {
+    for (const b of ['Dis', '15', '7912', '0', 'and', 'street', 'Branch', 'olia', 'ghonim', 'الفرعي،', 'الفرعي', 'جنب', 'العام', 'سابقاً', 'عريض', 'عمارة 58', '3126،', '_طريق', 'عطارہ فواز', '', undefined]) {
+      expect(hoodName(b), b).toBeUndefined();
+    }
+  });
+  it('اسم الحي يبقى، بدون زوايد', () => {
+    for (const b of ['العليا', 'حي العليا', 'أم الحمام الشرقي', 'طريق الملك فهد', 'المستشفى', 'العنقري', 'Al Malqa', 'King Fahd', 'Hetteen District', 'Worood']) expect(hoodName(b)).toBe(b);
+    expect(hoodName('حي الورود،')).toBe('حي الورود');
+    expect(hoodName('حي الفاروق5616')).toBe('حي الفاروق');
+    expect(hoodName('حى السلمانية (الرحاب')).toBe('حى السلمانية');
+  });
+});
+
+describe('الباقي بعد أول الأغراض', () => {
+  it('واحد بالكلام، وأكثر بالرقم', () => {
+    const rs = (n: number) => Array.from({ length: n }, (_, i) => ({ title: `غرض${i}` }) as Reminder);
+    expect(itemsText(rs(4))).toBe('غرض0، غرض1، غرض2 وواحد غيرها');
+    expect(itemsText(rs(6))).toBe('غرض0، غرض1، غرض2 و3 غيرها');
   });
 });
