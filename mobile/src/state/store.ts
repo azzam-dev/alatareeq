@@ -159,6 +159,10 @@ export const store = {
   deleteReminder(id: string) {
     store.set((s) => ({ ...s, reminders: s.reminders.filter((r) => r.id !== id) }));
   },
+  /** الحذف من «مذكرة»: الباقي بس. لو خلص واحد منها وهو يحدد ما ينحذف من «تمت» */
+  deleteActive(ids: ReadonlySet<string>) {
+    store.set((s) => ({ ...s, reminders: s.reminders.filter((r) => r.status !== 'active' || !ids.has(r.id)) }));
+  },
   /** الحذف من «تمت» */
   deleteFinished(ids: ReadonlySet<string>) {
     store.set((s) => ({ ...s, reminders: withoutFinished(s.reminders, ids) }));

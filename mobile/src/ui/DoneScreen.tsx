@@ -240,7 +240,7 @@ const styles = StyleSheet.create({
   rowOn: { backgroundColor: C.brandSoft },
   cancel: { minHeight: 40, paddingHorizontal: 10, justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
-  remove: { minHeight: 40, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: C.badSoft },
+  remove: { marginLeft: 8, minHeight: 40, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: C.badSoft },
   removeOn: { backgroundColor: C.bad },
   removeText: { fontSize: 15, fontWeight: '700', color: C.bad, writingDirection: 'rtl' },
   dayLabel: { paddingTop: 10, paddingBottom: 2, fontWeight: '700' },

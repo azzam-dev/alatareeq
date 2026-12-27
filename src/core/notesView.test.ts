@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { notesList, type NotesView } from './notesView';
+import { namesLine, notesList, type NotesView } from './notesView';
 import type { Reminder } from './types';
 
 // الثلاثاء ١٥ سبتمبر ٢٠٢٦، الساعة ٦ مساءً
@@ -54,5 +54,18 @@ describe('خانات «مذكرة»', () => {
     const all = [...rs, done];
     for (const view of ['all', 'priority', 'deadline'] as const) expect(show(all, view)).not.toContain('قهوة');
     expect(titles(all)).toEqual([...titles(rs), 'قهوة']);
+  });
+});
+
+describe('سطر أسماء اللي بينحذف', () => {
+  it('لين ثلاثة تنكتب كلها', () => {
+    expect(namesLine([rem('خبز', 1)])).toBe('خبز');
+    expect(namesLine(rs.slice(0, 3))).toBe('خبز، بنادول، هدية');
+  });
+  it('أكثر من ثلاثة: ثلاثة وعدد الباقي', () => {
+    expect(namesLine(rs)).toBe('خبز، بنادول، هدية و3 غيرها');
+  });
+  it('بدون عنوان', () => {
+    expect(namesLine([rem('', 1)])).toBe('تذكير');
   });
 });

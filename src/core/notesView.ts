@@ -39,3 +39,10 @@ export function notesList(reminders: Reminder[], view: NotesView, now: number): 
   const later = (r: Reminder) => !!r.notBefore && r.notBefore > now;
   return { now: shown.filter((r) => !later(r)), later: shown.filter(later) };
 }
+
+/** أسماء اللي بينحذف في سطر التأكيد: «خبز، حليب، بنادول و2 غيرها» */
+export function namesLine(rs: Reminder[], max = 3): string {
+  const names = rs.map((r) => r.title || 'تذكير');
+  const rest = names.length - max;
+  return rest > 0 ? `${names.slice(0, max).join('، ')} و${rest} غيرها` : names.join('، ');
+}
