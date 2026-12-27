@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseReminder } from './parser';
-import { toReminderInputs } from './reminderInput';
+import { readReminders, toReminderInputs } from './reminderInput';
 import type { CategoryId } from './types';
 
 // الخميس ١٧ سبتمبر ٢٠٢٦، الساعة ١٠ صباحًا
@@ -246,5 +246,34 @@ describe('أي محل باسمه، مو البراندات بس («بروست ا
       'بروست', 'ابي اشتري بطاقة سوا', 'أتصل على أبوي', 'ادفع الفاتورة', 'حليب المراعي', 'لبن الصافي وخبز', 'كيكة الميلاد', 'بيتزا كبيرة', 'الغداء',
       'خبز وبطاقة سوا', 'ابي اشتري نظارات', 'ذكرني اجدد الرخصة', 'ابي اشتري خبز وحليب بكرة', 'اغسل الثوب', 'ورد جوري',
     ]) expect(inputs(s).filter((i) => i.maybeStore), s).toEqual([]);
+  });
+});
+
+describe('اسم المحل ينشال من الجملة، والغرض يبقى لحاله', () => {
+  const read = (s: string) => readReminders(s, {}, NOW).map((i) => [i.title, i.target?.kind === 'brand' ? i.target.label : null, i.maybeStore, i.city?.name]);
+  it('«وجباتي من دايت ون» بكل الصيغ', () => {
+    for (const s of ['وجباتي من دايت ون', 'اجيب وجباتي من دايت ون', 'ذكرني اخذ وجباتي من دايت ون بكرة']) expect(read(s), s).toEqual([['وجباتي', 'دايت ون', undefined, undefined]]);
+    for (const s of ['وجباتي من دايت ون بالزلفي', 'وجباتي من دايت ون في الزلفي', 'وجباتي من دايت ون الزلفي']) expect(read(s), s).toEqual([['وجباتي', 'دايت ون', undefined, 'الزلفي']]);
+    expect(readReminders('ذكرني اخذ وجباتي من دايت ون بكرة', {}, NOW)[0].deadline).toBe(endOf(18));
+    expect(read('استلم وجباتي من دايت ون')).toEqual([['استلم وجباتي', 'دايت ون', undefined, undefined]]);
+    expect(read('خبز من بنده ووجباتي من دايت ون')[1]).toEqual(['وجباتي', 'دايت ون', undefined, undefined]);
+  });
+  it('الحي مو من الاسم، والاسم ممكن يكون من أربع كلمات أو رقم أو إنجليزي', () => {
+    expect(read('كوكيز من هاف مليون حي الياسمين')).toEqual([['كوكيز', 'هاف مليون', undefined, undefined]]);
+    expect(read('شاورما من بيت الشاورما')).toEqual([['شاورما', 'بيت الشاورما', undefined, undefined]]);
+    expect(read('غدا من بيت البخاري في عنيزة')).toEqual([['غداء', 'بيت البخاري', undefined, 'عنيزة']]);
+    expect(read('مفتاح من ابو علي للمفاتيح')).toEqual([['مفتاح', 'ابو علي للمفاتيح', undefined, undefined]]);
+    expect(read('طلب من The Burger Spot')).toEqual([['طلب', 'The Burger Spot', undefined, undefined]]);
+  });
+  it('ممكن اسم وممكن لا: نسأل «اسم محل؟» بدون ما نصرف طلب', () => {
+    for (const [s, title, store] of [
+      ['دوا من صيدلية ليمون', 'دوا', 'صيدلية ليمون'], ['طلبي من كرز', 'طلبي', 'كرز'], ['وجباتي عند دايت ون', 'وجباتي', 'دايت ون'],
+      ['امر على دايت ون اخذ وجباتي', 'وجباتي', 'دايت ون'], ['بيت الشاورما', 'بيت الشاورما', 'بيت الشاورما'],
+    ]) expect(read(s), s).toEqual([[title, null, store, undefined]]);
+  });
+  it('ناس ووصف ومادة مو محلات', () => {
+    for (const s of ['هدية من امي', 'ملفاتي من بيت ابوي', 'خبز من بيت الاهل', 'دوا من صيدلية قريبة', 'خبز من بقالة قريبة من البيت', 'ثوب من قطن', 'امر على ابوي', 'امر على الصيدلية', 'خبز وحنا راجعين من الدوام']) {
+      expect(readReminders(s, {}, NOW).filter((i) => i.maybeStore || (i.target?.kind === 'brand' && i.target.brandId.startsWith('name:'))), s).toEqual([]);
+    }
   });
 });

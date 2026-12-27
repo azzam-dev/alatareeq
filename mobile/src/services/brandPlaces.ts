@@ -20,7 +20,9 @@ export type BrandTarget = Extract<Target, { kind: 'brand' }>;
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-const STORE_KEY = 'alatareeq:brands:google:v1';
+const STORE_KEY = 'alatareeq:brands:google:v2';
+/** قبل ما نعرف «دايت ون» = «دايت وان»: المنطقة الفاضية فيه ممكن غلط، فننسأل عنها من جديد */
+const OLD_KEY = 'alatareeq:brands:google:v1';
 const TTL_MS = GOOGLE_TTL_DAYS * 86_400_000;
 const MAX_ENTRIES = 300;
 /** مفتاح الفروع اللي طلعت من «تقصد كذا؟»، بدل رقم منطقة: ما يعني إن منطقة انسألت كاملة */
@@ -75,6 +77,8 @@ export interface BrandOption {
   where?: string;
   /** كم فرع طلع */
   count: number;
+  /** مو نفس الاسم، بس يشبهه: نقول له «ما لقيناه بالضبط» */
+  similar?: true;
 }
 
 /** `offline`: ما قدرنا نسأل. `none`: سألنا وما لقينا محل بهالاسم */
@@ -239,12 +243,14 @@ class BrandPlaces {
     const at = { lat: near.lat, lon: near.lon };
     const first = await ask(city ? { text: `${text} ${city.name}`, ...at } : area ? { text, area } : { text, ...at });
     if (!first) return 'offline';
+    // نفس الاسم، ثم كلماته بترتيب أو كتابة ثانية، ثم اللي يشبهه
+    const rank = (list: StoreOption[]) => (!list.length ? 0 : list[0].similar ? 1 : list[0].exact ? 3 : 2);
     let options = storeOptions(text, first.places, at, item);
     let second: Answer | null = null;
-    if (!options.some((o) => o.exact) && (city || area)) {
+    if (rank(options) < 3 && (city || area)) {
       second = await ask({ text, ...at });
       const more = second ? storeOptions(text, second.places, at, item) : [];
-      if (more.some((o) => o.exact) || !options.length) options = more;
+      if (rank(more) > rank(options)) options = more;
       if (!second && !options.length) return 'offline';
     }
     const found = options.map((o) => this.optionOf(o, area ? first : undefined, area, second ? { places: [...first.places, ...second.places], full: false } : first));
@@ -256,7 +262,7 @@ class BrandPlaces {
     const target: BrandTarget = { kind: 'brand', brandId: `name:${o.label}`, label: o.label, keys: o.keys };
     if (here && area) this.keep(`${area}|${target.brandId}`, target, here);
     if (all !== here) this.keep(`${FOUND}|${target.brandId}`, target, all);
-    return { target, count: o.places.length, where: o.places[0] && whereOf(o.places[0]) };
+    return { target, count: o.places.length, where: o.places[0] && whereOf(o.places[0]), ...(o.similar ? { similar: true as const } : {}) };
   }
 
   private rebuild() {
@@ -278,15 +284,18 @@ class BrandPlaces {
 
   private async load() {
     try {
-      const saved = JSON.parse((await AsyncStorage.getItem(STORE_KEY)) ?? '[]') as [string, Entry][];
+      const now = await AsyncStorage.getItem(STORE_KEY);
+      const saved = JSON.parse(now ?? (await AsyncStorage.getItem(OLD_KEY)) ?? '[]') as [string, Entry][];
+      if (now === null) AsyncStorage.removeItem(OLD_KEY).catch(() => undefined);
       for (const [k, e] of saved) {
-        if (Date.now() - e.at > TTL_MS || this.entries.has(k)) continue;
+        if (Date.now() - e.at > TTL_MS || this.entries.has(k) || (now === null && !e.places.length && k.includes('|name:'))) continue;
         // محفوظ قبل تضييق المطابقة: «حلويات جرير» تحت جرير
         const brandId = k.slice(k.indexOf('|') + 1);
         const mine = brandId.startsWith('name:') ? () => true : brandFilter(brandId, '');
         this.entries.set(k, { ...e, places: e.places.filter((p) => mine(p.name)) });
       }
       this.rebuild();
+      if (now === null && this.entries.size) this.save();
     } catch { /* تخزين تالف: نبدأ فاضي */ }
   }
 

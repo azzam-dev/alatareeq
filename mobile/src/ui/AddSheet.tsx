@@ -73,9 +73,11 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const findStore = () => {
     if (!maybe?.maybeStore || !waiting) return;
     const name = maybe.maybeStore;
+    // «خبز وحليب من صيدلية ليمون»: كلها من نفس المحل، والسؤال مرة
     setWaiting({
       ...waiting,
-      inputs: waiting.inputs.map((i) => (i === maybe ? { ...i, title: name, needsPlace: false, otherwise: i.target } : i)),
+      inputs: waiting.inputs.map((i) => (i.maybeStore === name
+        ? { ...i, target: { kind: 'brand', brandId: `name:${name}`, label: name }, needsPlace: false, otherwise: i.target, maybeStore: undefined } : i)),
     });
     setMaybe(null);
     void ask(name, { city: maybe.city, item: maybe.target?.kind === 'category' ? maybe.target.categories : [] });
@@ -143,7 +145,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
               <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
               <View style={S.row}>
                 <Btn title="إيه، دوّر عليه" kind="primary" onPress={findStore} flex />
-                <Btn title="لا، غرض" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i === maybe ? { ...i, maybeStore: undefined } : i)))} flex />
+                <Btn title="لا، غرض" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined } : i)))} flex />
               </View>
             </View>
           ) : waiting && check

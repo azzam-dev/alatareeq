@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { areaBounds, areaOf, isAreaId, pointsAhead, quarterOf } from './brandAreas';
 import { brandFilter, guessBrand, isBrandName, knownBrand, knownBrandsOf, storeOptions } from './brandMatch';
-import { BAHA_BROAST, GOOGLE_NAMES, LOCAL_STORES, TILE_NAMES } from './brandMatch.fixtures';
+import { BAHA_BROAST, GOOGLE_NAMES, LOCAL_STORES, TILE_NAMES, TYPED_LIVE } from './brandMatch.fixtures';
 import { rankCategories } from './categoryUsage';
 import type { CategoryId, Reminder } from './types';
 
@@ -153,9 +153,39 @@ describe('أي محل باسمه: اختيارات من نتائج Google', () =
     const [o] = storeOptions('صيدلية الصفا', at(names), BAHA);
     expect(names.filter(brandFilter(`name:${o.label}`, o.label, o.keys))).toEqual(['صيدلية الصفا']);
   });
-  it('محل ثاني يشبهه بكلمة ما ينعرض، واسم ثاني لنفس المحل ينعرض', () => {
-    expect(labels('بروست المروة', ['بروست الصفا', 'بروست الصفا'])).toEqual([]);
-    expect(labels('جرير', ['مكتبة التيسير', 'مكتبة اي فور'])).toEqual([]);
+  it('محل ثاني يشبهه بكلمة ما ينعرض كأنه هو، واسم ثاني لنفس المحل ينعرض', () => {
+    const sure = (q: string, names: string[]) => storeOptions(q, at(names), BAHA).filter((o) => !o.similar).map((o) => o.label);
+    expect(sure('بروست المروة', ['بروست الصفا', 'بروست الصفا'])).toEqual([]);
+    expect(sure('جرير', ['مكتبة التيسير', 'مكتبة اي فور'])).toEqual([]);
     expect(labels('كنتاكي', ['KFC', 'KFC'])).toEqual(['KFC']);
+  });
+  it('ردود Google الفعلية: «دايت ون» ← «مطعم دايت وان»، وكل فروعه تنبه', () => {
+    for (const [typed, names, shop] of TYPED_LIVE) {
+      const [o] = storeOptions(typed, at(names), BAHA);
+      expect(o?.similar, typed).toBeUndefined();
+      expect(o.places.some((p) => p.name === shop), typed).toBe(true);
+      expect(brandFilter(`name:${o.label}`, o.label, o.keys)(shop), typed).toBe(true);
+    }
+    const [tim] = storeOptions('تم هورتنز', at(TYPED_LIVE[2][1]), BAHA);
+    expect(tim.places).toHaveLength(8);
+  });
+  it('عربي وإنجليزي، وأرقام، وملزوق', () => {
+    for (const [typed, name] of [
+      ['دايت وان', 'Diet One'], ['Diet One', 'دايت ون'], ['دايتون', 'مطعم دايت وان'], ['سفن ايلفن', '7-Eleven'], ['سنابون', 'Cinnabon'], ['سنتر بوينت', 'Centrepoint'],
+      ['دومينوز', "Domino's Pizza"], ['البيك', 'Albaik'], ['هاف مليون', 'Half Million'], ['دكتور كيف', 'د.كيف'], ['برقر كنق', 'برجر كنج'], ['سب واي', 'Subway'],
+    ]) expect(storeOptions(typed, at([name]), BAHA).map((o) => [o.label, o.similar]), typed).toEqual([[name, undefined]]);
+  });
+  it('محفوظ مثل ما كتبه («دايت ون») ينبه عند «دايت وان»، ومو عند غيره', () => {
+    const mine = brandFilter('name:دايت ون', 'دايت ون');
+    for (const n of ['مطعم دايت وان', 'Diet One', 'دايت ون']) expect(mine(n), n).toBe(true);
+    for (const n of ['دايت سنتر', 'برجر وان', 'وان بيتزا']) expect(mine(n), n).toBe(false);
+  });
+  it('مو موجود: اللي يشبهه بس، ونقول إنه مو هو. وسلسلة طلعت مرتين بين محلات كثيرة مو جواب', () => {
+    const many = ['بقالة الجزيرة', 'مطعم النور', 'Aldrees', 'Aldrees', 'مغاسل رينس', 'صيدلية شمس', 'مخبز الوادي'];
+    expect(storeOptions('مشويات الجزيرة', at(many), BAHA).map((o) => [o.label, o.similar])).toEqual([['بقالة الجزيرة', true]]);
+    expect(storeOptions('هرفي', at(many), BAHA)).toEqual([]);
+    expect(storeOptions('لوزين', at(['لوسين', ...many]), BAHA).some((o) => o.exact)).toBe(false);
+    // «الصفا» و«الصافي» محلين
+    expect(storeOptions('الصفا', at(['الصافي']), BAHA).every((o) => o.similar)).toBe(true);
   });
 });

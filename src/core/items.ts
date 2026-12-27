@@ -89,7 +89,10 @@ function segments(title: string): Word[][] {
       if (w === 'و') return cut();
       let n = normalize(w);
       const known = WAW_WORDS.has(n) || PRODUCT.has(n) || BRAND.has(n) || QUANTITY.has(n);
-      if (started && (n.length > 2 || /^و[0-9]/.test(n)) && n.startsWith('و') && !known) {
+      // «اجيب وجباتي»: الواو من الكلمة، لأن ما قبلها غرض تنعطف عليه
+      const bare = kindOf(n.slice(1));
+      const own = segs[segs.length - 1].every((x) => x.kind === 'buy' || x.kind === 'talk' || x.kind === 'filler' || x.n === 'استلم') && bare === 'word';
+      if (started && (n.length > 2 || /^و[0-9]/.test(n)) && n.startsWith('و') && !known && !own) {
         cut();
         w = w.slice(1);
         n = n.slice(1);

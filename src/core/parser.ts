@@ -84,7 +84,7 @@ function placeAt(toks: Tok[], i: number, allowFree: boolean): PlaceHit | null {
     let k = m.end;
     while (k < toks.length && extra.length < 3) {
       const t = toks[k].norm;
-      if ((!t.startsWith('ال') && !c.more) || isStop(t) || t === 'في' || placeHint(toks, k)
+      if ((!t.startsWith('ال') && !c.more) || isStop(t) || t === 'في' || placeHint(toks, k) || stems(t).some((s) => NOT_NAMED.has(s))
         // «مطعم بروست الصفا»: «بروست» من اسمه
         || (isItemWord(t) && (extra.length > 0 || !nameAfterItem(toks, k))) || parseTime([toks[k]], new Date())) break;
       extra.push(k++);
@@ -122,33 +122,106 @@ export const NOT_STORES = new Set([
 /** بعد غرض الأكل وهي مو اسم محل: مناسبة وناس ووصف («عشاء العيال»، «كيكة الميلاد»، «قهوة الصباح») */
 const NOT_NAMES = new Set([
   'عيال', 'اهل', 'شباب', 'بنات', 'ضيوف', 'عايله', 'موظفين', 'رجال', 'حريم', 'عيد', 'ميلاد', 'عزيمه', 'حفله', 'تخرج', 'زواج', 'رحله', 'كشته',
-  'صباح', 'صبح', 'ظهر', 'ليل', 'مدرسه', 'كبير', 'كبيره', 'صغير', 'صغيره', 'وسط', 'حار', 'بارد', 'لذيذ', 'جاهز', 'جاهزه', 'مفضل', 'مفضله',
+  'صباح', 'صبح', 'ظهر', 'ليل', 'مدرسه', 'كبير', 'كبيره', 'صغير', 'صغيره', 'وسط', 'حار', 'بارد', 'لذيذ', 'جاهز', 'جاهزه', 'مفضل', 'مفضله', 'والد', 'والده', 'جيران', 'دكتور',
 ]);
 
-/**
- * اسم المحل بعد «من» لو ما نعرفه («دونات من دنكن»، «برجر من هرفي»، «بروست من بروست الصفا في الباحة»)، بكلامه مثل ما كتبه. لتطبيق الجوال: المستخدم يأكد الاسم قبل ما ينحفظ، فالتخمين الغلط ما يضر.
- */
-export function storeAfterFrom(text: string): string | null {
-  const toks = tokenize(text.trim());
-  const at = toks.findIndex((t) => t.norm === 'من');
-  if (at < 0) return null;
-  let i = at + 1;
-  while (['عند', 'محل', 'محلات', 'فرع'].includes(toks[i]?.norm)) i++;
+/** «بيت الشاورما»، «مزرعة الوادي»: اسم محل لو بعدها كلمة معرّفة مو ناس («بيت الوالد»، «مزرعة ابوي»: لا) */
+const HOUSES = new Set(['بيت', 'مزرعه', 'سوق']);
+/** بعد نوع المحل وهي وصف مو اسم: «صيدلية قريبة»، «مطعم حلو» */
+const NOT_NAMED = new Set([
+  'قريب', 'قريبه', 'بعيد', 'بعيده', 'رخيص', 'رخيصه', 'زين', 'زينه', 'نظيف', 'نظيفه', 'ثاني', 'ثانيه', 'جديده', 'حلو', 'حلوه', 'مفتوح', 'مفتوحه', 'معروف', 'معروفه',
+  'شعبي', 'جنب', 'حول', 'قدام', 'قبل', 'بعد', 'على', 'مع', 'فيه', 'فيها', 'عنده', 'عندها', 'زمان', 'بدري', 'بسرعه', 'حين', 'نت', 'انترنت',
+  'قطن', 'صوف', 'حرير', 'ذهب', 'فضه', 'خشب', 'حديد', 'جلد', 'بلاستيك', 'زجاج',
+]);
+/** بعد اسم المحل: وين مكانه، مو من اسمه («هاف مليون حي الياسمين») */
+const WHERE = new Set(['حي', 'بحي', 'شارع', 'بشارع', 'طريق', 'مخرج', 'فرع', 'جنب', 'قدام', 'مقابل', 'قبال', 'ورا', 'خلف', 'حول', 'قريب', 'بقرب', 'عند', 'على']);
+const GOING = new Set(['امر', 'نمر', 'بمر', 'اروح', 'نروح', 'بروح', 'رايح', 'رايحين', 'اوقف', 'نوقف']);
+
+const notName = (norm: string) => stems(norm).some((s) => NOT_STORES.has(s) || NOT_NAMES.has(s) || NOT_NAMED.has(s));
+
+export interface StoreMention {
+  label: string;
+  /** اسم محل أكيد («من دايت ون»). غيره نسأل «اسم محل؟» قبل ما ندوّر («من كرز»، «من صيدلية ليمون»، «عند دايت ون») */
+  sure: boolean;
+  /** الجملة بدون المحل ومكانه: «وجباتي» */
+  rest: string;
+}
+
+/** اسم المحل اللي يبدأ عند i، بكلامه مثل ما كتبه */
+function nameAt(toks: Tok[], i: number): { label: string; sure: boolean; end: number } | null {
   const words: string[] = [];
-  for (; i < toks.length && words.length < 4; i++) {
-    const t = toks[i];
-    if (!t.norm || t.norm === 'في' || isStop(t.norm) || parseTime([t], new Date()) || placeHint(toks, i)) break;
-    const item = isItemWord(t.norm);
-    // «من بروست الصفا» و«من حلويات الحمود» اسم يبدأ بغرض، و«من ورد جوري» مو محل
-    if (item && !words.length && !nameAfterItem(toks, i)) break;
+  let k = i;
+  for (; k < toks.length && words.length < 4; k++) {
+    const t = toks[k];
+    if (!t.norm || t.norm === 'في' || isStop(t.norm) || parseTime([t], new Date()) || placeHint(toks, k) || (words.length && (WHERE.has(t.norm) || t.norm === 'من'))) break;
     // «من دانكن دونات» اسم، و«من هرفي وخبز» غرض ثاني
-    if (item && words.length && t.norm.startsWith('و')) break;
-    if (!words.length && stems(t.norm).some((s) => NOT_STORES.has(s))) break;
+    if (words.length && t.norm.startsWith('و') && isItemWord(t.norm)) break;
     words.push(t.orig.replace(/[،,.؟?!]+$/, ''));
-    if (/[،,.؟?!]$/.test(t.orig)) break;
+    if (/[،,.؟?!]$/.test(t.orig)) { k++; break; }
   }
   const label = words.join(' ');
-  return label.replace(/\s/g, '').length >= 2 ? label : null;
+  if (label.replace(/\s/g, '').length < 2) return null;
+  const [first, second] = [toks[i].norm, words.length > 1 ? toks[i + 1].norm : ''];
+  let sure = true;
+  if (HOUSES.has(first)) {
+    if (!second.startsWith('ال') || notName(second)) return null;
+  } else if (first === 'ذا') {
+    if (!second || second.startsWith('ال') || notName(second)) return null;
+  } else if (stems(first).some((s) => NOT_STORES.has(s)) || (!second && notName(first))) return null;
+  else if (stems(first).some((s) => CATEGORIES.some((c) => c.words.includes(s) || c.nameWords.includes(s))) || (isItemWord(first) && second)) {
+    // «من بروست الصفا» و«من حلويات الحمود» أسماء، و«من صيدلية ليمون» و«من سكر لوز» ممكن
+    // «صيدلية الدكتور عبدالله» اسم، و«صيدلية قريبة» و«صيدلية الحي» لا
+    if (!second || (words.length < 3 ? notName(second) : stems(second).some((s) => NOT_NAMED.has(s)))) return null;
+    sure = second.startsWith('ال') && (!isItemWord(first) || nameAfterItem(toks, i));
+  } else if (isItemWord(first)) {
+    // «من كرز» محل ولا فاكهة؟
+    if (/^ال/.test(first)) return null;
+    sure = false;
+  }
+  return { label, sure, end: k };
+}
+
+/**
+ * المحل المكتوب باسمه في الجملة، وما نعرفه («وجباتي من دايت ون»، «أمر على دايت ون»، «شاورما من بيت الشاورما بالزلفي»). لتطبيق الجوال: المستخدم
+ * يأكد الاسم قبل ما ينحفظ، فالتخمين الغلط ما يضر.
+ */
+export function storeMention(text: string): StoreMention | null {
+  const toks = tokenize(text.trim());
+  const n = (i: number) => toks[i]?.norm ?? '';
+  for (let i = 0; i < toks.length; i++) {
+    let from = i + 1;
+    let start = i;
+    let sure = true;
+    if (n(i) === 'من') {
+      while (['عند', 'محل', 'محلات', 'فرع'].includes(n(from))) from++;
+    } else if (n(i) === 'عند' || (n(i) === 'في' && !cityAt(toks, i) && !/^ال/.test(n(i + 1)))) {
+      if (has(ARRIVE_VERBS, n(from))) continue;
+      sure = false;
+    } else if (GOING.has(n(i))) {
+      while (['على', 'علي', 'ل', 'الى', 'الي', 'محل'].includes(n(from))) from++;
+      sure = false;
+    } else if (!i || toks.slice(0, i).every((t) => has(COMMANDS, t.norm))) {
+      // «بيت الشاورما» لحاله
+      if (!HOUSES.has(n(i))) continue;
+      from = i;
+      sure = false;
+    } else continue;
+    const name = from < toks.length ? nameAt(toks, from) : null;
+    if (!name) { if (n(i) === 'من') return null; continue; }
+    if (start === from) start = i;
+    let end = name.end + placeHint(toks, name.end);
+    // «هاف مليون حي الياسمين»، و«دايت ون الزلفي» (المدينة آخر الاسم)
+    if (WHERE.has(n(end))) while (end < toks.length && !isStop(n(end)) && !parseTime([toks[end]], new Date())) end++;
+    const rest = [...toks.slice(0, start), ...toks.slice(end)].map((t) => t.orig).join(' ');
+    return { label: name.label, sure: sure && name.sure, rest };
+  }
+  return null;
+}
+
+/** اسم المحل بعد «من» لو ما نعرفه وأكيد إنه محل («دونات من دنكن»، «برجر من هرفي»، «بروست من بروست الصفا في الباحة») */
+export function storeAfterFrom(text: string): string | null {
+  const m = storeMention(text);
+  return m?.sure ? m.label : null;
 }
 
 /** «بروست الصفا»، «حلويات الحمود»: غرض نكرة وبعده اسم معرّف مو غرض ولا وصف معروف. «الغداء العائلي» و«عشاء العيال» لا */

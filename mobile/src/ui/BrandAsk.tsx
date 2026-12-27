@@ -43,7 +43,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
   onRetry: () => void;
 }) {
   if (check.step === 'loading') return <Text style={S.sub}>نتأكد من «{check.text}»…</Text>;
-  if (check.step === 'found' && check.options.length === 1) {
+  if (check.step === 'found' && check.options.length === 1 && !check.options[0].similar) {
     const [o] = check.options;
     return (
       <View style={S.card}>
@@ -57,9 +57,11 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
     );
   }
   if (check.step === 'found') {
+    const similar = !!check.options[0]?.similar;
     return (
       <View style={S.card}>
-        <Text style={S.h2}>أي واحد تقصد؟</Text>
+        <Text style={S.h2}>{similar ? `ما لقينا «${check.text}» بالضبط` : 'أي واحد تقصد؟'}</Text>
+        {similar && <Text style={S.sub}>لو تقصد واحد من هذي اختره، ولو هو في مدينة ثانية اكتب اسمها معه.</Text>}
         {check.options.map((o, i) => (
           <Btn key={`${i}-${o.target.label}`} title={o.where ? `${o.target.label} · ${o.where}` : o.target.label} onPress={() => onYes(o.target)} />
         ))}
@@ -71,7 +73,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
   return (
     <View style={S.card}>
       <Text style={S.text}>
-        {check.step === 'none' ? `ما لقينا محل اسمه «${check.text}». لو هو في مدينة ثانية اكتبها معه، مثل «بروست الصفا في الباحة».` : `ما قدرنا نتأكد من «${check.text}» الحين.`}
+        {check.step === 'none' ? `ما لقينا محل اسمه «${check.text}». لو هو في مدينة ثانية اكتب اسمها معه.` : `ما قدرنا نتأكد من «${check.text}» الحين.`}
       </Text>
       <View style={S.row}>
         {check.step === 'none'

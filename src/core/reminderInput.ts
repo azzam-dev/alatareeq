@@ -5,7 +5,7 @@ import { cleanTitle, splitItems } from './items';
 import { learnedTarget, type Learned } from './learned';
 import { stems, tokenize } from './normalize';
 import { STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
-import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeAfterFrom, type ParsedReminder } from './parser';
+import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeAfterFrom, storeMention, type ParsedReminder } from './parser';
 import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
 import type { CategoryId, Priority, Target } from './types';
@@ -24,7 +24,7 @@ export interface ReminderInput {
   /** براند مكتوب في الجملة: لازم المستخدم يأكده («تقصد: دانكن؟») قبل ما ينحفظ، ولو قال «لا» هذا المحل من القاموس (أو ما فيه) */
   otherwise?: Target | null;
   /**
-   * ممكن يكون اسم محل بدون «من» («بروست الصفا»). نسأل المستخدم «اسم محل ولا غرض؟» قبل ما ندوّر عليه، لأن كل بحث يصرف طلب Google.
+   * ممكن يكون اسم محل بدون «من» («بروست الصفا»)، أو معها وهو غرض كمان («طلبي من كرز»). نسأل المستخدم «اسم محل ولا غرض؟» قبل ما ندوّر عليه، لأن كل بحث يصرف طلب Google.
    * `target` محله من القاموس لو قال غرض
    */
   maybeStore?: string;
@@ -56,9 +56,9 @@ function supported(target: Target | null): Target | null {
 /**
  * من جملة المستخدم لتذاكير، كل غرض تذكير مستقل: «ابي اشتري خبز وبنادول ضروري» ← خبز · بقالة، بنادول · صيدلية، والاثنين عالية.
  * المحل الصريح («إذا مريت على صيدلية»، «من جرير») لكل الأغراض، وإلا كل غرض بفئته، ولو ما له فئة ياخذ فئات الجملة.
- * الموعد والأولوية مشتركة. المحلل ما يستنتج الفئة لما يكون فيه وقت (لأنه كان يعتبره تذكير بوقت)، فنستنتجها هنا.
+ * `named`: محل باسمه انشال من الجملة (`storeMention`). الموعد والأولوية مشتركة. المحلل ما يستنتج الفئة لما يكون فيه وقت (لأنه كان يعتبره تذكير بوقت)، فنستنتجها هنا.
  */
-export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learned = {}): ReminderInput[] {
+export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learned = {}, named?: string): ReminderInput[] {
   const title = stripPriority(p.title);
   const use = clothesUse(tokenize(raw));
   let explicit = p.target && !p.inferred ? supported(p.target) : null;
@@ -69,7 +69,7 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
   }
   // «دونات من دنكن»: محل بالاسم ما نعرفه. القاموس يعطي فئة الغرض بس لو المستخدم قال «لا»
   if (!explicit) {
-    const label = storeAfterFrom(stripPriority(raw));
+    const label = named ?? storeAfterFrom(stripPriority(raw));
     if (label) explicit = { kind: 'brand', brandId: `name:${label}`, label };
   }
   // «مطعم بروست الصفا الباحة»: المدينة مو من الاسم
@@ -114,7 +114,7 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
 
   if (!items.length) {
     const whole = cleanTitle(title);
-    return [guess(fromLearned(whole) ?? one(whole, fallback))];
+    return [guess(fromLearned(whole) ?? one(p.trigger === 'time' && whole === 'تذكير' ? '' : whole, explicit ?? fallback))];
   }
   return items.map((item) => {
     if (explicit) return one(item, explicit);
@@ -135,11 +135,39 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
  */
 export function readReminders(raw: string, learned: Learned = {}, now: Date = new Date()): ReminderInput[] {
   const parts = splitErrands(raw);
-  const read = (text: string) => toReminderInputs(parseReminder(text, now), text, learned);
+  const read = (text: string) => readOne(text, learned, now);
   if (parts.length < 2) return read(raw);
   const priority = priorityFromText(raw);
   const deadline = read(raw).find((i) => i.deadline !== undefined)?.deadline;
   return parts.flatMap(read).map((i) => ({ ...i, priority, deadline: i.deadline ?? deadline }));
+}
+
+/** جزء بمحل واحد. اسم المحل ينشال من الجملة أول، عشان الغرض يبقى لحاله: «وجباتي من دايت ون بالزلفي» ← «وجباتي» */
+function readOne(text: string, learned: Learned, now: Date): ReminderInput[] {
+  const p = parseReminder(text, now);
+  const old = () => toReminderInputs(p, text, learned);
+  const m = storeMention(stripPriority(text));
+  const known = p.target && !p.inferred ? p.target : null;
+  if (!m || (known?.kind === 'brand' && !known.brandId.startsWith('name:'))) return old();
+  // «من صيدلية ليمون»: الصيدلية معروفة، و«ليمون» اسمها. «أمر على الصيدلية» مو اسم
+  if (known && !m.sure && tokenize(m.label).length < 2) return old();
+  if (known?.kind === 'brand' && !m.sure) return old();
+  const { name, city: after } = splitCity(m.label);
+  const city = cityInText(text) ?? after;
+  const priority = priorityFromText(text);
+  const left = (target: Target | null) => {
+    // «غدا من بيت البخاري»: الأكل، مو بكرة
+    const rest = m.rest.replace(/(^|\s)غدا(?=\s|$)/, '$1غداء');
+    const list = toReminderInputs(parseReminder(rest, now), rest, learned, target?.kind === 'brand' ? target.label : undefined);
+    return list.map((i): ReminderInput => ({ ...i, priority, maybeStore: undefined }));
+  };
+  if (m.sure) return left({ kind: 'brand', brandId: `name:${name}`, label: name }).map((i) => ({ ...i, ...(city ? { city } : {}) }));
+  const maybe = { maybeStore: name, ...(city ? { city } : {}) };
+  if (!tokenize(m.rest).some((t) => t.norm && !WEAK_BUY.includes(t.norm))) {
+    const [first] = old();
+    return [{ ...first, title: name, ...maybe }];
+  }
+  return left(null).map((i) => (known ? { ...i, target: known, needsPlace: false, ...maybe } : { ...i, ...maybe }));
 }
 
 /** أكل ينقال باسم محله: «بروست الصفا»، «حلويات الحمود». «حليب المراعي» و«زيت العافية» لا: هذي ماركة الغرض */
