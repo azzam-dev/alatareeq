@@ -8,7 +8,7 @@ export type CategoryId =
   | 'mall' | 'gym'
   // من قائمة TomTom (٢٣ سبتمبر)
   | 'produce' | 'fish' | 'carpets' | 'curtains' | 'lighting' | 'paint' | 'building' | 'garden' | 'kitchens' | 'cosmetics'
-  | 'bags' | 'print' | 'medicalSupplies' | 'tires' | 'carRental' | 'vet';
+  | 'spices' | 'bags' | 'print' | 'medicalSupplies' | 'tires' | 'carRental' | 'vet';
 
 /** pass = عند المرور (الافتراضي)، arrive = عند الوصول، time = في وقت محدد */
 export type TriggerKind = 'pass' | 'arrive' | 'time';

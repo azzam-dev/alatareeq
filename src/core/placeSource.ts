@@ -13,6 +13,7 @@ import type { CategoryId, Place, Target } from './types';
  */
 const NEAREST: Partial<Record<CategoryId, { from: CategoryId; at: string; only?: RegExp }>> = {
   produce: { from: 'grocery', at: 'البقالات ومحلات الخضار' },
+  spices: { from: 'grocery', at: 'محلات العطارة', only: /عطار[هة]|بهارات|spice/i },
   // التموينات الصغيرة ما تبيع سمك: السوبرماركت الكبير وسوق السمك بس، من الاسم
   fish: {
     from: 'grocery', at: 'السوبرماركت الكبير ومحلات السمك',

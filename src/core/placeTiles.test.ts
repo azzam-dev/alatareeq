@@ -15,7 +15,7 @@ describe('أرقام فئات TomTom', () => {
       expect(c.id in TOMTOM_CODES, c.id).toBe(true);
       expect((TOMTOM_CODES[c.id] ?? []).length).toBeLessThanOrEqual(10);
     }
-    expect(CATEGORIES.filter((c) => !TOMTOM_CODES[c.id]).map((c) => c.id)).toEqual(['perfume', 'sweets']);
+    expect(CATEGORIES.filter((c) => !TOMTOM_CODES[c.id]).map((c) => c.id)).toEqual(['perfume', 'sweets', 'spices']);
   });
   it('الرقم وفروعه، والأطول يغلب', () => {
     expect(categoryOfCode(7332005)).toBe('grocery');

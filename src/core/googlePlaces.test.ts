@@ -19,7 +19,7 @@ describe('أنواع Google لكل فئة', () => {
       for (const t of GOOGLE_TYPES[c.id] ?? []) expect(t).toMatch(/^[a-z_]+$/);
     }
     expect(CATEGORIES.filter((c) => !GOOGLE_TYPES[c.id]).map((c) => c.id)).toEqual([
-      'perfume', 'optician', 'produce', 'fish', 'carpets', 'curtains', 'lighting', 'paint', 'kitchens', 'bags', 'print', 'medicalSupplies',
+      'perfume', 'optician', 'produce', 'spices', 'fish', 'carpets', 'curtains', 'lighting', 'paint', 'kitchens', 'bags', 'print', 'medicalSupplies',
     ]);
   });
   it('فئة المكان من أنواعه', () => {

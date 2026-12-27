@@ -16,7 +16,7 @@ describe('كل فئة: تنبه، أو مربوطة بغيرها، أو مخفي
   it('المربوطة والمخفية', () => {
     const none = CATEGORIES.map((c) => c.id).filter((c) => !GOOGLE_TYPES[c]);
     expect(Object.fromEntries(none.map((c) => [c, sourceOf(c)]))).toEqual({
-      produce: 'grocery', fish: 'grocery', lighting: 'hardware', paint: 'hardware', kitchens: 'hardware', print: 'bookstore', medicalSupplies: 'pharmacy',
+      produce: 'grocery', spices: 'grocery', fish: 'grocery', lighting: 'hardware', paint: 'hardware', kitchens: 'hardware', print: 'bookstore', medicalSupplies: 'pharmacy',
       perfume: null, optician: null, carpets: null, curtains: null, bags: null,
     });
   });

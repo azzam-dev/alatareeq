@@ -61,7 +61,7 @@ describe('كل غرض تذكير مستقل', () => {
   it('غرض بدون فئة ياخذ فئات الجملة، والموعد مشترك', () => {
     expect(inputs('ابي اشتري خبز وهيل بكرة')).toEqual([
       { title: 'خبز', target: cat('grocery'), deadline: endOf(18), priority: 'normal', needsPlace: false },
-      { title: 'هيل', target: cat('grocery'), deadline: endOf(18), priority: 'normal', needsPlace: false },
+      { title: 'هيل', target: cat('grocery', 'spices'), deadline: endOf(18), priority: 'normal', needsPlace: false },
     ]);
   });
   it('أولوية منخفضة', () => {

@@ -74,8 +74,8 @@ describe('قائمة اختيار الفئة', () => {
     expect(labels(rest).slice(0, 10)).toEqual([
       'صيدلية', 'بقالة', 'مكتبة', 'محطة وقود', 'مغسلة', 'شحن سيارات', 'أثاث', 'أحذية', 'أدوات صحية', 'أدوات منزلية',
     ]);
-    // ٥٥ فئة بدون اللي ما لها محلات: عطور ونظارات وسجاد وستائر وشنط. الحلويات صارت تطلع
-    expect(rest).toHaveLength(50);
+    // ٥٦ فئة بدون اللي ما لها محلات: عطور ونظارات وسجاد وستائر وشنط. الحلويات صارت تطلع
+    expect(rest).toHaveLength(51);
     for (const q of ['عطور', 'بصريات', 'سجاد', 'ستائر', 'شنط']) expect(categoryPicker('', q).rest, q).toEqual([]);
     expect(labels(categoryPicker('', 'حلويات').rest)).toEqual(['حلويات']);
     expect(labels(categoryPicker('كيك', '').suggested)).toEqual(['حلويات']);

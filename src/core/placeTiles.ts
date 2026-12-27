@@ -74,6 +74,7 @@ export const TOMTOM_CODES: Record<CategoryId, number[] | null> = {
   gym: [7320002],
   // خضار وفواكه (Greengrocer) وحلقة الخضار (Farmers Market، تحت «سوق» 7332 فالأطول يغلب)
   produce: [9361022, 7332004],
+  spices: null,
   fish: [9361020],
   carpets: [9361028],
   curtains: [9361029],

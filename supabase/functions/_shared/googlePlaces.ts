@@ -76,6 +76,7 @@ export const GOOGLE_TYPES: Record<CategoryId, string[] | null> = {
   gym: ['gym', 'fitness_center'],
   // فئات TomTom الجديدة: أغلبها ما لها نوع عند Google. `null` هنا لأن السيرفر ينسأل عن الفئة المربوطة فيها (`placeSource.ts`)
   produce: null,
+  spices: null,
   fish: null,
   carpets: null,
   curtains: null,

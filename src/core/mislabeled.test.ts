@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isMislabeled, rightlyLabeled } from './mislabeled';
+import { mergeTilePlaces } from './placeTiles';
+import { placeMatches } from './gate';
+import { readReminders } from './reminderInput';
+import { isMislabeled, rightCategory, rightlyLabeled } from './mislabeled';
 
 // أسماء حقيقية من Google حول العليا والزلفي، كلها نوعها «بقالة» عنده
 const OUT = [
@@ -26,6 +29,26 @@ describe('نوع غلط عند Google', () => {
     expect(isMislabeled('شركة ستار الماس للتجارة سجاد وموكيت', 'laundry')).toBe(true);
     expect(isMislabeled('مغسلة سيارات النظرة الساطعة', 'laundry')).toBe(true);
     for (const n of ['مغسلة الرهدن', 'Klean laundry', 'غسيل وصيانة السجاد الفاخر', 'مغاسل زهور الاقبال', 'مغسلة ملابس']) expect(isMislabeled(n, 'laundry'), n).toBe(false);
+  });
+  it('الحلويات والقهوة والعطارة كل واحد بنوعه، واللي اسمه بقالة يبقى بقالة', () => {
+    const kinds = (names: string[]) => names.map((n) => rightCategory(n, 'grocery'));
+    expect(kinds(['حلويات الحمود (فرع العويس)', 'عبدالرحمن السلمي للحلويات والمكسرات', 'محل ايناس لشوكولاته', 'حلويات وسكاكر'])).toEqual(Array(4).fill('sweets'));
+    expect(kinds(['عطارة العويس للعطارة', 'عطاره فواز', 'مؤسسة ايام العيد للعطارة', 'عطارة ومحامص شمس الوجوه'])).toEqual(Array(4).fill('spices'));
+    expect(kinds(['قهوة ايمان الدرويش'])).toEqual(['cafe']);
+    expect(kinds(['DayIn Market & Cafe', 'تموينات ريحة وبن للمواد الغذائية', 'اسواق ومحامص عال الكيف', 'محمصة العسعوس', 'شاهي البيرق', 'تموينات حلويات الشام', 'العويس']))
+      .toEqual(Array(7).fill('grocery'));
+    expect(rightCategory('حلويات الحمود', 'sweets')).toBe('sweets');
+  });
+  it('كل محل يطلع للي يبيعه', () => {
+    const shop = (name: string) => mergeTilePlaces(rightlyLabeled([{ id: name, name, lat: 24.7, lon: 46.7, category: 'grocery' as const }]), () => [])[0];
+    const wants = (text: string, name: string) => {
+      const [input] = readReminders(text);
+      return placeMatches({ ...input, id: 'r', status: 'active', createdAt: 0 } as never, shop(name));
+    };
+    expect(['خبز', 'حليب', 'هيل', 'كيك', 'قهوة'].map((x) => wants(`اشتري ${x}`, 'حلويات الحمود'))).toEqual([false, false, false, true, false]);
+    expect(['خبز', 'هيل', 'زعفران', 'بهارات'].map((x) => wants(`اشتري ${x}`, 'عطارة العويس'))).toEqual([false, true, true, true]);
+    expect(['خبز', 'قهوة'].map((x) => wants(`اشتري ${x}`, 'قهوة ايمان الدرويش'))).toEqual([false, true]);
+    expect(['خبز', 'هيل'].map((x) => wants(`اشتري ${x}`, 'تموينات سعود'))).toEqual([true, true]);
   });
   it('نوعه الصحيح يبقى: محل الورد يطلع لـ«ورد»', () => {
     const p = { name: 'سحر الورد' };
