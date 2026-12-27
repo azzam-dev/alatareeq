@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { countReminders, expiredReminders, finished, groupDone, groupDoneBy, type DoneGroup, type DoneSort } from '../../../src/core/doneGroups';
 import type { Reminder } from '../../../src/core/types';
 import { dots, savedName } from '../../../src/core/readableName';
@@ -9,7 +9,7 @@ import { formatClock, formatDeadline, formatWhen, placeWithBranch } from './form
 import { ConfirmBox, IconBtn, ScreenHeader, SectionHead, Seg } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
 import { Text } from './Text';
-import { C, S } from './theme';
+import { C, S, sheet } from './theme';
 
 type SortBy = 'date' | DoneSort;
 
@@ -230,21 +230,21 @@ function ExpiredRow({ r, first, onOpen, pick }: { r: Reminder; first: boolean; o
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   head: { paddingHorizontal: 16, paddingTop: 16 },
   // بدون خط فوق: كل يوم له خط تحت اسمه
   days: { borderBottomWidth: 1, borderColor: C.line },
   restore: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: C.line },
-  check: { width: 22, height: 22, borderRadius: 6, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
+  check: { width: 22, height: 22, borderRadius: 6, backgroundColor: C.brandFill, alignItems: 'center', justifyContent: 'center' },
   circleOff: { backgroundColor: 'transparent', borderWidth: 2, borderColor: C.mute },
   tick: { color: C.on, fontWeight: '700', fontSize: 12 },
   rowOn: { backgroundColor: C.brandSoft },
   cancel: { minHeight: 40, paddingHorizontal: 10, justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
   remove: { marginLeft: 8, minHeight: 40, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: C.badSoft },
-  removeOn: { backgroundColor: C.bad },
+  removeOn: { backgroundColor: C.badFill },
   removeText: { fontSize: 15, fontWeight: '700', color: C.bad, writingDirection: 'rtl' },
   dayLabel: { paddingTop: 10, paddingBottom: 2, fontWeight: '700' },
   row: { paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
   more: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line },
-});
+}));

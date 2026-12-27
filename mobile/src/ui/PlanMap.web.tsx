@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PlanMapProps } from './PlanMap';
-import { PLAN_MAP_HTML } from './planMapHtml';
+import { mapBack } from './mapDark';
+import { planMapHtml } from './planMapHtml';
 
 /** نسخة المتصفح: الخريطة في iframe (WebView ما يشتغل على الويب) */
 export function PlanMap({ data, fitKey }: PlanMapProps) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const [html] = useState(planMapHtml);
   const [ready, setReady] = useState(false);
   const fitted = useRef('');
 
@@ -17,8 +19,8 @@ export function PlanMap({ data, fitKey }: PlanMapProps) {
 
   return (
     <iframe
-      ref={ref} title="خريطة المشوار" srcDoc={PLAN_MAP_HTML} onLoad={() => setReady(true)}
-      style={{ border: 0, width: '100%', height: '100%', display: 'block' }}
+      ref={ref} title="خريطة المشوار" srcDoc={html} onLoad={() => setReady(true)}
+      style={{ border: 0, width: '100%', height: '100%', display: 'block', ...mapBack() }}
     />
   );
 }

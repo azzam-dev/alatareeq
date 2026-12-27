@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
 import { errandTitle, targetLabel } from '../../../src/core/compose';
 import { joinItems } from '../../../src/core/items';
 import { categoriesFor, readReminders, type ReminderInput } from '../../../src/core/reminderInput';
@@ -11,7 +11,7 @@ import { Btn, HelpTitle } from './parts';
 import type { Draft } from './ReminderEditor';
 import { EXAMPLES } from './samples';
 import { Text, TextInput } from './Text';
-import { C, S } from './theme';
+import { C, S, sheet } from './theme';
 
 /** `brandText`: قال «لا» على هالاسم، فيطلع في المحرر يصلحه */
 type Asked = ReminderInput & { brandText?: string };
@@ -161,11 +161,11 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   );
 }
 
-const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(43,39,53,0.35)' },
+const styles = sheet(() => ({
+  backdrop: { flex: 1, backgroundColor: C.shade },
   sheet: {
-    backgroundColor: C.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22,
+    backgroundColor: C.sheet, borderTopLeftRadius: 22, borderTopRightRadius: 22,
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28, gap: 12,
   },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.line, marginBottom: 4 },
-});
+}));

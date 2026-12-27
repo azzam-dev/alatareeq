@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { targetLabel } from '../src/core/compose';
 import { deadlineAlerts } from '../src/core/deadline';
@@ -9,6 +9,7 @@ import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
+import { applyLook } from './src/services/look';
 import { setTripLogOn } from './src/services/tripLog';
 import { store, useStore } from './src/state/store';
 import { AddSheet } from './src/ui/AddSheet';
@@ -24,7 +25,7 @@ import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/Reminder
 import { SettingsScreen } from './src/ui/SettingsScreen';
 import { TripDetailsScreen } from './src/ui/TripDetailsScreen';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
-import { C, ROW, S } from './src/ui/theme';
+import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
 type Screen = Tab | 'settings' | 'trip' | 'plan';
@@ -32,10 +33,14 @@ type Screen = Tab | 'settings' | 'trip' | 'plan';
 export function App() {
   const [loaded, failed] = useFonts(FONTS);
   fontsReady(loaded);
+  const dark = useStore((s) => s.dark);
+  // قبل ما ترسم الشاشات: كلها تنرسم من جديد مع `App` وتقرا الألوان الجديدة
+  paint(dark);
+  useEffect(() => applyLook(dark, C.bg), [dark]);
   if (!loaded && !failed) return <View style={S.screen} />;
   return (
     <SafeAreaProvider>
-      <StatusBar style="dark" />
+      <StatusBar style={dark ? 'light' : 'dark'} />
       <Root />
     </SafeAreaProvider>
   );
@@ -204,7 +209,7 @@ function TabButton({ label, icon, on, onPress }: { label: string; icon: IconName
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   alertWrap: { position: 'absolute', top: 8, left: 12, right: 12, pointerEvents: 'box-none' },
   bottomWrap: { position: 'absolute', bottom: 12, left: 12, right: 12, pointerEvents: 'box-none' },
   bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg },
@@ -212,11 +217,11 @@ const styles = StyleSheet.create({
   tabText: { fontSize: 13, color: C.sub },
   plusSlot: { width: 84, alignItems: 'center' },
   plus: {
-    width: 64, height: 44, borderRadius: 10, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center',
+    width: 64, height: 44, borderRadius: 10, backgroundColor: C.brandFill, alignItems: 'center', justifyContent: 'center',
   },
   toast: {
-    flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.ink, borderRadius: 10,
+    flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.toast, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 12,
   },
   toastAction: { color: C.sand, fontWeight: '700', fontSize: 15, textDecorationLine: 'underline' },
-});
+}));

@@ -1,10 +1,12 @@
+import { mapDarkCss } from './mapDark';
 import { C } from './theme';
 
 /**
  * خريطة «تفاصيل المشوار» (مؤقت للاختبار): صفحة Leaflet تنعرض في WebView (الجوال) أو iframe (المتصفح)، والشاشة ترسل لها
  * `{ type: 'render', data: MapData, fit }` و`{ type: 'focus', lat, lon }` عن طريق `window.handle`.
  */
-export const TRIP_MAP_HTML = `<!doctype html>
+/** دالة مو ثابت: الألوان حسب الوضع وقت فتح الخريطة */
+export const tripMapHtml = () => `<!doctype html>
 <html lang="ar"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -25,7 +27,7 @@ export const TRIP_MAP_HTML = `<!doctype html>
   .dir .me { position: absolute; left: 7px; top: 7px; }
   .dir b { position: absolute; left: 11px; top: -4px; width: 0; height: 0; border-left: 6px solid transparent;
     border-right: 6px solid transparent; border-bottom: 10px solid ${C.brand}; }
-  #follow { position: absolute; z-index: 800; left: 8px; bottom: 8px; background: ${C.brand}; color: #fff; border: 0; border-radius: 18px;
+  #follow { position: absolute; z-index: 800; left: 8px; bottom: 8px; background: ${C.brandFill}; color: #fff; border: 0; border-radius: 18px;
     padding: 8px 14px; font: 600 14px -apple-system, system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.25); display: none; }
   .bell { font-size: 19px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
   #bar { position: absolute; z-index: 800; left: 8px; right: 8px; bottom: 8px; background: #fff; border-radius: 10px; padding: 6px 10px;
@@ -36,6 +38,7 @@ export const TRIP_MAP_HTML = `<!doctype html>
   .key summary { cursor: pointer; font-weight: 600; }
   .key div { display: flex; gap: 5px; align-items: center; }
   .sw { width: 12px; height: 12px; border-radius: 50%; border: 3px solid; display: inline-block; }
+${mapDarkCss(`.pin, #bar, .key { background: ${C.card}; }`)}
 </style></head>
 <body>
 <div id="map"></div>

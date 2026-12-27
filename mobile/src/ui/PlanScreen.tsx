@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, View } from 'react-native';
 import { formatDetour, formatDistance, formatMinutes, itemsText, placeTitle, targetLabel } from '../../../src/core/compose';
 import { ENOUGH_OPTIONS, MAX_STOPS_BROWSER, type Ahead } from '../../../src/core/tripPlan';
 import type { RouteTime } from '../../../src/core/googleRoutes';
@@ -14,7 +14,7 @@ import { PlanMap } from './PlanMap';
 import type { PlanMapData } from './planMapHtml';
 import { PointSheet } from './PointSheet';
 import { Text } from './Text';
-import { C, ROW, S } from './theme';
+import { C, ROW, S, sheet } from './theme';
 
 const nameOf = (p: Place) => dots(placeTitle(p), p.branch);
 
@@ -342,7 +342,7 @@ function GoBar({ plan }: { plan: PlanState }) {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   last: { paddingHorizontal: 14, paddingVertical: 10 },
   sep: { height: 1, backgroundColor: C.line },
   change: { color: C.brand, fontWeight: '700', fontSize: 14, textAlign: 'right', writingDirection: 'rtl' },
@@ -350,9 +350,9 @@ const styles = StyleSheet.create({
   option: { flexDirection: ROW, alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: C.line },
   optionOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-  radioOn: { borderColor: C.brand, backgroundColor: C.brand },
+  radioOn: { borderColor: C.brandFill, backgroundColor: C.brandFill },
   tick: { color: C.on, fontWeight: '700', fontSize: 14, lineHeight: 18 },
   time: { color: C.ink, fontWeight: '700', fontSize: 20, textAlign: 'left' },
   missed: { color: C.warn, fontSize: 14, textAlign: 'right', writingDirection: 'rtl' },
   bar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
-});
+}));

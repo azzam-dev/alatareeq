@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CAN_NOTIFY, requestNotifications } from '../services/device';
 import { engine } from '../services/engine';
@@ -8,7 +8,7 @@ import { store } from '../state/store';
 import { AlertCard } from './AlertCard';
 import { addSamples } from './samples';
 import { Text } from './Text';
-import { C, ROW } from './theme';
+import { C, ROW, sheet } from './theme';
 
 const DEMO = {
   id: 'demo', kind: 'pass' as const, title: 'صيدلية', distanceText: '700 م',
@@ -121,8 +121,8 @@ function Later({ title, onPress }: { title: string; onPress: () => void }) {
 
 const rtl = { textAlign: 'right', writingDirection: 'rtl', color: C.on } as const;
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: C.brand },
+const styles = sheet(() => ({
+  page: { flex: 1, backgroundColor: C.board },
   // الإطار الأبيض اللي داخل اللوحة
   frame: { flex: 1, margin: 10, padding: 20, borderWidth: 3, borderColor: C.on, borderRadius: 22 },
   top: { flexDirection: ROW, justifyContent: 'space-between', alignItems: 'center' },
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   strong: { ...rtl, fontSize: 22, fontWeight: '700', lineHeight: 34 },
   say: { ...rtl, fontSize: 18, lineHeight: 30 },
   go: { minHeight: 54, borderRadius: 10, backgroundColor: C.on, alignItems: 'center', justifyContent: 'center' },
-  goText: { color: C.brand, fontSize: 18, fontWeight: '700' },
+  goText: { color: C.board, fontSize: 18, fontWeight: '700' },
   later: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginBottom: -8 },
   laterText: { color: C.on, fontSize: 16, fontWeight: '600' },
-});
+}));

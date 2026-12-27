@@ -1,8 +1,8 @@
 import { Children, useState, type ReactNode } from 'react';
-import { Modal, Pressable, StyleSheet, Switch, View, type StyleProp, type TextStyle } from 'react-native';
+import { Modal, Pressable, Switch, View, type StyleProp, type TextStyle } from 'react-native';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
-import { C, ROW, S } from './theme';
+import { C, ROW, S, sheet } from './theme';
 
 type BtnKind = 'normal' | 'primary' | 'danger' | 'ghost';
 
@@ -173,7 +173,7 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
           <Text style={[S.text, { flexShrink: 1 }]}>{label}</Text>
           {hint && <HelpDot open={open} onPress={() => setOpen(!open)} label={label} />}
         </View>
-        <Switch value={value} onValueChange={onChange} trackColor={{ true: C.brand, false: C.line }} {...WEB_SWITCH} />
+        <Switch value={value} onValueChange={onChange} trackColor={{ true: C.brandFill, false: C.line }} {...WEB_SWITCH} />
       </View>
       {open && hint && <Text style={S.sub}>{hint}</Text>}
     </View>
@@ -200,14 +200,14 @@ export function Stepper({ label, hint, show, onMinus, onPlus }: { label: string;
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   btn: { minHeight: 48, borderRadius: 10, paddingHorizontal: 16, alignItems: 'center', justifyContent: 'center' },
   normal: { borderWidth: 1.5, borderColor: C.line },
-  primary: { backgroundColor: C.brand },
-  danger: { backgroundColor: C.bad },
+  primary: { backgroundColor: C.brandFill },
+  danger: { backgroundColor: C.badFill },
   ghost: { backgroundColor: 'transparent' },
   btnText: { fontSize: 16, fontWeight: '600', color: C.ink },
-  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: 'rgba(43,39,53,0.45)' },
+  backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: C.shadeBox },
   box: { width: '100%', maxWidth: 340, padding: 20, gap: 6, borderRadius: 14, backgroundColor: C.card },
   chips: { flexDirection: ROW, flexWrap: 'wrap', gap: 8 },
   chip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
@@ -215,7 +215,7 @@ const styles = StyleSheet.create({
   chipText: { fontSize: 14, color: C.sub, writingDirection: 'rtl' },
   seg: { flexDirection: ROW, backgroundColor: C.soft, borderRadius: 10, padding: 3, gap: 3 },
   segItem: { flex: 1, paddingVertical: 9, alignItems: 'center', borderRadius: 8 },
-  segOn: { backgroundColor: C.card },
+  segOn: { backgroundColor: C.segOn },
   /** زرين والرقم بينهم قطعة وحدة */
   stepper: { flexDirection: ROW, alignItems: 'center', borderWidth: 1.5, borderColor: C.line, borderRadius: 10 },
   step: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
@@ -223,4 +223,4 @@ const styles = StyleSheet.create({
   help: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   helpText: { fontSize: 16, fontWeight: '600', color: C.mute, lineHeight: 22 },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
-});
+}));

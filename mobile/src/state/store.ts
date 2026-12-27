@@ -4,6 +4,7 @@ import { learningFromSettings, NO_LEARNING, type AlertLearning } from '../../../
 import { withoutFinished } from '../../../src/core/doneGroups';
 import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
+import { savedDark } from '../services/look';
 import { DEFAULT_SETTINGS, type Reminder, type Settings, type SpecificPlace } from '../../../src/core/types';
 
 /** ضغط «اذهب» وننتظر نسأله «خلصت؟» لما يرجع للتطبيق */
@@ -34,6 +35,8 @@ export interface AppState {
   reminders: Reminder[];
   tripMode: TripMode;
   settings: Settings;
+  /** الوضع الداكن (زر في الإعدادات) */
+  dark: boolean;
   /** تفضيلات «الغرض ← المحل» (`src/core/learned.ts`) */
   learned: Learned;
   /** عدد التنبيهات وأقصى تأخير من ردوده (`src/core/alertLearning.ts`) */
@@ -75,11 +78,11 @@ function splitReminder(r: Reminder): Reminder[] {
 }
 
 const EMPTY: Omit<AppState, 'hydrated'> = {
-  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
+  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
   pendingGo: null, onboarded: false,
 };
 
-let state: AppState = { ...EMPTY, hydrated: false };
+let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false };
 const listeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -90,8 +93,8 @@ function emit() {
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { reminders, tripMode, settings, learned, alertLearning, pendingGo, onboarded } = state;
-    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, tripMode, settings, learned, alertLearning, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
+    const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, onboarded } = state;
+    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
       .catch(() => undefined);
   }, 150);
 }
@@ -110,10 +113,12 @@ export const store = {
 
   async hydrate() {
     let migrated = false;
+    let dark = false;
     try {
       const raw = await AsyncStorage.getItem(KEY);
       if (raw) {
         const s = JSON.parse(raw) as Partial<AppState> & { itemTitles?: unknown; passOnly?: unknown; oneItem?: unknown };
+        dark = s.dark === true;
         let reminders = s.reminders ?? [];
         // مرة لكل نسخة تنظيف: تذاكير انحفظت بالكلام كامل («راح اشتري خبز») تصير بالأغراض بس
         const clean = s.itemTitles !== ITEM_TITLES;
@@ -152,7 +157,7 @@ export const store = {
         };
       }
     } catch { /* تخزين تالف: نبدأ من جديد */ }
-    state = { ...state, hydrated: true };
+    state = { ...state, dark, hydrated: true };
     if (migrated) persist();
     emit();
   },
@@ -180,6 +185,9 @@ export const store = {
   },
   setSettings(patch: Partial<Settings>) {
     store.set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
+  },
+  setDark(dark: boolean) {
+    store.set((s) => ({ ...s, dark }));
   },
   setTripMode(tripMode: TripMode) {
     store.set((s) => ({ ...s, tripMode }));

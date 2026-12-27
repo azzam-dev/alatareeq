@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { categoryPicker } from '../../../src/core/categorySearch';
 import { CATEGORY_BY_ID, type CategoryDef } from '../../../src/core/lexicon';
 import { alertsAt } from '../../../src/core/placeSource';
 import type { CategoryId } from '../../../src/core/types';
 import { Btn } from './parts';
 import { Text, TextInput } from './Text';
-import { C, ROW, S } from './theme';
+import { C, ROW, S, sheet } from './theme';
 
 /**
  * «وين؟» بالفئة: حقل تضغطه تنفتح منه نافذة بكل الفئات مع بحث، والمناسبة لأغراض التذكير أول.
@@ -126,16 +126,16 @@ function Row({ c, on, onPress }: { c: CategoryDef; on: boolean; onPress: () => v
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   field: { flexDirection: ROW, alignItems: 'center', gap: 8 },
   chips: { flexDirection: ROW, flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: ROW, alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12,
     borderRadius: 8, backgroundColor: C.brandSoft,
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(43,39,53,0.35)' },
+  backdrop: { flex: 1, backgroundColor: C.shade },
   sheet: {
-    maxHeight: '85%', backgroundColor: C.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22,
+    maxHeight: '85%', backgroundColor: C.sheet, borderTopLeftRadius: 22, borderTopRightRadius: 22,
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 20, gap: 12,
   },
   handle: { alignSelf: 'center', width: 40, height: 5, borderRadius: 3, backgroundColor: C.line },
@@ -146,5 +146,5 @@ const styles = StyleSheet.create({
   },
   rowOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-  boxOn: { backgroundColor: C.brand, borderColor: C.brand },
-});
+  boxOn: { backgroundColor: C.brandFill, borderColor: C.brandFill },
+}));

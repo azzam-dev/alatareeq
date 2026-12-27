@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { engine, isMoving, useEngine, type ActiveAlert } from '../services/engine';
 import { Text } from './Text';
-import { C, ROW } from './theme';
+import { C, ROW, sheet } from './theme';
 
 interface Action { action: string; label: string }
 
@@ -47,9 +47,9 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
 
 const rtl = { textAlign: 'right', writingDirection: 'rtl' } as const;
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   // لوحة طريق: إطار أبيض داخل اللون، وأسماء يمين ومسافات يسار
-  sign: { borderRadius: 14, padding: 5, shadowColor: C.ink, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
+  sign: { borderRadius: 14, padding: 5, shadowColor: C.shadow, shadowOpacity: 0.2, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 8 },
   frame: { borderWidth: 2, borderColor: C.on, borderRadius: 10, padding: 12, gap: 4 },
   line: { flexDirection: ROW, gap: 10 },
   label: { ...rtl, color: C.on, opacity: 0.9, fontSize: 13 },
@@ -63,4 +63,4 @@ const styles = StyleSheet.create({
   // خيارات «لا»: اثنين في الصف
   actionHalf: { flexBasis: '45%', flexGrow: 1 },
   actionText: { color: C.on, fontSize: 16, fontWeight: '700', textAlign: 'center' },
-});
+}));

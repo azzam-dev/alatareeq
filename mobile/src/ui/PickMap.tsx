@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
-import { PICK_MAP_HTML, type PickMapData, type PickMapEvent } from './pickMapHtml';
+import { mapBack } from './mapDark';
+import { pickMapHtml, type PickMapData, type PickMapEvent } from './pickMapHtml';
 
 export interface PickMapProps {
   data: PickMapData;
@@ -12,6 +13,7 @@ export interface PickMapProps {
 /** الجوال: الخريطة في WebView (نسخة المتصفح في `PickMap.web.tsx`) */
 export function PickMap({ data, fitKey, onEvent }: PickMapProps) {
   const ref = useRef<WebView>(null);
+  const [html] = useState(pickMapHtml);
   const [ready, setReady] = useState(false);
   const fitted = useRef('');
 
@@ -24,10 +26,10 @@ export function PickMap({ data, fitKey, onEvent }: PickMapProps) {
 
   return (
     <WebView
-      ref={ref} originWhitelist={['*']} source={{ html: PICK_MAP_HTML, baseUrl: 'https://alatareeq-948m.vercel.app/' }}
+      ref={ref} originWhitelist={['*']} source={{ html, baseUrl: 'https://alatareeq-948m.vercel.app/' }}
       onLoadEnd={() => setReady(true)}
       onMessage={(e) => { try { onEvent(JSON.parse(e.nativeEvent.data) as PickMapEvent); } catch { /* تجاهل */ } }}
-      style={{ flex: 1 }}
+      style={[{ flex: 1 }, mapBack()]}
     />
   );
 }

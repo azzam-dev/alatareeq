@@ -22,11 +22,10 @@ import { C, S } from './theme';
 
 type Perm = 'granted' | 'denied' | 'undetermined';
 const PERM_TEXT: Record<Perm, string> = { granted: 'مسموح', denied: 'مرفوض', undetermined: 'ما انطلب بعد' };
-const PERM_COLOR: Record<Perm, string> = { granted: C.brand, denied: C.bad, undetermined: C.sub };
+const permColor = (p: Perm) => ({ granted: C.brand, denied: C.bad, undetermined: C.sub })[p];
 
 /** عنوان مجموعة: أبعد عن اللي فوقه من كرته، عشان تبان كل مجموعة لحالها */
 const GROUP = { marginTop: 18 };
-const HEAD = [S.h2, GROUP];
 
 /** «23:00» ← الساعة */
 const hourOf = (hhmm: string) => Number(hhmm.split(':')[0]) || 0;
@@ -35,6 +34,7 @@ const clock = (hhmmText: string) => formatClock(new Date(2026, 0, 1, hourOf(hhmm
 
 export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip: () => void }) {
   const s = useStore((st) => st.settings);
+  const dark = useStore((st) => st.dark);
   const learned = useLearned();
   const set = (patch: Partial<Settings>) => store.setSettings(patch);
   const [notif, setNotif] = useState<Perm>('undetermined');
@@ -90,7 +90,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
     <ScrollView contentContainerStyle={S.scroll}>
       <ScreenHeader title="الإعدادات" onBack={onBack} />
 
-      <Text style={HEAD}>الصلاحيات</Text>
+      <Text style={[S.h2, GROUP]}>الصلاحيات</Text>
       <Rows>
         <PermRow label="الموقع" note="ننبهك والتطبيق مفتوح بس." perm={geo} onAsk={() => void askGeo()} />
         {CAN_NOTIFY
@@ -98,7 +98,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
           : <Text style={S.sub}>الإشعارات ما توصل من المتصفح. التنبيه يطلع لك في الصفحة نفسها وهي مفتوحة.</Text>}
       </Rows>
 
-      <Text style={HEAD}>التنبيهات</Text>
+      <Text style={[S.h2, GROUP]}>التنبيهات</Text>
       <Rows>
         <View style={{ gap: 4 }}>
           <ToggleRow label="اقرأ التنبيه بصوت" value={s.speak} onChange={(v) => set({ speak: v })} />
@@ -113,10 +113,15 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
         )}
       </Rows>
 
+      <Text style={[S.h2, GROUP]}>الشكل</Text>
+      <Rows>
+        <ToggleRow label="الوضع الداكن" value={dark} onChange={store.setDark} />
+      </Rows>
+
       <Preferences />
       <ClosedPlaces />
 
-      <Text style={HEAD}>بياناتك</Text>
+      <Text style={[S.h2, GROUP]}>بياناتك</Text>
       <Rows>
         <Text style={S.text}>أغراضك محفوظة على جوالك بس.</Text>
         <Fold title="وش نرسل من جوالك؟">
@@ -290,7 +295,7 @@ function PermRow({ label, note, perm, onAsk }: { label: string; note?: string; p
     <View style={{ gap: 4 }}>
       <View style={[S.row, { justifyContent: 'space-between' }]}>
         <Text style={[S.text, { flex: 1 }]}>{label}</Text>
-        <Text style={[S.sub, { color: PERM_COLOR[perm], fontWeight: '600' }]}>{PERM_TEXT[perm]}</Text>
+        <Text style={[S.sub, { color: permColor(perm), fontWeight: '600' }]}>{PERM_TEXT[perm]}</Text>
         {perm !== 'granted' && <Btn title={perm !== 'denied' ? 'فعّل' : Platform.OS === 'web' ? 'كيف أفعّله؟' : 'افتح الإعدادات'} onPress={onAsk} />}
       </View>
       {note && <Text style={S.sub}>{note}</Text>}

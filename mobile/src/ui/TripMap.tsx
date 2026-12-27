@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
 import type { MapData } from '../services/tripDetails';
-import { TRIP_MAP_HTML } from './tripMapHtml';
+import { mapBack } from './mapDark';
+import { tripMapHtml } from './tripMapHtml';
 
 export interface TripMapProps {
   data: MapData | null;
@@ -14,6 +15,7 @@ export interface TripMapProps {
 /** الجوال: الخريطة في WebView (نسخة المتصفح في `TripMap.web.tsx`) */
 export function TripMap({ data, fitKey, focus }: TripMapProps) {
   const ref = useRef<WebView>(null);
+  const [html] = useState(tripMapHtml);
   const [ready, setReady] = useState(false);
   const fitted = useRef('');
   const send = (m: unknown) => ref.current?.injectJavaScript(`window.handle(${JSON.stringify(JSON.stringify(m))});true;`);
@@ -34,9 +36,9 @@ export function TripMap({ data, fitKey, focus }: TripMapProps) {
       ref={ref}
       originWhitelist={['*']}
       // عنوان حقيقي عشان خوادم خرائط OpenStreetMap تقبل الطلب (ترفض بدون Referer)
-      source={{ html: TRIP_MAP_HTML, baseUrl: 'https://alatareeq-948m.vercel.app/' }}
+      source={{ html, baseUrl: 'https://alatareeq-948m.vercel.app/' }}
       onLoadEnd={() => setReady(true)}
-      style={{ flex: 1 }}
+      style={[{ flex: 1 }, mapBack()]}
     />
   );
 }

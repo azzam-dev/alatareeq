@@ -1,6 +1,6 @@
 import * as Location from 'expo-location';
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { countReminders } from '../../../src/core/doneGroups';
 import { namesLine, notesList, type NotesView } from '../../../src/core/notesView';
 import type { Priority, Reminder } from '../../../src/core/types';
@@ -14,10 +14,10 @@ import { ConfirmBox, IconBtn, ScreenHeader, SectionHead } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
 import { addSamples } from './samples';
 import { Text } from './Text';
-import { C, ROW, S } from './theme';
+import { C, ROW, S, sheet } from './theme';
 import { TripModeCard } from './TripModeCard';
 
-const PRIORITY_COLOR: Record<Priority, string> = { high: C.bad, normal: C.warn, low: C.mute };
+const priorityColor = (p: Priority) => ({ high: C.bad, normal: C.warn, low: C.mute })[p];
 
 /**
  * «مذكرة»: التذاكير اللي بتسويها، بثلاث خانات: «الكل» و«الأولوية» و«الموعد» (اللي لها موعد بس).
@@ -261,7 +261,7 @@ function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => 
       <Pressable accessibilityRole="button" onPress={onOpen} style={{ flex: 1 }}>
         <View style={[S.row, { gap: 8 }]}>
           <View
-            style={[styles.dot, { backgroundColor: PRIORITY_COLOR[r.priority ?? 'normal'] }]}
+            style={[styles.dot, { backgroundColor: priorityColor(r.priority ?? 'normal') }]}
             accessibilityLabel={`أولوية ${PRIORITY_LABEL[r.priority ?? 'normal']}`}
           />
           <Text style={[S.text, { fontWeight: '600', flex: 1 }]}>{r.title || 'تذكير'}</Text>
@@ -289,15 +289,15 @@ function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => 
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   // خلفيته بعرض الشاشة: لما يثبت فوق ما تبان القائمة من تحته
   pin: { marginHorizontal: -16, paddingHorizontal: 16, backgroundColor: C.bg },
   bar: { flexDirection: ROW, alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 44 },
   action: { minHeight: 40, paddingHorizontal: 10, justifyContent: 'center' },
   actionText: { fontSize: 15, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
-  remove: { minHeight: 36, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: C.bad },
+  remove: { minHeight: 36, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: C.badFill },
   removeText: { fontSize: 15, fontWeight: '700', color: C.on, writingDirection: 'rtl' },
-  checkBad: { backgroundColor: C.bad, borderColor: C.bad, alignItems: 'center', justifyContent: 'center' },
+  checkBad: { backgroundColor: C.badFill, borderColor: C.badFill, alignItems: 'center', justifyContent: 'center' },
   struck: { color: C.bad, textDecorationLine: 'line-through' },
   tabs: { flexDirection: ROW, gap: 22 },
   tab: { paddingVertical: 6, borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
@@ -310,4 +310,4 @@ const styles = StyleSheet.create({
   expire: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: C.badSoft },
   expireText: { color: C.bad, fontWeight: '700', fontSize: 13 },
   check: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: C.mute, marginTop: 2 },
-});
+}));

@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PickMapProps } from './PickMap';
-import { PICK_MAP_HTML, type PickMapEvent } from './pickMapHtml';
+import { mapBack } from './mapDark';
+import { pickMapHtml, type PickMapEvent } from './pickMapHtml';
 
 /** نسخة المتصفح: الخريطة في iframe (WebView ما يشتغل على الويب) */
 export function PickMap({ data, fitKey, onEvent }: PickMapProps) {
   const ref = useRef<HTMLIFrameElement>(null);
+  const [html] = useState(pickMapHtml);
   const [ready, setReady] = useState(false);
   const fitted = useRef('');
   const handler = useRef(onEvent);
@@ -27,8 +29,8 @@ export function PickMap({ data, fitKey, onEvent }: PickMapProps) {
 
   return (
     <iframe
-      ref={ref} title="خريطة اختيار المكان" srcDoc={PICK_MAP_HTML} onLoad={() => setReady(true)}
-      style={{ border: 0, width: '100%', height: '100%', display: 'block' }}
+      ref={ref} title="خريطة اختيار المكان" srcDoc={html} onLoad={() => setReady(true)}
+      style={{ border: 0, width: '100%', height: '100%', display: 'block', ...mapBack() }}
     />
   );
 }

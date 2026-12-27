@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { reminderItems } from '../../../src/core/items';
 import { engine } from '../services/engine';
 import { store, useStore, type PendingGo } from '../state/store';
 import { placeWithBranch } from './format';
 import { Btn, HelpTitle } from './parts';
 import { Text } from './Text';
-import { C, S } from './theme';
+import { C, S, sheet } from './theme';
 
 interface Row { key: string; reminderId: string; item: string }
 
@@ -98,11 +98,11 @@ function ClosedLink() {
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   card: {
     backgroundColor: C.card, borderRadius: 14, borderWidth: 2, borderColor: C.brand, padding: 14, gap: 8,
-    boxShadow: '0 4px 12px rgba(43,39,53,0.18)',
+    boxShadow: C.cardShadow,
   },
   check: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-  checkOn: { backgroundColor: C.brand, borderColor: C.brand },
-});
+  checkOn: { backgroundColor: C.brandFill, borderColor: C.brandFill },
+}));

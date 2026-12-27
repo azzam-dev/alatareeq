@@ -3,8 +3,9 @@ import { I18nManager, StyleSheet } from 'react-native';
 /**
  * ألوان التطبيق كلها من هنا (حتى خرائط Leaflet). الهوية من ٢٧ ديسمبر ٢٠٢٦، بدل الأخضر بطلب صاحب المشروع («فريد وممزوج ومريح للعين»):
  * «خزامى وقت المغرب»، بنفسجي مطفي ممزوج بالرمادي، ومعه رملي دافي للمسات بس. الخلفيات مو أبيض صافي عشان راحة العين.
+ * الوضع الداكن (طلب صاحب المشروع، زر في الإعدادات) نفس الهوية بالليل: `DARK` تحت، ونفس الأسماء بالضبط.
  */
-export const C = {
+const LIGHT = {
   bg: '#F6F3F1',
   card: '#FFFEFD',
   ink: '#2B2735',
@@ -13,8 +14,14 @@ export const C = {
   // رمادي يبان على الأبيض (نقطة الأولوية المنخفضة)
   mute: '#948D9E',
   soft: '#EDE8EB',
-  /** خزامى: الأزرار والمختار */
+  /** المختار داخل خانات `soft` */
+  segOn: '#FFFEFD',
+  /** ورقة طالعة من تحت (نافذة +) */
+  sheet: '#F6F3F1',
+  /** خزامى: كلام وأيقونات وحدود المختار */
   brand: '#65588A',
+  /** خزامى تحت كلام أبيض: الأزرار وعلامة الصح */
+  brandFill: '#65588A',
   brandSoft: '#ECE7F2',
   /** خزامى غامق: بطاقة التنبيه، لازم تنقرا وأنت تسوق */
   sign: '#463B68',
@@ -26,17 +33,87 @@ export const C = {
   warn: '#8A5E0E',
   warnSoft: '#F8EEDB',
   bad: '#AE3B36',
+  /** أحمر تحت كلام أبيض */
+  badFill: '#AE3B36',
   badSoft: '#F8E6E3',
   /** «نبّهك» في الخريطة الحية، نفس لونه على الخريطة */
   good: '#1E8A5A',
+  /** رسالة «انضاف» تحت */
+  toast: '#2B2735',
+  shadow: '#2B2735',
+  /** فوق الشاشة ورا النوافذ */
+  shade: 'rgba(43,39,53,0.35)',
+  shadeBox: 'rgba(43,39,53,0.45)',
+  cardShadow: '0 4px 12px rgba(43,39,53,0.18)',
+  /** لوحة الترحيب */
+  board: '#65588A',
 };
+
+/**
+ * خزامى بالليل: الخلفية بنفسجي غامق مطفي مو أسود، والكلام أبيض دافي مو صافي. اللون اللي ينقرا على الفاتح ما ينقرا على الغامق، فالخزامى اثنين:
+ * فاتح للكلام (`brand`) وأغمق تحت الكلام الأبيض (`brandFill`)، ومثله الأحمر. كل كلام ٤٫٥ أو أكثر على خلفيته.
+ */
+const DARK: typeof LIGHT = {
+  bg: '#1D1A1F',
+  card: '#29252D',
+  ink: '#EFEAEA',
+  sub: '#B0A7B6',
+  line: '#433C49',
+  mute: '#968CA6',
+  soft: '#29252D',
+  segOn: '#484055',
+  sheet: '#242027',
+  brand: '#BBADDF',
+  brandFill: '#706398',
+  brandSoft: '#363044',
+  sign: '#574A80',
+  sand: '#F0C4A0',
+  on: '#FFFFFF',
+  warn: '#E2B566',
+  warnSoft: '#362C1D',
+  bad: '#F09A90',
+  badFill: '#B8453F',
+  badSoft: '#422829',
+  good: '#6CC596',
+  toast: '#3E374A',
+  shadow: '#000000',
+  shade: 'rgba(8,6,12,0.6)',
+  shadeBox: 'rgba(8,6,12,0.65)',
+  cardShadow: '0 4px 16px rgba(0,0,0,0.5)',
+  board: '#574A80',
+};
+
+/** ألوان الوضع الحالي. تتبدل قيمها في `paint`، فاقرأها وقت الرسم أو داخل `sheet`، لا تحفظها في ثابت فوق الملف */
+export const C = { ...LIGHT };
+
+let dark = false;
+export const isDark = () => dark;
+
+const repaint: (() => void)[] = [];
+
+/** بدل `StyleSheet.create`: نفس الشي، وينحسب من جديد لما يتغير الوضع */
+export function sheet<T extends StyleSheet.NamedStyles<T>>(make: () => T & StyleSheet.NamedStyles<any>): T {
+  const out = {} as T;
+  const fill = () => { Object.assign(out, StyleSheet.create(make())); };
+  fill();
+  repaint.push(fill);
+  return out;
+}
+
+/** يبدّل الألوان كلها. ينادى من `App` قبل ما ترسم الشاشات */
+export function paint(on: boolean) {
+  if (on === dark) return;
+  dark = on;
+  Object.assign(C, on ? DARK : LIGHT);
+  repaint.forEach((f) => f());
+}
 
 /** صف من اليمين لليسار سواء كانت لغة الجوال عربي أو إنجليزي */
 export const ROW: 'row' | 'row-reverse' = I18nManager.isRTL ? 'row' : 'row-reverse';
 
 const rtl = { textAlign: 'right', writingDirection: 'rtl' } as const;
 
-export const S = StyleSheet.create({
+export const S = sheet(() => ({
   screen: { flex: 1, backgroundColor: C.bg },
   scroll: { padding: 16, paddingBottom: 40, gap: 14 },
   h1: { ...rtl, fontSize: 26, fontWeight: '700', color: C.ink },
@@ -55,4 +132,4 @@ export const S = StyleSheet.create({
   empty: { ...rtl, fontSize: 20, lineHeight: 30, fontWeight: '600', color: C.ink },
   emptySub: { ...rtl, fontSize: 16, lineHeight: 26, color: C.sub },
   note: { ...rtl, fontSize: 13, color: C.warn, backgroundColor: C.warnSoft, padding: 10, borderRadius: 10, overflow: 'hidden' },
-});
+}));
