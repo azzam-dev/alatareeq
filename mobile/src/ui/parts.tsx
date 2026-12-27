@@ -14,7 +14,7 @@ export function Btn({ title, onPress, kind = 'normal', disabled, flex }: {
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.btn, styles[kind], flex && { flex: 1 }, (pressed || disabled) && { opacity: disabled ? 0.45 : 0.75 }]}
+      style={({ pressed }) => [styles.btn, styles[kind], flex && { flex: 1 }, (pressed || disabled) && { opacity: disabled ? C.off : 0.75 }]}
     >
       <Text style={[styles.btnText, (kind === 'primary' || kind === 'danger') && { color: C.on }]}>{title}</Text>
     </Pressable>

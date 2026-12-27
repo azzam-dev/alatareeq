@@ -10,7 +10,7 @@ export function mapDarkCss(more = ''): string {
   :root { color-scheme: dark; }
   body, #map, .leaflet-container { background: ${C.bg}; }
   body { color: ${C.ink}; }
-  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.55) contrast(.8); opacity: .9; }
+  .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.5) contrast(.9) brightness(1.2); opacity: .92; }
   .leaflet-popup-content-wrapper, .leaflet-popup-tip, .leaflet-tooltip { background: ${C.card}; color: ${C.ink}; border-color: ${C.line}; }
   .leaflet-container .leaflet-control-attribution { background: rgba(29,26,31,.85); color: ${C.sub}; }
   .leaflet-container .leaflet-control-attribution a { color: ${C.brand}; }

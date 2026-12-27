@@ -36,7 +36,7 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
           {(no ? NO_ACTIONS : ACTIONS).map((a, i) => (
             <Pressable key={a.action} accessibilityRole="button" onPress={() => press(a.action)}
               style={({ pressed }) => [styles.action, no && styles.actionHalf, i === 0 && styles.actionMain, pressed && { opacity: 0.8 }]}>
-              <Text style={[styles.actionText, i === 0 && { color: bg }]}>{a.label}</Text>
+              <Text style={[styles.actionText, i === 0 && { color: C.onSand }]}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
