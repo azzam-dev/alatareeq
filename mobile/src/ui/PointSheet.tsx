@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
 import type { MapPlace } from '../../../src/core/mapPlaces';
@@ -9,6 +9,7 @@ import { searchPoint, type PlanPoint } from '../services/planner';
 import { Btn } from './parts';
 import { PickMap } from './PickMap';
 import type { PickMapEvent } from './pickMapHtml';
+import { Text, TextInput } from './Text';
 import { C, ROW, S } from './theme';
 
 const RIYADH: LatLon = { lat: 24.7136, lon: 46.6753 };
@@ -140,7 +141,7 @@ const styles = StyleSheet.create({
   top: { position: 'absolute', top: 0, left: 0, right: 0, padding: 12, paddingTop: 16, gap: 8 },
   search: {
     flexDirection: ROW, alignItems: 'center', backgroundColor: C.card, borderRadius: 14, borderWidth: 1, borderColor: C.line, paddingHorizontal: 6,
-    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4,
+    shadowColor: C.ink, shadowOpacity: 0.15, shadowRadius: 6, shadowOffset: { width: 0, height: 2 }, elevation: 4,
   },
   // ١٦ عشان Safari ما يقرّب الصفحة لحاله
   input: { flex: 1, minWidth: 0, fontSize: 16, color: C.ink, paddingVertical: 13, textAlign: 'right', writingDirection: 'rtl' },

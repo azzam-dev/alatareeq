@@ -1,4 +1,5 @@
 import type { MapPlace, MapView } from '../../../src/core/mapPlaces';
+import { C } from './theme';
 
 /**
  * خريطة اختيار الوجهة أو البداية: عليها المحلات والمعالم بأسمائها، وتضغط على المحل نفسه. نفس Leaflet حق خريطة المشوار، والأسماء عناصر
@@ -46,9 +47,9 @@ export const PICK_MAP_HTML = `<!doctype html>
   .small i { width: 9px; height: 9px; border-width: 2px; background: #C2571A; border-color: #fff; font-size: 0; margin: 10px; }
   .small span { display: none; }
   .pin { position: absolute; transform: translate(-50%, -17px); display: flex; flex-direction: column; align-items: center; }
-  .pin b { width: 30px; height: 30px; border-radius: 50%; background: #0F6B4F; border: 3px solid #fff; color: #fff; font-size: 15px; display: flex;
+  .pin b { width: 30px; height: 30px; border-radius: 50%; background: ${C.brand}; border: 3px solid #fff; color: #fff; font-size: 15px; display: flex;
     align-items: center; justify-content: center; box-shadow: 0 1px 5px rgba(0,0,0,.45); }
-  .pin span { background: #0F6B4F; color: #fff; max-width: 150px; }
+  .pin span { background: ${C.brand}; color: #fff; max-width: 150px; }
   .on b { background: #C2571A; width: 38px; height: 38px; font-size: 18px; } .on span { background: #C2571A; }
   .picked { font-size: 38px; line-height: 40px; text-align: center; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
   .me { width: 14px; height: 14px; border-radius: 50%; background: #2F6FD6; border: 3px solid #fff; box-shadow: 0 0 0 2px #2F6FD6; }

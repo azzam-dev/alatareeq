@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, Text, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
 import { formatDistance } from '../../../src/core/compose';
 import { distanceM } from '../../../src/core/geo';
 import type { Settings } from '../../../src/core/types';
@@ -9,6 +9,7 @@ import { useTripLogs, useTripLogOn, type TripLog } from '../services/tripLog';
 import { useStore } from '../state/store';
 import { formatClock, formatWhen, MODE_TEXT } from './format';
 import { Chip, ScreenHeader } from './parts';
+import { Text } from './Text';
 import { C, S } from './theme';
 import { TripMap } from './TripMap';
 
@@ -85,9 +86,8 @@ export function TripDetailsScreen({ onBack }: { onBack: () => void }) {
 
       {!map ? (
         <View style={{ padding: 16 }}>
-          <Text style={S.sub}>
-            {on ? 'ما فيه مشاوير للحين. شغّل المراقبة وسُق ويبدأ التسجيل لحاله.' : 'التسجيل مطفي. شغّل «سجّل مشاويري» من الإعدادات وسُق.'}
-          </Text>
+          <Text style={S.empty}>{on ? 'ما سجّلنا لك مشوار للحين.' : 'التسجيل مطفي.'}</Text>
+          <Text style={S.emptySub}>{on ? 'سُق والتطبيق مفتوح، ويطلع مشوارك هنا.' : 'شغّل «سجّل مشاويري» من الإعدادات وسُق.'}</Text>
         </View>
       ) : (
         <>
@@ -185,7 +185,7 @@ function LiveList({ st, settings, alertedIds, onPick }: {
           </Text>
         ) : cands.map((c) => {
           const alerted = alertedIds.has(c.id) || c.status === 'alerted';
-          const color = alerted ? C.brand : c.status === 'pending' ? C.warn : C.bad;
+          const color = alerted ? C.good : c.status === 'pending' ? C.warn : C.bad;
           return (
             <Pressable key={c.id} accessibilityRole="button" onPress={() => onPick(c.id)} style={{ gap: 2 }}>
               <Text style={S.text}>

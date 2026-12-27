@@ -1,6 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { targetLabel } from '../src/core/compose';
 import { deadlineAlerts } from '../src/core/deadline';
@@ -14,6 +15,7 @@ import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
 import { DoneScreen } from './src/ui/DoneScreen';
 import { GoCheckCard } from './src/ui/GoCheckCard';
+import { Icon, type IconName } from './src/ui/Icon';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
 import { PlanScreen } from './src/ui/PlanScreen';
@@ -21,12 +23,16 @@ import { deadlineNotification } from './src/ui/format';
 import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/ReminderEditor';
 import { SettingsScreen } from './src/ui/SettingsScreen';
 import { TripDetailsScreen } from './src/ui/TripDetailsScreen';
+import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, ROW, S } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
 type Screen = Tab | 'settings' | 'trip' | 'plan';
 
 export function App() {
+  const [loaded, failed] = useFonts(FONTS);
+  fontsReady(loaded);
+  if (!loaded && !failed) return <View style={S.screen} />;
   return (
     <SafeAreaProvider>
       <StatusBar style="dark" />
@@ -95,7 +101,7 @@ function Root() {
   }
 
   if (!onboarded) {
-    return <SafeAreaView style={S.screen}><Onboarding /></SafeAreaView>;
+    return <Onboarding />;
   }
 
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
@@ -106,7 +112,7 @@ function Root() {
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && <NotesScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} />}
+        {screen === 'notes' && <NotesScreen onAdd={() => setAdding(true)} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} />}
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
@@ -116,7 +122,7 @@ function Root() {
         {learnNotice ? (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
-              <Text style={[S.text, { color: '#FFFFFF', flex: 1 }]} numberOfLines={2}>
+              <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>
                 ✓ بنتذكر: {learnNotice.place.item} ← {targetLabel(learnNotice.place.target)}
               </Text>
               <Pressable
@@ -130,7 +136,7 @@ function Root() {
         ) : added && (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
-              <Text style={[S.text, { color: '#FFFFFF', flex: 1 }]} numberOfLines={2}>
+              <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>
                 ✓ انضاف: {addedText(added.rs)}{added.learned ? ' · حسب تفضيلك' : ''}
               </Text>
               <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { setDraft(draftFromReminder(added.rs[0])); setAdded(null); }}>
@@ -154,16 +160,16 @@ function Root() {
 
       <SafeAreaView edges={['bottom']} style={styles.bar}>
         <View style={{ flexDirection: ROW, alignItems: 'center' }}>
-          <TabButton label="مذكرة" glyph="☰" on={screen === 'notes'} onPress={() => openTab('notes')} />
+          <TabButton label="مذكرة" icon="list" on={screen === 'notes'} onPress={() => openTab('notes')} />
           <View style={styles.plusSlot}>
             <Pressable
               accessibilityRole="button" accessibilityLabel="أضف تذكير" onPress={() => setAdding(true)}
               style={({ pressed }) => [styles.plus, pressed && { transform: [{ scale: 0.94 }] }]}
             >
-              <Text style={styles.plusText}>+</Text>
+              <Icon name="plus" size={26} color={C.on} />
             </Pressable>
           </View>
-          <TabButton label="تمت" glyph="✓" on={screen === 'done'} onPress={() => openTab('done')} />
+          <TabButton label="تمت" icon="check" on={screen === 'done'} onPress={() => openTab('done')} />
         </View>
       </SafeAreaView>
 
@@ -184,10 +190,10 @@ function addedText(rs: Reminder[]): string {
   return rs.length === 1 ? `${rs[0].title} · ${targetLabel(rs[0].target)}` : joinItems(rs.map((r) => r.title));
 }
 
-function TabButton({ label, glyph, on, onPress }: { label: string; glyph: string; on: boolean; onPress: () => void }) {
+function TabButton({ label, icon, on, onPress }: { label: string; icon: IconName; on: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={onPress} style={styles.tab}>
-      <Text style={[styles.tabGlyph, on && { color: C.brand }]}>{glyph}</Text>
+      <Icon name={icon} color={on ? C.brand : C.sub} />
       <Text style={[styles.tabText, on && { color: C.brand, fontWeight: '700' }]}>{label}</Text>
     </Pressable>
   );
@@ -195,21 +201,17 @@ function TabButton({ label, glyph, on, onPress }: { label: string; glyph: string
 
 const styles = StyleSheet.create({
   alertWrap: { position: 'absolute', top: 8, left: 12, right: 12, pointerEvents: 'box-none' },
-  // فوق زر + المرفوع عن الشريط
-  bottomWrap: { position: 'absolute', bottom: 40, left: 12, right: 12, pointerEvents: 'box-none' },
-  bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card },
+  bottomWrap: { position: 'absolute', bottom: 12, left: 12, right: 12, pointerEvents: 'box-none' },
+  bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 8, gap: 2 },
-  tabGlyph: { fontSize: 18, color: C.sub, lineHeight: 22 },
   tabText: { fontSize: 13, color: C.sub },
   plusSlot: { width: 84, alignItems: 'center' },
   plus: {
-    width: 60, height: 60, borderRadius: 30, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center',
-    marginTop: -26, borderWidth: 4, borderColor: C.bg, boxShadow: '0 4px 10px rgba(0,0,0,0.2)',
+    width: 64, height: 44, borderRadius: 10, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center',
   },
-  plusText: { color: '#FFFFFF', fontSize: 32, lineHeight: 36, fontWeight: '600' },
   toast: {
-    flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.ink, borderRadius: 14,
+    flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.ink, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 12,
   },
-  toastAction: { color: '#FFFFFF', fontWeight: '700', fontSize: 15, textDecorationLine: 'underline' },
+  toastAction: { color: C.sand, fontWeight: '700', fontSize: 15, textDecorationLine: 'underline' },
 });

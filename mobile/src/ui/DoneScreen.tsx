@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { countReminders, expiredReminders, finished, groupDone, groupDoneBy, type DoneGroup, type DoneSort } from '../../../src/core/doneGroups';
 import type { Reminder } from '../../../src/core/types';
 import { placeCategories } from '../services/places';
@@ -7,6 +7,7 @@ import { store, useStore } from '../state/store';
 import { formatClock, formatDeadline, formatWhen, placeWithBranch } from './format';
 import { ConfirmBox, IconBtn, ScreenHeader, SectionHead, Seg } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
+import { Text } from './Text';
 import { C, S } from './theme';
 
 type SortBy = 'date' | DoneSort;
@@ -59,18 +60,23 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
                 accessibilityRole="button" onPress={remove} hitSlop={4}
                 style={({ pressed }) => [styles.remove, chosen.length > 0 && styles.removeOn, pressed && { opacity: 0.7 }]}
               >
-                <Text style={[styles.removeText, chosen.length > 0 && { color: '#FFFFFF' }]}>
+                <Text style={[styles.removeText, chosen.length > 0 && { color: C.on }]}>
                   {chosen.length ? `احذف المحدد (${chosen.length})` : 'احذف الكل'}
                 </Text>
               </Pressable>
             </>
-          ) : all.length > 0 && <IconBtn icon="🗑" label="حذف من «تمت»" onPress={() => setPicked(new Set())} />}
+          ) : all.length > 0 && <IconBtn icon="trash" label="حذف من «تمت»" onPress={() => setPicked(new Set())} />}
         />
       </View>
       <ScrollView contentContainerStyle={[S.scroll, { paddingTop: 14 }]}>
         {/* وهو يحدد كل غرض صف لحاله، فالعدد بالأغراض مو بالزيارات */}
-        <SectionHead title="جبتها" count={(picking ? all.length - expired.length : count) || undefined} />
-        {count === 0 ? (
+        {all.length > 0 && <SectionHead title="جبتها" count={(picking ? all.length - expired.length : count) || undefined} />}
+        {all.length === 0 ? (
+          <View>
+            <Text style={S.empty}>ما خلّصت شي للحين.</Text>
+            <Text style={S.emptySub}>اللي تجيبه ينتقل هنا، ومعه من وين جبته ومتى.</Text>
+          </View>
+        ) : count === 0 ? (
           <View style={S.card}>
             <Text style={S.sub}>اللي تخلّصه يطلع هنا.</Text>
           </View>
@@ -78,7 +84,7 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
           <>
             <Seg<SortBy> options={[['date', 'التاريخ'], ['category', 'الفئة'], ['place', 'المكان']]} value={sortBy} onChange={setSortBy} />
             {sortBy === 'date' ? (
-              <View style={[S.card, styles.list]}>
+              <View style={styles.days}>
                 <DoneDay label="اليوم" groups={days.today} onOpen={open} pick={pick} />
                 <DoneDay label="أمس" groups={days.yesterday} onOpen={open} pick={pick} />
                 {/* وهو يحدد يطلع الأقدم كمان: «احذف الكل» يشمله */}
@@ -92,7 +98,7 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
               </View>
             ) : (
               // بالفئة والمكان تطلع كل الأغراض، وتحت كل صف اليوم والساعة لأن الأقسام مو بالأيام
-              <View style={[S.card, styles.list]}>
+              <View style={styles.days}>
                 {sections.map((s) => (
                   <View key={s.key}>
                     <Text style={[S.sub, styles.dayLabel]}>{s.place ? placeWithBranch(s.place) : s.title}</Text>
@@ -111,7 +117,7 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
         {expired.length > 0 && (
           <>
             <SectionHead title="انتهى موعدها وما جبتها" count={expired.length} />
-            <View style={[S.card, styles.list]}>
+            <View style={S.list}>
               {expired.map((r, i) => <ExpiredRow key={r.id} r={r} first={i === 0} onOpen={() => open(r)} pick={pick} />)}
             </View>
           </>
@@ -225,19 +231,19 @@ function ExpiredRow({ r, first, onOpen, pick }: { r: Reminder; first: boolean; o
 
 const styles = StyleSheet.create({
   head: { paddingHorizontal: 16, paddingTop: 16 },
-  // `overflow`: لون الصف المحدد ما يطلع عن زوايا الكرت
-  list: { padding: 0, gap: 0, overflow: 'hidden' },
-  restore: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: C.brandSoft },
-  check: { width: 20, height: 20, borderRadius: 10, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
-  circleOff: { backgroundColor: 'transparent', borderWidth: 2, borderColor: C.line },
-  tick: { color: '#FFFFFF', fontWeight: '700', fontSize: 12 },
+  // بدون خط فوق: كل يوم له خط تحت اسمه
+  days: { borderBottomWidth: 1, borderColor: C.line },
+  restore: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1.5, borderColor: C.line },
+  check: { width: 22, height: 22, borderRadius: 6, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center' },
+  circleOff: { backgroundColor: 'transparent', borderWidth: 2, borderColor: C.mute },
+  tick: { color: C.on, fontWeight: '700', fontSize: 12 },
   rowOn: { backgroundColor: C.brandSoft },
   cancel: { minHeight: 40, paddingHorizontal: 10, justifyContent: 'center' },
   cancelText: { fontSize: 15, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
-  remove: { minHeight: 40, paddingHorizontal: 16, borderRadius: 999, justifyContent: 'center', backgroundColor: C.badSoft },
+  remove: { minHeight: 40, paddingHorizontal: 14, borderRadius: 8, justifyContent: 'center', backgroundColor: C.badSoft },
   removeOn: { backgroundColor: C.bad },
   removeText: { fontSize: 15, fontWeight: '700', color: C.bad, writingDirection: 'rtl' },
-  dayLabel: { paddingHorizontal: 14, paddingTop: 10, paddingBottom: 2, fontWeight: '700' },
-  row: { paddingHorizontal: 14, paddingVertical: 9, borderTopWidth: 1, borderTopColor: C.line },
-  more: { paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: 1, borderTopColor: C.line },
+  dayLabel: { paddingTop: 10, paddingBottom: 2, fontWeight: '700' },
+  row: { paddingVertical: 11, borderTopWidth: 1, borderTopColor: C.line },
+  more: { paddingVertical: 12, borderTopWidth: 1, borderTopColor: C.line },
 });

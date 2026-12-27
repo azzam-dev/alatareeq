@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { formatDetour, formatDistance, formatMinutes, itemsText, placeTitle, targetLabel } from '../../../src/core/compose';
 import { ENOUGH_OPTIONS, MAX_STOPS_BROWSER, type Ahead } from '../../../src/core/tripPlan';
 import type { RouteTime } from '../../../src/core/googleRoutes';
@@ -12,6 +12,7 @@ import { Btn, ScreenHeader, Seg } from './parts';
 import { PlanMap } from './PlanMap';
 import type { PlanMapData } from './planMapHtml';
 import { PointSheet } from './PointSheet';
+import { Text } from './Text';
 import { C, ROW, S } from './theme';
 
 const nameOf = (p: Place) => (p.branch ? `${placeTitle(p)} · ${p.branch}` : placeTitle(p));
@@ -340,14 +341,13 @@ const styles = StyleSheet.create({
   last: { paddingHorizontal: 14, paddingVertical: 10 },
   sep: { height: 1, backgroundColor: C.line },
   change: { color: C.brand, fontWeight: '700', fontSize: 14, textAlign: 'right', writingDirection: 'rtl' },
-  map: { height: 280, borderRadius: 14, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
-  option: { flexDirection: ROW, alignItems: 'center', gap: 10, padding: 10, borderRadius: 12, borderWidth: 1, borderColor: C.line },
+  map: { height: 280, borderRadius: 12, overflow: 'hidden', borderWidth: 1, borderColor: C.line },
+  option: { flexDirection: ROW, alignItems: 'center', gap: 10, padding: 10, borderRadius: 10, borderWidth: 1, borderColor: C.line },
   optionOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
   radio: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   radioOn: { borderColor: C.brand, backgroundColor: C.brand },
-  tick: { color: '#FFFFFF', fontWeight: '700', fontSize: 14, lineHeight: 18 },
+  tick: { color: C.on, fontWeight: '700', fontSize: 14, lineHeight: 18 },
   time: { color: C.ink, fontWeight: '700', fontSize: 20, textAlign: 'left' },
   missed: { color: C.warn, fontSize: 14, textAlign: 'right', writingDirection: 'rtl' },
-  // فوقه زر + المرفوع عن الشريط
-  bar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 32, gap: 6, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
+  bar: { paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, gap: 6, backgroundColor: C.card, borderTopWidth: 1, borderTopColor: C.line },
 });

@@ -123,6 +123,9 @@ npm --prefix mobile run web      # نفس التطبيق في المتصفح ل�
 - **الشرح اللي ما يحتاجه المستخدم كل مرة خلف «؟»** (`HelpTitle` / `HelpDot` في `parts.tsx`، و`hint` في `Stepper`/`ToggleRow` يطلع منه).
 - **يستورد `src/core` بمسار نسبي** (`../../../src/core/...`)، و`metro.config.js` يضيفه لـ `watchFolders`. أي تبعية
   تنضاف لـ core تكسر التطبيق، فخله صافي.
+- **الألوان من `C` في `ui/theme.ts` بس** (حتى صفحات الخرائط `*MapHtml.ts` بـ`${C.brand}`)، والأيقونات من `ui/Icon.tsx` مو رموز ولا إيموجي،
+  و`Text` و`TextInput` من `ui/Text.tsx` مو من `react-native` (الخط). **مرفوض من صاحب المشروع:** الأخضر القديم، والرسومات وأي شكل يبين إنه AI: لا رسومات زينة، ولا أيقونات
+  داخل دوائر، ولا كرت حول كل شي.
 - **RTL يدوي**: الصفوف `flexDirection: ROW` من `ui/theme.ts`، والنصوص `textAlign: 'right'` + `writingDirection: 'rtl'`.
   لا تستخدم `I18nManager.forceRTL` (يأثر على Expo Go نفسه ويحتاج إعادة تشغيل).
 - **انتهاء التنبيه بوقت المشوار (`engineNow()`)، لا بـ `setTimeout` بالساعة**: المؤقت ما يشتغل والجوال مقفل، والمشوار التجريبي أسرع من الساعة.

@@ -1,10 +1,11 @@
 import { useRef, useState } from 'react';
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import type { City } from '../../../src/core/cities';
 import type { CategoryId } from '../../../src/core/types';
 import { brandPlaces, type BrandOption, type BrandTarget } from '../services/brandPlaces';
 import { whereAmI } from '../services/planner';
 import { Btn } from './parts';
+import { Text } from './Text';
 import { S } from './theme';
 
 /** «تقصد كذا؟» (قرار صاحب المشروع ٢٤ ديسمبر ٢٠٢٦): أي براند ما ينحفظ لين يقول المستخدم «نعم»، حتى لو كتبه صح */

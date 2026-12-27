@@ -1,6 +1,7 @@
-import { Text, View } from 'react-native';
+import { View } from 'react-native';
 import { store, useStore, type TripMode } from '../state/store';
 import { Btn, Seg } from './parts';
+import { Text } from './Text';
 import { S } from './theme';
 
 /** النوعين فوق «مذكرة»: ننبهك وأنت تسوق (النظام الأول)، أو تحدد وجهتك وتختار محلاتك قبل ما تمشي */

@@ -1,11 +1,12 @@
 import { useRef, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import {
   effectiveRemind, isAllDay, newDeadline, remindOptions, remindTime, shiftDay, shiftTime,
 } from '../../../src/core/deadline';
 import type { RemindBefore } from '../../../src/core/types';
 import { formatClock, formatWhen, REMIND_LABEL } from './format';
 import { Chip, Chips, Stepper, ToggleRow } from './parts';
+import { Text } from './Text';
 import { C, S } from './theme';
 
 /**

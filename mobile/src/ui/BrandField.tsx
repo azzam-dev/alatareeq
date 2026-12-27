@@ -1,8 +1,9 @@
-import { Text, TextInput, View } from 'react-native';
+import { View } from 'react-native';
 import type { CategoryId } from '../../../src/core/types';
 import type { BrandTarget } from '../services/brandPlaces';
 import { BrandAsk, useBrandCheck } from './BrandAsk';
 import { Btn } from './parts';
+import { Text, TextInput } from './Text';
 import { C, S } from './theme';
 
 /** «براند أو اسم»: يكتب الاسم، «تأكد من الاسم»، ثم «تقصد: دانكن دونتس؟». ما يصير محل التذكير إلا بعد «نعم» */

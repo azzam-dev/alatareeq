@@ -1,22 +1,23 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { notesList, type NotesView } from '../../../src/core/notesView';
 import type { Priority, Reminder } from '../../../src/core/types';
 import { isMoving, useEngine } from '../services/engine';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
 import { formatWhen, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
-import { Btn, ScreenHeader, SectionHead } from './parts';
+import { ScreenHeader, SectionHead } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
 import { addSamples } from './samples';
+import { Text } from './Text';
 import { C, ROW, S } from './theme';
 import { TripModeCard } from './TripModeCard';
 
 const PRIORITY_COLOR: Record<Priority, string> = { high: C.bad, normal: C.warn, low: C.mute };
 
 /** «مذكرة»: التذاكير اللي بتسويها، بثلاث خانات: «الكل» و«الأولوية» و«الموعد» (اللي لها موعد بس) */
-export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
-  onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void; onPlan: () => void;
+export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
+  onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void; onPlan: () => void;
 }) {
   const reminders = useStore((s) => s.reminders);
   const planning = useStore((s) => s.tripMode) === 'plan';
@@ -55,20 +56,16 @@ export function NotesScreen({ onEdit, onSettings, onMap, onPlan }: {
       )}
 
       {empty ? (
-        <View style={[S.card, { alignItems: 'stretch' }]}>
-          <Text style={S.h2}>ما عندك تذاكير</Text>
-          <Text style={S.sub}>اضغط + وأضف أول تذكير</Text>
-          <Btn title="أضف أمثلة" onPress={addSamples} />
-        </View>
+        <BlankPage onAdd={onAdd} />
       ) : (
         <>
           <ViewTabs value={view} onChange={setView} count={now.length + later.length} />
           {now.length > 0 ? (
             <List items={now} onOpen={open} />
           ) : view === 'deadline' && later.length === 0 ? (
-            <View style={S.card}>
-              <Text style={S.h2}>ما فيه شيء له موعد</Text>
-              <Text style={S.sub}>اكتب الموعد مع الغرض، مثل «خبز بكرة»، أو افتح التذكير وشغّل «آخر موعد».</Text>
+            <View style={{ paddingTop: 8 }}>
+              <Text style={S.empty}>ولا غرض له موعد.</Text>
+              <Text style={S.emptySub}>لو عندك شي مستعجل اكتبه بموعده، مثل «خبز بكرة».</Text>
             </View>
           ) : (
             <Text style={S.sub}>ما فيه شيء حاليًا.</Text>
@@ -106,9 +103,30 @@ function ViewTabs({ value, onChange, count }: { value: NotesView; onChange: (v: 
   );
 }
 
+/** «مذكرة» قبل أول غرض: ورقة مسطّرة، وأول سطر ينكتب فيه على طول */
+function BlankPage({ onAdd }: { onAdd: () => void }) {
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={S.list}>
+        <Pressable accessibilityRole="button" onPress={onAdd} style={[S.row, styles.row, { alignItems: 'center' }]}>
+          <View style={styles.check} />
+          <Text style={[S.text, { fontSize: 18, lineHeight: 28, color: C.sub }]}>اكتب أول غرض</Text>
+        </Pressable>
+        {[1, 2, 3].map((i) => <View key={i} style={styles.blank} />)}
+      </View>
+      <View style={[S.row, { gap: 6 }]}>
+        <Text style={S.sub}>ما في بالك شي؟</Text>
+        <Pressable accessibilityRole="button" onPress={addSamples} hitSlop={10}>
+          <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>جرّب بأمثلة</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
 function List({ items, onOpen }: { items: Reminder[]; onOpen: (r: Reminder) => void }) {
   return (
-    <View style={[S.card, { padding: 0, gap: 0 }]}>
+    <View style={S.list}>
       {items.map((r, i) => <Row key={r.id} r={r} first={i === 0} onOpen={() => onOpen(r)} />)}
     </View>
   );
@@ -153,14 +171,15 @@ function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => 
 }
 
 const styles = StyleSheet.create({
-  tabs: { flexDirection: ROW, gap: 4 },
-  tab: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999 },
-  tabOn: { backgroundColor: C.brand },
-  tabText: { fontSize: 15, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
-  tabTextOn: { color: '#FFFFFF' },
-  row: { paddingHorizontal: 14, paddingVertical: 12, alignItems: 'flex-start', flexDirection: ROW },
-  dot: { width: 10, height: 10, borderRadius: 5 },
-  expire: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: C.badSoft },
+  tabs: { flexDirection: ROW, gap: 22 },
+  tab: { paddingVertical: 6, borderBottomWidth: 2.5, borderBottomColor: 'transparent' },
+  tabOn: { borderBottomColor: C.brand },
+  tabText: { fontSize: 16, fontWeight: '600', color: C.sub, writingDirection: 'rtl' },
+  tabTextOn: { color: C.ink, fontWeight: '700' },
+  blank: { height: 53, borderTopWidth: 1, borderTopColor: C.line },
+  row: { paddingVertical: 12, alignItems: 'flex-start', flexDirection: ROW },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  expire: { alignSelf: 'center', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, backgroundColor: C.badSoft },
   expireText: { color: C.bad, fontWeight: '700', fontSize: 13 },
-  check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: C.line, marginTop: 2 },
+  check: { width: 24, height: 24, borderRadius: 7, borderWidth: 2, borderColor: C.mute, marginTop: 2 },
 });

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { targetLabel } from '../../../src/core/compose';
 import { joinItems } from '../../../src/core/items';
 import { parseReminder } from '../../../src/core/parser';
@@ -11,6 +11,7 @@ import { BrandAsk, useBrandCheck } from './BrandAsk';
 import { Btn, HelpTitle } from './parts';
 import type { Draft } from './ReminderEditor';
 import { EXAMPLES } from './samples';
+import { Text, TextInput } from './Text';
 import { C, S } from './theme';
 
 const OTHER_PLACE = 'اكتب اسم المحل بشكل ثاني، أو اختر نوعه من «فئة».';
@@ -139,7 +140,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(43,39,53,0.35)' },
   sheet: {
     backgroundColor: C.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22,
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 28, gap: 12,

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { categoryPicker } from '../../../src/core/categorySearch';
 import { CATEGORY_BY_ID, type CategoryDef } from '../../../src/core/lexicon';
 import { alertsAt } from '../../../src/core/placeSource';
 import type { CategoryId } from '../../../src/core/types';
 import { Btn } from './parts';
+import { Text, TextInput } from './Text';
 import { C, ROW, S } from './theme';
 
 /**
@@ -119,7 +120,7 @@ function Row({ c, on, onPress }: { c: CategoryDef; on: boolean; onPress: () => v
         {alertsAt(c.id) && <Text style={S.sub}>ينبهك عند {alertsAt(c.id)}</Text>}
       </View>
       <View style={[styles.box, on && styles.boxOn]}>
-        {on && <Text style={{ color: '#FFFFFF', fontWeight: '700', fontSize: 13 }}>✓</Text>}
+        {on && <Text style={{ color: C.on, fontWeight: '700', fontSize: 13 }}>✓</Text>}
       </View>
     </Pressable>
   );
@@ -130,9 +131,9 @@ const styles = StyleSheet.create({
   chips: { flexDirection: ROW, flexWrap: 'wrap', gap: 8 },
   chip: {
     flexDirection: ROW, alignItems: 'center', gap: 6, paddingVertical: 6, paddingHorizontal: 12,
-    borderRadius: 999, backgroundColor: C.brandSoft,
+    borderRadius: 8, backgroundColor: C.brandSoft,
   },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.3)' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(43,39,53,0.35)' },
   sheet: {
     maxHeight: '85%', backgroundColor: C.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22,
     paddingHorizontal: 16, paddingTop: 10, paddingBottom: 20, gap: 12,
@@ -141,7 +142,7 @@ const styles = StyleSheet.create({
   head: { fontWeight: '700', marginTop: 6 },
   row: {
     flexDirection: ROW, alignItems: 'center', gap: 10, paddingHorizontal: 14, paddingVertical: 12,
-    borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card,
+    borderRadius: 10, borderWidth: 1, borderColor: C.line, backgroundColor: C.card,
   },
   rowOn: { borderColor: C.brand, backgroundColor: C.brandSoft },
   box: { width: 22, height: 22, borderRadius: 6, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },

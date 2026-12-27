@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { targetLabel } from '../../../src/core/compose';
 import { cleanTitle, joinItems, splitItems } from '../../../src/core/items';
 import { learnFromEdit } from '../../../src/core/learned';
@@ -13,6 +13,7 @@ import { CategoryPicker } from './CategoryPicker';
 import { DeadlineField } from './DeadlineField';
 import { formatWhen, placeBranch, PRIORITY_LABEL } from './format';
 import { Btn, HelpTitle, Seg } from './parts';
+import { Text, TextInput } from './Text';
 import { C, ROW, S } from './theme';
 
 export interface Draft {

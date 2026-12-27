@@ -1,3 +1,5 @@
+import { C } from './theme';
+
 /**
  * خريطة «تفاصيل المشوار» (مؤقت للاختبار): صفحة Leaflet تنعرض في WebView (الجوال) أو iframe (المتصفح)، والشاشة ترسل لها
  * `{ type: 'render', data: MapData, fit }` و`{ type: 'focus', lat, lon }` عن طريق `window.handle`.
@@ -16,14 +18,14 @@ export const TRIP_MAP_HTML = `<!doctype html>
   .pin.other { opacity: .45; transform: scale(.8); }
   .pin i { position: absolute; top: -7px; right: -7px; font-style: normal; font-size: 10px; font-weight: 700; width: 15px; height: 15px;
     border-radius: 50%; display: flex; align-items: center; justify-content: center; color: #fff; }
-  .me { width: 14px; height: 14px; border-radius: 50%; background: #0F6B4F; border: 3px solid #fff; box-shadow: 0 0 0 2px #0F6B4F; }
+  .me { width: 14px; height: 14px; border-radius: 50%; background: ${C.brand}; border: 3px solid #fff; box-shadow: 0 0 0 2px ${C.brand}; }
   .pin.pending { animation: pulse 1.2s ease-in-out infinite; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 7px rgba(230,167,0,.35); } }
   .dir { width: 34px; height: 34px; position: relative; }
   .dir .me { position: absolute; left: 7px; top: 7px; }
   .dir b { position: absolute; left: 11px; top: -4px; width: 0; height: 0; border-left: 6px solid transparent;
-    border-right: 6px solid transparent; border-bottom: 10px solid #0F6B4F; }
-  #follow { position: absolute; z-index: 800; left: 8px; bottom: 8px; background: #0F6B4F; color: #fff; border: 0; border-radius: 18px;
+    border-right: 6px solid transparent; border-bottom: 10px solid ${C.brand}; }
+  #follow { position: absolute; z-index: 800; left: 8px; bottom: 8px; background: ${C.brand}; color: #fff; border: 0; border-radius: 18px;
     padding: 8px 14px; font: 600 14px -apple-system, system-ui, sans-serif; box-shadow: 0 2px 8px rgba(0,0,0,.25); display: none; }
   .bell { font-size: 19px; filter: drop-shadow(0 1px 2px rgba(0,0,0,.4)); }
   #bar { position: absolute; z-index: 800; left: 8px; right: 8px; bottom: 8px; background: #fff; border-radius: 10px; padding: 6px 10px;
@@ -77,11 +79,11 @@ function dest(lat, lon, deg, m) {
 function clock(t) { return new Date(t).toLocaleTimeString('ar-SA-u-nu-latn-ca-gregory', { hour: 'numeric', minute: '2-digit' }); }
 /** موقعك، والدائرة والزاوية اللي يحسب فيها المحرك المحلات */
 function drawMe(lat, lon, heading) {
-  L.circle([lat, lon], { radius: data.ringM, color: '#0F6B4F', weight: 1.5, fillOpacity: 0.04, dashArray: '6 6', interactive: false }).addTo(live);
+  L.circle([lat, lon], { radius: data.ringM, color: '${C.brand}', weight: 1.5, fillOpacity: 0.04, dashArray: '6 6', interactive: false }).addTo(live);
   if (heading !== null) {
     var cone = [[lat, lon]];
     for (var d = -data.aheadDeg; d <= data.aheadDeg; d += 5) cone.push(dest(lat, lon, heading + d, data.ringM));
-    L.polygon(cone, { color: '#0F6B4F', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(live);
+    L.polygon(cone, { color: '${C.brand}', weight: 1, fillOpacity: 0.12, interactive: false }).addTo(live);
   }
   var html = heading === null ? '<div class="me"></div>'
     : '<div class="dir" style="transform:rotate(' + heading + 'deg)"><b></b><div class="me"></div></div>';
@@ -124,7 +126,7 @@ function render(d, fit) {
     var rc = t.id.split(':').map(Number);
     L.rectangle([[rc[0] * TL, rc[1] * TN], [(rc[0] + 1) * TL, (rc[1] + 1) * TN]], { color: SRC[t.src], weight: 1, fillOpacity: 0.1, interactive: false }).addTo(base);
   });
-  if (d.path.length) L.polyline(d.path.map(function (p) { return [p[0], p[1]]; }), { color: '#0F6B4F', weight: 5, opacity: 0.85, interactive: false }).addTo(base);
+  if (d.path.length) L.polyline(d.path.map(function (p) { return [p[0], p[1]]; }), { color: '${C.brand}', weight: 5, opacity: 0.85, interactive: false }).addTo(base);
   var colors = d.now ? LIVE_MARK : MARK;
   d.places.forEach(function (p) {
     var badge = p.isNew === null ? '' : p.isNew ? '<i style="background:#E07B14">★</i>' : '<i style="background:#2F6FD6">✓</i>';
