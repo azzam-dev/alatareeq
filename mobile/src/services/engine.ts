@@ -2,6 +2,9 @@ import * as Location from 'expo-location';
 import { useSyncExternalStore } from 'react';
 import { AppState, Platform } from 'react-native';
 import {
+  alertLimit, delayMin, isFar, noteReply, settleIfOver, type Reply,
+} from '../../../src/core/alertLearning';
+import {
   driveAlert, formatDistance, itemsText, placeTitle, reasonText, whyAlertText,
 } from '../../../src/core/compose';
 import { estimateDetourFallback, type DetourResult } from '../../../src/core/detour';
@@ -213,9 +216,13 @@ class Engine {
     keepScreenOn(this.status.source !== 'none' && Date.now() - this.activeAt < AWAKE_MS);
   }
 
-  /** في المشوار التجريبي نتجاهل ساعات الهدوء عشان تقدر تجربه بأي وقت */
+  /**
+   * الإعدادات ومعها اللي تعلمناه من ردوده: أقصى تأخير، وحد هالمشوار (`alertLimit`).
+   * في المشوار التجريبي نتجاهل ساعات الهدوء عشان تقدر تجربه بأي وقت
+   */
   private settings(): Settings {
-    const s = store.get().settings;
+    const { settings, alertLearning } = store.get();
+    const s = { ...settings, maxDetourMin: delayMin(alertLearning), maxAlertsPerTrip: this.trip?.limit ?? settings.maxAlertsPerTrip };
     return this.status.source === 'test' ? { ...s, quietEnabled: false } : s;
   }
 
@@ -340,7 +347,6 @@ class Engine {
   // ——— قلب المحرك ———
 
   private ingest(s: Sample) {
-    const settings = this.settings();
     const reminders = store.get().reminders;
     const { speed, heading } = this.kin.push(s);
     const me = { lat: s.lat, lon: s.lon };
@@ -372,6 +378,8 @@ class Engine {
     // وأنت تسوق (أو في المشوار التجريبي) نطلب مربعات الطريق اللي قدامك لأنواع تذاكيرك، وتوصل مع المواقع الجاية
     if (this.status.source !== 'none') wantPlaces(me, heading, placeRems);
     const places = this.placesFor(placeRems, me);
+    if (this.trip) this.setLimit(placeRems, s.t);
+    const settings = this.settings();
     if (this.trip && heading !== null && speed >= 3) {
       this.checkPassBy(me, heading, speed, s.t, placeRems, places, settings);
     }
@@ -418,8 +426,23 @@ class Engine {
     }
   }
 
+  private setLimit(rems: Reminder[], t: number) {
+    const trip = this.trip!;
+    trip.limit = alertLimit(store.get().alertLearning, rems.filter(hasPlaces), { now: t, trip, settings: this.settings() });
+  }
+
+  /** نبهناه أو رد: نتعلم من المشاوير الحقيقية بس (التجريبي يستخدم اللي تعلمناه وما يعلّم) */
+  private learnFrom(reply: Reply, d: { place?: Place; ids: string[]; detourSeconds: number }) {
+    if (this.status.source !== 'gps') return;
+    const reminders = store.get().reminders.filter((r) => d.ids.includes(r.id));
+    store.setAlertLearning((l) => noteReply(l, reply, { place: d.place, reminders, far: isFar(l, d.detourSeconds), now: this.engineNow() }));
+  }
+
   private beginTrip(t: number, rems: Reminder[]) {
+    // الطلعة اللي قبل خلصت: نحسب ردودها قبل ما نبدأ
+    if (this.status.source === 'gps') store.setAlertLearning((l) => settleIfOver(l, store.get().reminders, t));
     this.trip = { id: uid(), startedAt: t, alerts: 0, notified: {}, askedPassed: [], distanceM: 0 };
+    this.setLimit(rems, t);
     tripLog.start(this.trip.id, this.status.source === 'test' ? 'test' : 'gps', t, this.settings(), rems);
     this.cands.clear();
     this.hiddenPlaces.clear();
@@ -541,6 +564,7 @@ class Engine {
     c.alertId = alertId;
     c.alertedIds = rems.map((r) => r.id);
     c.alertTitle = text.title;
+    this.learnFrom('alerted', { place: best.place, ids: c.alertedIds, detourSeconds: best.detourSeconds });
     store.updateReminders(rems.map((r) => r.id), () => ({ lastNotifiedAt: Date.now() }));
 
     const why = whyAlertText({ angle: c.rel.angle, detourSeconds: best.detourSeconds, approximate: !!c.detour?.approximate, settings, alertNo: trip.alerts });
@@ -599,6 +623,7 @@ class Engine {
 
     // رديت على المحل نفسه: ما نسألك عنه بعدين
     if (action !== 'ignored') this.dropStopAsks((x) => x.alertId === alertId);
+    if (isReply(action)) this.learnFrom(action, { place: a.place, ids, detourSeconds: c?.detour?.seconds ?? 0 });
 
     switch (action) {
       case 'go':
@@ -740,6 +765,11 @@ class Engine {
         reasonText: c.reason ? reasonText(c.reason, { detourSeconds: c.detour?.seconds, angle: c.rel.angle, settings, at: c.reasonAt }) : undefined,
       }));
   }
+}
+
+/** الردود اللي نتعلم منها. «طنّش» ما له رد: التنبيه نفسه انحفظ (`alerted`) */
+function isReply(action: string): action is Reply {
+  return ['go', 'notHere', 'later', 'done', 'closed'].includes(action);
 }
 
 function specificOf(p: Place, title: string): SpecificPlace {

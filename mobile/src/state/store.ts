@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { learningFromSettings, NO_LEARNING, type AlertLearning } from '../../../src/core/alertLearning';
 import { withoutFinished } from '../../../src/core/doneGroups';
 import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
@@ -35,6 +36,8 @@ export interface AppState {
   settings: Settings;
   /** تفضيلات «الغرض ← المحل» (`src/core/learned.ts`) */
   learned: Learned;
+  /** عدد التنبيهات وأقصى تأخير من ردوده (`src/core/alertLearning.ts`) */
+  alertLearning: AlertLearning;
   /** مؤقت، ما ينحفظ على الجهاز */
   learnNotice: LearnNotice | null;
   pendingGo: PendingGo | null;
@@ -72,7 +75,8 @@ function splitReminder(r: Reminder): Reminder[] {
 }
 
 const EMPTY: Omit<AppState, 'hydrated'> = {
-  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, learnNotice: null, pendingGo: null, onboarded: false,
+  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
+  pendingGo: null, onboarded: false,
 };
 
 let state: AppState = { ...EMPTY, hydrated: false };
@@ -86,8 +90,8 @@ function emit() {
 function persist() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
-    const { reminders, tripMode, settings, learned, pendingGo, onboarded } = state;
-    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, tripMode, settings, learned, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
+    const { reminders, tripMode, settings, learned, alertLearning, pendingGo, onboarded } = state;
+    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, tripMode, settings, learned, alertLearning, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
       .catch(() => undefined);
   }, 150);
 }
@@ -134,8 +138,15 @@ export const store = {
           reminders,
           tripMode: s.tripMode === 'plan' ? 'plan' : 'alerts',
           // «من كم بعيد نبدأ نشيك؟» انشال من الإعدادات (قرار صاحب المشروع ٢٣ سبتمبر): اللي غيّره يرجع للافتراضي
-          settings: { ...DEFAULT_SETTINGS, ...s.settings, outerRingM: DEFAULT_SETTINGS.outerRingM },
+          // «أقصى تأخير» و«تنبيهات كل مشوار» انشالوا ٢٧ ديسمبر وصاروا يتعلمون: اللي غيّرهم يبدأ التعلم من اختياره
+          settings: {
+            ...DEFAULT_SETTINGS, ...s.settings, outerRingM: DEFAULT_SETTINGS.outerRingM,
+            maxDetourMin: DEFAULT_SETTINGS.maxDetourMin, maxAlertsPerTrip: DEFAULT_SETTINGS.maxAlertsPerTrip,
+            // «وش يعتبر قدامك؟» انشال مع تبسيط الإعدادات: «عادي» للكل
+            aheadAngleDeg: DEFAULT_SETTINGS.aheadAngleDeg,
+          },
           learned: s.learned ?? {},
+          alertLearning: s.alertLearning ?? learningFromSettings(s.settings),
           pendingGo,
           onboarded: s.onboarded ?? false,
         };
@@ -191,8 +202,8 @@ export const store = {
     store.setLearned(key, place);
     store.set((s) => ({ ...s, learnNotice: { key, place, prev, at: Date.now() } }));
   },
-  clearLearned() {
-    store.set((s) => ({ ...s, learned: {} }));
+  setAlertLearning(update: (l: AlertLearning) => AlertLearning) {
+    store.set((s) => ({ ...s, alertLearning: update(s.alertLearning) }));
   },
   setLearnNotice(learnNotice: LearnNotice | null) {
     store.set((s) => ({ ...s, learnNotice }));

@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Location from 'expo-location';
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { planDelayMin } from '../../../src/core/alertLearning';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, type LatLon } from '../../../src/core/geo';
 import { hasTraffic, type RoutePoint, type RouteTime } from '../../../src/core/googleRoutes';
@@ -241,7 +242,8 @@ export async function whereAmI(): Promise<LatLon | null> {
   return Promise.race([currentPosition().catch(() => null), new Promise<null>((r) => { setTimeout(() => r(null), 4000); })]);
 }
 
-const maxDetourSec = () => store.get().settings.maxDetourMin * 60;
+/** اللي تعلمناه من ردوده وهو يسوق يزيد الحد هنا وما ينقصه: ما نخفي محل وهو يختار بنفسه */
+const maxDetourSec = () => planDelayMin(store.get().alertLearning) * 60;
 
 function categoriesOf(needs: Need[]): CategoryId[] {
   const out = new Set<CategoryId>();

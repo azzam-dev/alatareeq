@@ -130,6 +130,10 @@ export interface Trip {
   wantsOther?: string[];
   /** الجوال: اسم كل محل نبهنا عنه، لنص «ليش ما نبهناك» */
   placeNames?: Record<string, string>;
+  /** الجوال: كم نوع محل يحتاجه من بداية المشوار (`alertLimit` في `alertLearning.ts`) */
+  types?: number;
+  /** الجوال: حد التنبيهات الحين، يحسبه `alertLimit` */
+  limit?: number;
   /** أماكن سألنا عنها «تجاوزت المكان؟» */
   askedPassed: string[];
   distanceM: number;

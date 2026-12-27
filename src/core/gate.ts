@@ -94,7 +94,7 @@ export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean)
 }
 
 /** كم تنبيه تحتاج هالتذاكير بالقليل: واحد لكل نوع محل. الغرض اللي ينفع لفئتين ما ياخذ دور لو وحدة منهم لها دور */
-function turnsNeeded(rems: Reminder[]): number {
+export function turnsNeeded(rems: Reminder[]): number {
   const single = new Set<CategoryId>();
   const keys = new Set<string>();
   // «خضار» و«بقالة» نفس المحل: دور واحد
@@ -116,10 +116,18 @@ function turnsNeeded(rems: Reminder[]): number {
  */
 export function turnGate(eligible: Reminder[], all: Reminder[], ctx: GateContext): SuppressReason | null {
   const { trip, settings } = ctx;
-  const seen = (r: Reminder) => (trip.itemAlerts?.[r.id] ?? 0) > 0;
-  if (eligible.some((r) => !seen(r) || trip.wantsOther?.includes(r.id))) return null;
-  const waiting = checkReminders(all, ctx).eligible.filter((r) => !seen(r));
-  return settings.maxAlertsPerTrip - trip.alerts <= turnsNeeded(waiting) ? 'turn' : null;
+  if (eligible.some((r) => needsTurn(trip, r))) return null;
+  return settings.maxAlertsPerTrip - trip.alerts <= pendingTurns(all, ctx) ? 'turn' : null;
+}
+
+/** ما نبهناك عنه للحين، أو قلت «مو هذا المحل» وتبيه من غيره */
+function needsTurn(trip: Trip, r: Reminder): boolean {
+  return !trip.itemAlerts?.[r.id] || !!trip.wantsOther?.includes(r.id);
+}
+
+/** كم نوع محل ينتظر دوره بهالمشوار */
+export function pendingTurns(all: Reminder[], ctx: GateContext): number {
+  return turnsNeeded(checkReminders(all, ctx).eligible.filter((r) => needsTurn(ctx.trip, r)));
 }
 
 /**

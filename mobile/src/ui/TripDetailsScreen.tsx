@@ -158,7 +158,7 @@ function LiveStrip({ st, settings }: { st: EngineStatus; settings: Settings }) {
     <View style={{ gap: 2 }}>
       <Text style={[S.sub, { color: C.brand, fontWeight: '600' }]}>{head}</Text>
       <Text style={S.sub}>
-        {why}{st.trip ? ` التنبيهات ${st.trip.alerts} من ${settings.maxAlertsPerTrip}.` : ''}
+        {why}{st.trip ? ` التنبيهات ${st.trip.alerts} من ${st.trip.limit ?? settings.maxAlertsPerTrip}.` : ''}
       </Text>
       {st.gpsError && <Text style={S.note}>{st.gpsError}</Text>}
     </View>

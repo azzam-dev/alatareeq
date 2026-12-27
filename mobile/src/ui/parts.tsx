@@ -41,6 +41,15 @@ export function ConfirmBox({ title, note, action, onConfirm, onCancel }: {
   );
 }
 
+/** زر كلام بس، للشي الثانوي جنب سطره */
+export function LinkBtn({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={10} style={({ pressed }) => pressed && { opacity: 0.6 }}>
+      <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>

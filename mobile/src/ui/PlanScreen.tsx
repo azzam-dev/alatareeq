@@ -294,7 +294,7 @@ function NeedCard({ item, picked, busy }: { item: NeedOptions; picked?: Place; b
         </Pressable>
       )}
       {!busy && why && out.slice(0, 8).map((o) => (
-        <Text key={o.place.id} style={S.sub}>• {nameOf(o.place)}: {o.outside ? 'وراك أو بعد وجهتك' : o.drive.turnsBack ? `يبي ديورة أو رجعة (${formatDetour(o.drive.extraSec)})` : `يزيد ${formatDetour(o.drive.extraSec)}، أكثر من حدك في الإعدادات`}</Text>
+        <Text key={o.place.id} style={S.sub}>• {nameOf(o.place)}: {o.outside ? 'وراك أو بعد وجهتك' : o.drive.turnsBack ? `يبي ديورة أو رجعة (${formatDetour(o.drive.extraSec)})` : `يزيد ${formatDetour(o.drive.extraSec)}، أكثر من اللي نعرضه`}</Text>
       ))}
     </View>
   );
