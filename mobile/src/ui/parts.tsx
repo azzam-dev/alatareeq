@@ -6,17 +6,19 @@ import { C, ROW, S, sheet } from './theme';
 
 type BtnKind = 'normal' | 'primary' | 'danger' | 'ghost';
 
-export function Btn({ title, onPress, kind = 'normal', disabled, flex }: {
+export function Btn({ title, onPress, kind = 'normal', disabled, locked, flex }: {
   title: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; flex?: boolean;
+  /** باقي عليه خطوة: لونه هادي وكلامه واضح، وضغطته توصل لـ`onPress` عشان يقول له وش الناقص. `disabled` ما يرد أبد */
+  locked?: boolean;
 }) {
   return (
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
       disabled={disabled}
-      style={({ pressed }) => [styles.btn, styles[kind], flex && { flex: 1 }, (pressed || disabled) && { opacity: disabled ? C.off : 0.75 }]}
+      style={({ pressed }) => [styles.btn, locked ? styles.locked : styles[kind], flex && { flex: 1 }, (pressed || disabled) && { opacity: disabled ? C.off : 0.75 }]}
     >
-      <Text style={[styles.btnText, (kind === 'primary' || kind === 'danger') && { color: C.on }]}>{title}</Text>
+      <Text style={[styles.btnText, (kind === 'primary' || kind === 'danger') && { color: C.on }, locked && { color: C.brand }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -206,6 +208,7 @@ const styles = sheet(() => ({
   primary: { backgroundColor: C.brandFill },
   danger: { backgroundColor: C.badFill },
   ghost: { backgroundColor: 'transparent' },
+  locked: { backgroundColor: C.brandSoft },
   btnText: { fontSize: 16, fontWeight: '600', color: C.ink },
   backdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, backgroundColor: C.shadeBox },
   box: { width: '100%', maxWidth: 340, padding: 20, gap: 6, borderRadius: 14, backgroundColor: C.card },

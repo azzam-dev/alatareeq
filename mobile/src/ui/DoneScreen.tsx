@@ -126,8 +126,8 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
       </ScrollView>
       {asking && (
         <ConfirmBox
-          title={asking.all ? 'متأكد تحذف الكل؟' : `متأكد تحذف ${countReminders(asking.ids.size)}؟`}
-          note={asking.all ? `${countReminders(asking.ids.size)} في «تمت»، وما ترجع بعدين.` : 'ما ترجع بعدين.'}
+          title={asking.all ? 'تحذف الكل؟' : `تحذف ${countReminders(asking.ids.size)}؟`}
+          note={asking.all ? `${countReminders(asking.ids.size)}، ما ترجع بعدين.` : 'ما ترجع بعدين.'}
           action="احذف"
           onConfirm={() => { store.deleteFinished(asking.ids); setAsking(null); setPicked(null); }}
           onCancel={() => setAsking(null)}

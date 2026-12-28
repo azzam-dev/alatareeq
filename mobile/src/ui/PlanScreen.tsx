@@ -80,7 +80,7 @@ export function PlanScreen({ onBack }: { onBack: () => void }) {
             </View>
             <Summary plan={plan} />
             {plan.needs.length === 0 && !plan.busy && (
-              <Text style={S.sub}>ما عندك تذاكير لها محل. اضغط + وأضف اللي تبي تشتريه، ويطلع هنا وين تلقاه على طريقك.</Text>
+              <Text style={S.sub}>ما عندك أغراض لها محل. أضفها من +.</Text>
             )}
             {plan.needs.map((n) => <NeedCard key={`${plan.active}:${n.need.key}`} item={n} picked={plan.picks[n.need.key]} busy={plan.busy !== null} />)}
             {plan.busy === 'places' && <Busy text="ندوّر المحلات اللي على طريقك…" />}
@@ -228,7 +228,7 @@ function RouteCard({ route: r, name, on, settling, asking, direct, fastestSec, t
       </View>
       <Text style={S.sub}>
         {formatDistance(meters)}
-        {!settling && more !== null && !(asking && !google) && ` · ${more < 45 ? 'نفس وقت الطريق المباشر تقريبًا' : `${formatDetour(more)} عن أسرع طريق بدون محلات`}`}
+        {!settling && more !== null && !(asking && !google) && ` · ${more < 45 ? 'ما يأخرك' : `${formatDetour(more)} عن الطريق المباشر`}`}
       </Text>
       {!settling && (
         <>
@@ -240,8 +240,8 @@ function RouteCard({ route: r, name, on, settling, asking, direct, fastestSec, t
             </Text>
           ))}
           {r.missed.length > 0 && <Text style={styles.missed}>ما فيه محل قدامك لـ: {r.missed.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
-          {r.open.length > 0 && <Text style={S.sub}>بدون محل: {r.open.map((n) => itemsText(n.reminders)).join('، ')}. تقدر تختار له من «المحلات والخريطة»</Text>}
-          {r.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاته. بدّل واحد منها من «المحلات والخريطة».</Text>}
+          {r.open.length > 0 && <Text style={S.sub}>بدون محل: {r.open.map((n) => itemsText(n.reminders)).join('، ')}</Text>}
+          {r.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاته، بدّل واحد منها.</Text>}
         </>
       )}
     </Pressable>
@@ -256,7 +256,7 @@ function Summary({ plan }: { plan: PlanState }) {
     <View style={{ gap: 2 }}>
       <Text style={[S.text, { fontWeight: '700' }]}>{roadName(r, plan.active)} · {formatDistance((plan.via && !plan.via.rough ? plan.via : plan.base!).distance)}</Text>
       {plan.via?.rough && <Text style={S.sub}>الخط تقريبي، والرابط يشتغل.</Text>}
-      {plan.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاتك. بدّل واحد منها عشان يكون الطريق كله قدامك.</Text>}
+      {plan.via?.turnsBack && <Text style={S.note}>فيه لفّة بين محلاتك، بدّل واحد منها.</Text>}
       {plan.stops.length > 0 && <Text style={S.sub}>{plan.stops.map((s, i) => `${i + 1}. ${placeTitle(s.place)}`).join(' \u200F ←  ')}{' \u200F ←  '}وجهتك</Text>}
       <Text style={S.sub}>الدقايق جنب كل محل: كم يزيد لحاله، بدون زحمة.</Text>
     </View>

@@ -104,7 +104,7 @@ describe('وش ينحسب من الردود', () => {
     expect(limit(l, [milk])).toBe(2);
   });
 
-  it('«جبته خلاص» و«المحل مقفل» ما يغيّرون شي', () => {
+  it('«جبته» و«المحل مقفل» ما يغيّرون شي', () => {
     for (const reply of ['done', 'closed'] as const) {
       const done = { ...milk, status: 'done' as const, doneAt: NOW };
       expect(settle(outing(NO_LEARNING, NOW, [[grocery, [milk], reply]]), [done])).toEqual(NO_LEARNING);

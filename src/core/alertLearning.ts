@@ -32,7 +32,7 @@ interface TypeReplies {
   since: number;
   went?: boolean;
   refused?: boolean;
-  /** «جبته خلاص» أو «المحل مقفل»: ما يقول شي عن رغبته بالتنبيه */
+  /** «جبته» أو «المحل مقفل»: ما يقول شي عن رغبته بالتنبيه */
   moot?: boolean;
   farWent?: boolean;
   farRefused?: boolean;

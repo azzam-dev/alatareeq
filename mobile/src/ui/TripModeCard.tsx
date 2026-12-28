@@ -13,9 +13,8 @@ export function TripModeCard({ onPlan }: { onPlan: () => void }) {
       {mode === 'plan' && (
         <View style={S.card}>
           <Text style={S.h2}>وين رايح؟</Text>
-          <Text style={S.sub}>حدد وجهتك، ونطلّع لك المحلات اللي على طريقك لكل غرض، وتفتح المشوار كامل في Google Maps.</Text>
+          <Text style={S.sub}>نطلّع لك محلات أغراضك اللي على طريقك.</Text>
           <Btn title="حدد وجهتك" kind="primary" onPress={onPlan} />
-          <Text style={S.sub}>تنبيهات الطريق موقفة لين ترجع لـ«نبّهني وأنا أسوق».</Text>
         </View>
       )}
     </>

@@ -4,7 +4,7 @@ import { reminderItems } from '../../../src/core/items';
 import { engine } from '../services/engine';
 import { store, useStore, type PendingGo } from '../state/store';
 import { placeWithBranch } from './format';
-import { Btn, HelpTitle } from './parts';
+import { Btn } from './parts';
 import { Text } from './Text';
 import { C, S, sheet } from './theme';
 
@@ -22,8 +22,9 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
       .flatMap((r) => reminderItems(r.title).map((item, i) => ({ key: `${r.id}#${i}`, reminderId: r.id, item }))),
     [reminders, pending],
   );
-  // يبدأ بدون ولا صح: لو ضغط «حفظ» بسرعة ما ينحسب شيء «حصلته» وهو ما حصله
+  // يبدأ بدون ولا صح: لو ضغط «حفظ» بسرعة ما ينحسب شيء «حصلته» وهو ما حصله. و«حفظ» بدون ولا صح ما يمشي (طلب صاحب المشروع): اللي ما حصل شي يضغط «لا»
   const [checked, setChecked] = useState<string[]>([]);
+  const [hint, setHint] = useState(false);
 
   // خلّصها كلها يدويًا من القائمة، أو انحذفت: ما فيه شيء نسأل عنه
   useEffect(() => {
@@ -31,37 +32,35 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
   }, [rows.length]);
 
   if (!rows.length) return null;
-  const toggle = (key: string) => setChecked((c) => (c.includes(key) ? c.filter((x) => x !== key) : [...c, key]));
+  const toggle = (key: string) => {
+    setHint(false);
+    setChecked((c) => (c.includes(key) ? c.filter((x) => x !== key) : [...c, key]));
+  };
+  // من الصفوف نفسها مو من عدد `checked`: غرض معلّم ممكن ينحذف من القائمة والكرت مفتوح
+  const ready = rows.some((r) => checked.includes(r.key));
   const foundFor = (keys: string[]) => {
     const found: Record<string, string[]> = {};
     for (const r of rows) if (keys.includes(r.key)) (found[r.reminderId] ??= []).push(r.item);
     return found;
   };
 
+  // سؤال واحد تحت اسم المحل وبس، بدون سطر فوقه ولا زر «؟» جنبه (صاحب المشروع: «شيل السطر»، و«ما أبي كلام كثير بكل البطاقات»، و«؟ ؟» جنب بعض تلخبط)
   return (
     <View style={styles.card} accessibilityRole="alert">
-      {pending.stopped ? (
-        <HelpTitle
-          title="وقفت عنده، جبت شي؟" style={S.sub}
-          help="وقفت جنب محل نبهناك عنه. لو كانت إشارة اضغط «ما دخلته»، وأغراضك تبقى وننبهك فيها عند غيره."
-        />
-      ) : (
-        <HelpTitle title="رحت له؟" help="اللي ما حصلته يبقى، وننبهك فيه بأي فرع." style={S.sub} />
-      )}
       <Text style={[S.h2, { fontSize: 21 }]}>{placeWithBranch(pending.place)}</Text>
 
       {rows.length === 1 ? (
         <>
-          <Text style={S.text}>حصلت: {rows[0].item}؟</Text>
+          <Text style={S.text}>{pending.stopped ? `وقفت عنده، جبت ${rows[0].item}؟` : `حصلت: ${rows[0].item}؟`}</Text>
           <View style={S.row}>
-            <Btn title="تم" kind="primary" flex onPress={() => engine.confirmGo(foundFor([rows[0].key]))} />
-            <Btn title={pending.stopped ? 'ما جبته' : 'ما تم'} flex onPress={() => engine.confirmGo({})} />
+            <Btn title="نعم" kind="primary" flex onPress={() => engine.confirmGo(foundFor([rows[0].key]))} />
+            <Btn title="لا" flex onPress={() => engine.confirmGo({})} />
           </View>
-          {pending.stopped ? <NotInLink /> : <ClosedLink />}
+          {!pending.stopped && <ClosedLink />}
         </>
       ) : (
         <>
-          <Text style={S.text}>علّم اللي حصلته:</Text>
+          <Text style={S.text}>{pending.stopped ? 'وقفت عنده، جبت شي؟' : 'حصلت أحد الأغراض هذي؟'}</Text>
           {rows.map((r) => {
             const on = checked.includes(r.key);
             return (
@@ -72,20 +71,17 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
               </Pressable>
             );
           })}
-          <Btn title="حفظ" kind="primary" onPress={() => engine.confirmGo(foundFor(checked))} />
-          {pending.stopped ? <NotInLink /> : <ClosedLink />}
+          <View style={S.row}>
+            <Btn title="حفظ" kind="primary" flex locked={!ready} onPress={() => (ready ? engine.confirmGo(foundFor(checked)) : setHint(true))} />
+            <Btn title="لا" flex onPress={() => engine.confirmGo({})} />
+          </View>
+          {hint && !ready && (
+            <Text accessibilityLiveRegion="polite" style={[S.sub, { color: C.warn, fontWeight: '600', textAlign: 'center' }]}>اختر اللي جبته أول</Text>
+          )}
+          {!pending.stopped && <ClosedLink />}
         </>
       )}
     </View>
-  );
-}
-
-/** سؤال «وقفت عنده»: كانت إشارة أو زحمة، فنقفل السؤال بدون ما نغيّر شي */
-function NotInLink() {
-  return (
-    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => store.setPendingGo(null)} style={{ alignSelf: 'center', paddingTop: 2 }}>
-      <Text style={[S.sub, { textDecorationLine: 'underline' }]}>ما دخلته</Text>
-    </Pressable>
   );
 }
 
@@ -93,7 +89,7 @@ function NotInLink() {
 function ClosedLink() {
   return (
     <Pressable accessibilityRole="button" hitSlop={8} onPress={() => engine.confirmGo({}, true)} style={{ alignSelf: 'center', paddingTop: 2 }}>
-      <Text style={[S.sub, { textDecorationLine: 'underline' }]}>المحل مقفل نهائيًا</Text>
+      <Text style={[S.sub, { textDecorationLine: 'underline' }]}>مقفل نهائيًا</Text>
     </Pressable>
   );
 }

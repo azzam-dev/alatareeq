@@ -34,8 +34,6 @@ export function useBrandCheck() {
   return { check, ask, reset };
 }
 
-const branches = (n: number) => (n === 2 ? 'فرعين' : n <= 10 ? `${n} فروع` : `${n} فرع`);
-
 export function BrandAsk({ check, onYes, onNo, onRetry }: {
   check: Check;
   onYes: (t: BrandTarget) => void;
@@ -48,7 +46,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
     return (
       <View style={S.card}>
         <Text style={S.h2}>تقصد: {o.target.label}؟</Text>
-        {o.where && <Text style={S.sub}>{o.count > 1 ? `لقينا ${branches(o.count)}، أقربها: ${o.where}` : o.where}</Text>}
+        {o.where && <Text style={S.sub}>{o.count > 1 ? `أقرب فرع: ${o.where}` : o.where}</Text>}
         <View style={S.row}>
           <Btn title="نعم" kind="primary" onPress={() => onYes(o.target)} flex />
           <Btn title="لا" onPress={onNo} flex />
@@ -61,7 +59,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
     return (
       <View style={S.card}>
         <Text style={S.h2}>{similar ? `ما لقينا «${check.text}» بالضبط` : 'أي واحد تقصد؟'}</Text>
-        {similar && <Text style={S.sub}>لو تقصد واحد من هذي اختره، ولو هو في مدينة ثانية اكتب اسمها معه.</Text>}
+        {similar && <Text style={S.sub}>لو هو بمدينة ثانية اكتبها معه.</Text>}
         {check.options.map((o, i) => (
           <Btn key={`${i}-${o.target.label}`} title={o.where ? `${o.target.label} · ${o.where}` : o.target.label} onPress={() => onYes(o.target)} />
         ))}
@@ -73,13 +71,13 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
   return (
     <View style={S.card}>
       <Text style={S.text}>
-        {check.step === 'none' ? `ما لقينا محل اسمه «${check.text}». لو هو في مدينة ثانية اكتب اسمها معه.` : `ما قدرنا نتأكد من «${check.text}» الحين.`}
+        {check.step === 'none' ? `ما لقينا «${check.text}». لو هو بمدينة ثانية اكتبها معه.` : `ما قدرنا نتأكد من «${check.text}» الحين.`}
       </Text>
       <View style={S.row}>
         {check.step === 'none'
           ? <Btn title="غيّر المحل" kind="primary" onPress={onNo} flex />
           : <Btn title="جرّب مرة ثانية" kind="primary" onPress={onRetry} flex />}
-        <Btn title="احفظه مثل ما كتبته" onPress={() => onYes(asTyped)} flex />
+        <Btn title="احفظه كذا" onPress={() => onYes(asTyped)} flex />
       </View>
     </View>
   );

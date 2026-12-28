@@ -69,7 +69,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
     add(raw, inputs);
   };
 
-  /** «إيه، اسم محل»: ندوّر عليه، ولو قال «لا» على النتيجة يرجع لمحل الغرض */
+  /** «نعم، اسم محل»: ندوّر عليه، ولو قال «لا» على النتيجة يرجع لمحل الغرض */
   const findStore = () => {
     if (!maybe?.maybeStore || !waiting) return;
     const name = maybe.maybeStore;
@@ -144,8 +144,8 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
             <View style={S.card}>
               <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
               <View style={S.row}>
-                <Btn title="إيه، دوّر عليه" kind="primary" onPress={findStore} flex />
-                <Btn title="لا، غرض" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined } : i)))} flex />
+                <Btn title="نعم" kind="primary" onPress={findStore} flex />
+                <Btn title="لا" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined } : i)))} flex />
               </View>
             </View>
           ) : waiting && check

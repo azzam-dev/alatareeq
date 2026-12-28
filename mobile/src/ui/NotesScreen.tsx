@@ -88,17 +88,17 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
           {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
           {off && geo && (
             <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
-              <Text style={[S.text, { flexShrink: 1 }]}>{geo === 'ask' ? 'ننبهك لما تسمح بموقعك.' : 'موقعك مقفل، فما نقدر ننبهك.'}</Text>
+              <Text style={[S.text, { flexShrink: 1 }]}>{geo === 'ask' ? 'ننبهك لما تسمح بموقعك.' : 'موقعك مقفل، فما ننبهك.'}</Text>
               <Pressable accessibilityRole="button" onPress={geo === 'ask' ? () => void engine.startGps() : onSettings} hitSlop={4} style={styles.action}>
-                <Text style={[styles.actionText, { color: C.brand }]}>{geo === 'ask' ? 'اسمح بالموقع' : 'الإعدادات'}</Text>
+                <Text style={[styles.actionText, { color: C.brand }]}>{geo === 'ask' ? 'اسمح' : 'الإعدادات'}</Text>
               </Pressable>
             </View>
           )}
           {parked && !web.soundReady && (
-            <Text style={S.note}>المس الشاشة مرة قبل ما تمشي، عشان يشتغل صوت التنبيه.</Text>
+            <Text style={S.note}>المس الشاشة عشان يشتغل الصوت.</Text>
           )}
           {parked && web.screenBlocked && (
-            <Text style={S.note}>الشاشة ممكن تقفل وأنت تسوق ويوقف التنبيه. طفّ «توفير الطاقة»، أو خلّ «القفل التلقائي» على «أبدًا».</Text>
+            <Text style={S.note}>لو قفلت الشاشة يوقف التنبيه. طفّ «توفير الطاقة»، أو خلّ «القفل التلقائي» على «أبدًا».</Text>
           )}
         </View>
 
@@ -139,7 +139,7 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
       </ScrollView>
       {asking && (
         <ConfirmBox
-          title={`متأكد تحذف ${countReminders(asking.length)}؟`} note={`${namesLine(asking)}. ما ترجع بعدين.`} action="احذف"
+          title={`تحذف ${countReminders(asking.length)}؟`} note={`${namesLine(asking)}. ما ترجع بعدين.`} action="احذف"
           onConfirm={() => { store.deleteActive(new Set(asking.map((r) => r.id))); setAsking(null); setPicked(null); }}
           onCancel={() => setAsking(null)}
         />

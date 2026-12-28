@@ -528,7 +528,7 @@ export function brandFilter(brandId: string, label: string, keys?: string[]): (n
   const own = keys?.length ? keys : [brandCore(label)];
   return (name) => {
     const h = hitOf(name, own);
-    // «احفظه مثل ما كتبته» («دايت ون»)، أو فرع مكتوب بلغة ثانية («Herfy»)
+    // «احفظه كذا» («دايت ون»)، أو فرع مكتوب بلغة ثانية («Herfy»)
     return h ? likelySameKind(label, h.label) : likelySameKind(label, name) && own.some((k) => sameSaidName(k, name));
   };
 }

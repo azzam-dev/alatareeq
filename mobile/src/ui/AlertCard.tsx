@@ -7,11 +7,8 @@ import { C, ROW, sheet } from './theme';
 interface Action { action: string; label: string }
 
 const ACTIONS: Action[] = [{ action: 'go', label: 'اذهب' }, { action: 'no', label: 'لا' }];
-/** «لا» وأنت واقف تفرّق بين إنك ما تبي هالمحل، أو ما تبي تخلّص الغرض بهالمشوار أصلًا، أو المحل سكّر نهائيًا */
-const NO_ACTIONS: Action[] = [
-  { action: 'notHere', label: 'مو هذا المحل' }, { action: 'later', label: 'مو بهالمشوار' },
-  { action: 'done', label: 'جبته خلاص' }, { action: 'closed', label: 'المحل مقفل' }, { action: 'back', label: 'رجوع' },
-];
+/** «لا» وأنت واقف: زرين بس و«رجوع» صغيرة تحتهم (صاحب المشروع: خمسة أزرار زحمة). المحل المقفل يتبلّغ عنه من `GoCheckCard`، واللي جبته تعلّمه من «مذكرة» */
+const NO_ACTIONS: Action[] = [{ action: 'notHere', label: 'مو هذا المحل' }, { action: 'later', label: 'مو بهالمشوار' }];
 
 /** وأنت تسوق ضغطة وحدة تكفي: «لا» = مو هذا المحل، والغرض ينبه عند غيره */
 export function AlertCard({ alert }: { alert: ActiveAlert }) {
@@ -20,7 +17,7 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
   const bg = C.sign;
   const press = (action: string) => {
     if (action === 'no' && moving) engine.respond(alert.id, 'notHere');
-    else if (action === 'no' || action === 'back') setNo(action === 'no');
+    else if (action === 'no') setNo(true);
     else engine.respond(alert.id, action);
   };
   return (
@@ -32,14 +29,19 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
           {alert.distanceText && <Text style={styles.dist}>{alert.distanceText}</Text>}
         </View>
         <Text style={styles.sub}>{alert.sub}</Text>
-        <View style={[styles.line, styles.actions, no && { flexWrap: 'wrap' }]}>
+        <View style={[styles.line, styles.actions]}>
           {(no ? NO_ACTIONS : ACTIONS).map((a, i) => (
             <Pressable key={a.action} accessibilityRole="button" onPress={() => press(a.action)}
-              style={({ pressed }) => [styles.action, no && styles.actionHalf, i === 0 && styles.actionMain, pressed && { opacity: 0.8 }]}>
+              style={({ pressed }) => [styles.action, i === 0 && styles.actionMain, pressed && { opacity: 0.8 }]}>
               <Text style={[styles.actionText, i === 0 && { color: C.onSand }]}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
+        {no && (
+          <Pressable accessibilityRole="button" onPress={() => setNo(false)} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
+            <Text style={styles.backText}>رجوع</Text>
+          </Pressable>
+        )}
       </View>
     </View>
   );
@@ -60,7 +62,7 @@ const styles = sheet(() => ({
   actions: { paddingTop: 6 },
   action: { flex: 1, minHeight: 52, borderRadius: 8, backgroundColor: 'rgba(255,255,255,0.16)', alignItems: 'center', justifyContent: 'center' },
   actionMain: { backgroundColor: C.sand },
-  // خيارات «لا»: اثنين في الصف
-  actionHalf: { flexBasis: '45%', flexGrow: 1 },
   actionText: { color: C.on, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  back: { alignSelf: 'center', minHeight: 40, paddingHorizontal: 24, justifyContent: 'center', marginBottom: -6 },
+  backText: { color: C.on, fontSize: 15, fontWeight: '600' },
 }));
