@@ -1,4 +1,5 @@
 import { ITEM_CATEGORIES, TASK_VERBS } from './lexicon';
+import { pairPlace } from './itemPlace';
 import { INVISIBLE, normalize, stems } from './normalize';
 import { BRANDS, COMPOUND_HEADS, GENERIC_WORDS, PRODUCTS, QUANTITIES } from './products';
 
@@ -30,7 +31,7 @@ const GENERIC = wordSet(GENERIC_WORDS);
 /** أفعال الشراء: الغرض يكفي عنها («اشتري خبز» ← «خبز») */
 const BUY = wordSet([
   'اشتري', 'اشتر', 'اشتريلي', 'اشتريلنا', 'نشتري', 'بشتري', 'اشري', 'نشري', 'بشري', 'شري',
-  'اخذ', 'ناخذ', 'باخذ', 'خذ', 'اخذلي', 'اجيب', 'نجيب', 'بجيب', 'جيب', 'اجيبلي', 'جيبلي',
+  'اخذ', 'ناخذ', 'باخذ', 'خذ', 'اخذلي', 'اجيب', 'نجيب', 'بجيب', 'جيب', 'اجيبلي', 'جيبلي', 'buy', 'get',
 ]);
 /** باقي أفعال المهمة هي المهمة نفسها فتبقى: «ادفع الفاتورة»، «أعبي السيارة» */
 const TASK = new Set([...wordSet(TASK_VERBS)].filter((v) => !BUY.has(v)));
@@ -49,8 +50,25 @@ const FILLER = wordSet(['لي', 'لنا', 'له', 'لها', 'لهم', 'معي', 
 const REASON = wordSet(['عشان', 'علشان', 'لاجل', 'حق', 'من', 'في']);
 /** عبارات مجاملة في أي مكان */
 const PHRASES = ['الله يعافيك', 'الله يعافيكم', 'الله يسعدك', 'الله يحفظك', 'لو سمحت', 'يعطيك العافيه', 'جزاك الله خير'].map((p) => normalize(p).split(' '));
+/** يشيل المجاملة من الجملة قبل ما ندوّر المحل: «من البقالة الله يعافيك» ما فيها محل اسمه «البقالة الله يعافيك» */
+export function stripPolite(text: string): string {
+  const words = text.split(/(\s+)/);
+  const norm = words.map((w) => normalize(w).replace(/\.+$/, ''));
+  for (let i = 0; i < words.length; i += 2) {
+    const p = PHRASES.find((x) => x.every((pw, k) => norm[i + 2 * k] === pw));
+    // الفاصلة أو النقطة بعدها تبقى تفصل
+    if (p) for (let k = 0; k < p.length; k++) words[i + 2 * k] = words[i + 2 * k].replace(/[^،,؛;.\n]/g, '');
+  }
+  return words.join('');
+}
+
 /** كلمات تبدأ بواو أصلًا، فما نعتبر الواو فاصل */
 const WAW_WORDS = wordSet(['والد', 'والدي', 'والده', 'والدتي', 'والدين', 'ولد', 'ولدي', 'وليد', 'وزارة', 'وثيقة', 'وكالة', 'واتساب', 'وسط', 'وردي', 'وجبة', 'وجبات', 'وسادة', 'وصفة']);
+
+/** قبل الغرض وهي أهم منه: «فاتورة الجوال» */
+const LEAD = wordSet(['فاتورة', 'فواتير', 'أكل', 'طعام', 'صيانة', 'تصليح', 'إصلاح', 'رصيد', 'غطا', 'غطاء', 'حامل']);
+/** «مقاضي البيت»، «أغراض رمضان»: بدونها العنوان «البيت» */
+const OWN_LIST = wordSet(['مقاضي', 'أغراض', 'مشتريات']);
 
 type Kind = 'buy' | 'task' | 'talk' | 'filler' | 'reason' | 'quantity' | 'generic' | 'product' | 'brand' | 'word';
 interface Word { w: string; n: string; kind: Kind }
@@ -63,7 +81,7 @@ function kindOf(n: string): Kind {
   if (TALK.has(n)) return 'talk';
   if (FILLER.has(n)) return 'filler';
   if (REASON.has(n)) return 'reason';
-  if (/^[0-9]+(\.[0-9]+)?$/.test(n) || inSet(QUANTITY, n)) return 'quantity';
+  if (/^[0-9]+([./][0-9]+)?$/.test(n) || inSet(QUANTITY, n)) return 'quantity';
   if (inSet(GENERIC, n)) return 'generic';
   if (inSet(PRODUCT, n)) return 'product';
   if (inSet(BRAND, n)) return 'brand';
@@ -86,7 +104,7 @@ function segments(title: string): Word[][] {
       if (i > 0) cut();
       let w = part.trim();
       if (!w) return;
-      if (w === 'و') return cut();
+      if (w === 'و' || w.toLowerCase() === 'and') return cut();
       let n = normalize(w);
       const known = WAW_WORDS.has(n) || PRODUCT.has(n) || BRAND.has(n) || QUANTITY.has(n);
       // «اجيب وجباتي»: الواو من الكلمة، لأن ما قبلها غرض تنعطف عليه
@@ -98,7 +116,9 @@ function segments(title: string): Word[][] {
         n = n.slice(1);
       }
       started = true;
-      segs[segs.length - 1].push({ w, n, kind: kindOf(n) });
+      // «خبز كل يوم»: ما نكرر التذكير، بس كلامه يبقى مثل ما كتبه
+      const daily = segs[segs.length - 1].at(-1)?.n === 'كل' && n === 'يوم';
+      segs[segs.length - 1].push({ w, n, kind: daily ? 'word' : kindOf(n) });
     });
   }
   return withoutWe(segs.filter((s) => s.length));
@@ -159,11 +179,15 @@ function productItems(ws: Word[]): string[] {
     cur = null;
     joinable = false;
   };
+  // «زيت السيارة»، «شاشة جوال»: غرض واحد
+  const pairs = (j: number) => j > 0 && !!pairPlace(ws[j - 1].n, ws[j].n);
   const nextKind = (j: number) => ws.slice(j + 1).find((y) => y.kind !== 'quantity' && y.kind !== 'brand')?.kind;
 
   ws.forEach((x, j) => {
-    if (x.kind === 'product') {
-      if (cur && joinable) {
+    // «عصير ليمون بالنعناع»، «بطاريات للريموت»: وصف مو غرض ثاني
+    const about = !!cur && /^(لل|بال)/.test(x.n);
+    if (x.kind === 'product' && !about) {
+      if (cur && (joinable || pairs(j))) {
         cur.push(...pending.map((p) => p.w), x.w);
         pending = [];
         joinable = false;
@@ -171,10 +195,12 @@ function productItems(ws: Word[]): string[] {
       }
       // «اطبع ورق»: فعل مهمة لحاله قبل المنتج يبقى معه. كلمات غريبة بين الفعل والمنتج («حاجات للبيت») تنشال
       const verb = afterVerb?.length === 1 && afterVerb[0].kind === 'task' ? [afterVerb[0].w] : [];
+      // «فاتورة الجوال»، «اكل قطط»: الكلمة اللي قبل هي الغرض
+      const lead = !cur && !verb.length && !pending.length && j > 0 && ws[j - 1].kind === 'word' && (LEAD.has(ws[j - 1].n) || pairs(j)) ? [ws[j - 1].w] : [];
       const pre = pending;
       pending = [];
       close();
-      cur = [...verb, ...pre.map((p) => p.w), x.w];
+      cur = [...verb, ...lead, ...pre.map((p) => p.w), x.w];
       joinable = inSet(HEAD, x.n);
       afterVerb = null;
     } else if (x.kind === 'quantity' || x.kind === 'brand') {
@@ -189,7 +215,7 @@ function productItems(ws: Word[]): string[] {
         pending.push(x);
         afterVerb?.push(x);
       }
-    } else if (x.kind === 'word') {
+    } else if (x.kind === 'word' || about) {
       if (cur) {
         cur.push(...pending.map((p) => p.w), x.w);
         pending = [];
@@ -227,7 +253,7 @@ function otherItems(ws: Word[]): string[] {
     else if (x.kind === 'task') {
       close();
       cur = [x.w];
-    } else if (!isNoise(x)) cur.push(x.w);
+    } else if (!isNoise(x) || (OWN_LIST.has(x.n) && !cur.length && ws[ws.indexOf(x) + 1]?.kind === 'word')) cur.push(x.w);
   }
   close();
   return items;

@@ -15,6 +15,33 @@ const toBuy = (t: string) => CLOTHES_TO_BUY.find(([words]) => hit(t, words))?.[1
 /** كلمة تبدأ غرض جديد بواو («خبز وثوب») */
 const joined = (t: string) => /^و/.test(t) && t.length > 3;
 
+/** كلمتين معناهم غير معنى كل وحدة لحالها: «زيت السيارة» مو زيت طبخ. مطبّعة وبدون «ال»، والثانية ممكن تكون «للسيارة» */
+const PHRASES: [string[], string[], CategoryId[]][] = [
+  [['غيار', 'تغيير', 'اغير', 'ابدل'], ['زيت'], ['carRepair', 'carParts']],
+  [['زيت', 'موي', 'مويه', 'ماء', 'بطاريه', 'لمبه', 'فلتر', 'قطع'], ['سياره', 'سيارتي', 'محرك', 'رديتر', 'مكينه', 'موتور', 'غيار', 'زيت'], ['carParts']],
+  [['غسيل', 'غسل', 'اغسل', 'نغسل', 'بغسل', 'تغسيل'], ['سياره', 'سيارتي', 'موتر'], ['carWash']],
+  [['اصلح', 'تصليح', 'اصلاح', 'صيانه', 'شاشه', 'بطاريه'], ['جوال', 'جوالي', 'ايفون'], ['mobile', 'electronics']],
+  [['موس', 'امواس', 'مكينه', 'شفرات', 'كريم', 'معجون', 'رغوه'], ['حلاقه'], ['pharmacy', 'grocery']],
+  [['رمل', 'اكل', 'طعام', 'علف', 'قفص', 'طوق'], ['قطط', 'قطوه', 'قطه', 'كلاب', 'كلب', 'طيور', 'عصافير'], ['pets']],
+  [['اخيط', 'خياطه', 'تفصيل', 'افصل', 'تقصير'], ['ثوب', 'ثياب', 'ثوبي', 'عبايه', 'فستان', 'بنطلون'], ['tailor']],
+  [['كوي', 'غسيل', 'تغسيل'], ['ثوب', 'ثياب', 'ثيابي', 'ثوبي', 'ملابس', 'ملابسي', 'بدله', 'شماغ', 'بشت', 'سجاد', 'بطانيه', 'بطانيات'], ['laundry']],
+  [['رز'], ['بخاري', 'مندي', 'مظبي', 'زربيان'], ['restaurant']],
+  [['ايس'], ['كريم'], ['grocery']],
+  [['حلا'], ['قهوه'], ['sweets']],
+  [['حبر'], ['طابعه'], ['bookstore', 'electronics']],
+];
+const MEDICINE = ['دوا', 'دواء', 'علاج', 'ادويه', 'ابره', 'ابر', 'حبوب'];
+const ILLNESS = ['سكر', 'ضغط', 'كحه', 'زكام', 'حساسيه', 'قلب', 'معده', 'سكري'];
+
+/** الكلمتين غرض واحد: فئات محله. `null` = كل كلمة لحالها */
+export function pairPlace(a: string, b: string): CategoryId[] | null {
+  if (!b || joined(b)) return null;
+  const second = [...stems(b), b.replace(/^ل(?=...)/, '')];
+  const is = (list: readonly string[]) => second.some((s) => list.includes(s));
+  if (hit(a, MEDICINE) && is(ILLNESS)) return ['pharmacy'];
+  return PHRASES.find(([x, y]) => hit(a, x) && is(y))?.[2] ?? null;
+}
+
 /** الملابس في الجملة ← ينغسل ولا ينشرى. تنحسب من الجملة كاملة، لأن الغرض لحاله («ثوب») يضيع منه الفعل */
 export type ClothesUse = Map<string, 'buy' | 'wash'>;
 
@@ -44,7 +71,11 @@ export function clothesUse(toks: Tok[]): ClothesUse {
 export function categoriesOfToks(toks: Tok[], use: ClothesUse | 'both'): CategoryId[] {
   const cats: CategoryId[] = [];
   const add = (list: CategoryId[]) => { for (const c of list) if (!cats.includes(c)) cats.push(c); };
+  let skip = -1;
   toks.forEach(({ norm: t }, i) => {
+    if (i === skip) return;
+    const pair = pairPlace(t, toks[i + 1]?.norm ?? '');
+    if (pair) { add(pair); skip = i + 1; return; }
     if (hit(t, COVER_WORDS)) {
       const next = toks.slice(i + 1, i + 3).map((x) => x.norm);
       const end = next.findIndex(joined);

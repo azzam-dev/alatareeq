@@ -17,6 +17,16 @@ import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
 import { TripModeCard } from './TripModeCard';
 
+/** الشاشة مفتوحة وما تغيّر شي: «آخر موعد اليوم» لازم يصير «فات موعده» لحاله */
+function useMinute(): number {
+  const [minute, setMinute] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setMinute((m) => m + 1), 60_000);
+    return () => clearInterval(t);
+  }, []);
+  return minute;
+}
+
 const priorityColor = (p: Priority) => ({ high: C.bad, normal: C.warn, low: C.mute })[p];
 
 /**
@@ -29,6 +39,7 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
 }) {
   const reminders = useStore((s) => s.reminders);
   const planning = useStore((s) => s.tripMode) === 'plan';
+  const saveFailed = useStore((s) => s.saveFailed);
   const status = useEngine();
   const web = useWebDrive();
   // ملاحظات قبل ما تمشي بس
@@ -36,7 +47,8 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
   // ما ينحفظ: كل ما تفتح «مذكرة» تبدأ بـ«الكل»
   const [view, setView] = useState<NotesView>('all');
 
-  const { now, later } = useMemo(() => notesList(reminders, view, Date.now()), [reminders, view]);
+  const minute = useMinute();
+  const { now, later } = useMemo(() => notesList(reminders, view, Date.now()), [reminders, view, minute]);
   const empty = !reminders.some((r) => r.status === 'active');
 
   const watching = status.source === 'test' || (!planning && status.source !== 'none');
@@ -85,6 +97,7 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
             sub={<Text style={[S.sub, watching && { color: C.brand, fontWeight: '600' }]}>● {statusText}</Text>}
           />
           <TripModeCard onPlan={onPlan} />
+          {saveFailed && <Text style={S.note}>ذاكرة المتصفح مليانة، وآخر تغيير ما انحفظ.</Text>}
           {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
           {off && geo && (
             <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>

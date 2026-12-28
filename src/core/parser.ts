@@ -22,6 +22,8 @@ export interface ParsedReminder {
   needsTarget: boolean;
   /** الوقت اللي انقال فيه ساعة («الساعة ٥»)، مو يوم بس («بكرة») */
   hasClock?: boolean;
+  /** «قبل الخميس» بدون ساعة: لين نهاية اليوم اللي قبله */
+  before?: true;
 }
 
 interface Match { start: number; end: number } // end حصري
@@ -108,6 +110,8 @@ function placeAt(toks: Tok[], i: number, allowFree: boolean): PlaceHit | null {
   // «وأنا راجع من الدوام»: مو اسم محل
   const first = toks[start + (has(PREPS, toks[start].norm) && words.length > 1 ? 1 : 0)].norm;
   if (stems(first).some((s) => NOT_STORES.has(s))) return null;
+  // «وانا راجع خبز»: غرض، مو محل اسمه «خبز»
+  if (!toks[start].norm.startsWith('ال') && isItemWord(first) && !nameAfterItem(toks, start)) return null;
   const label = toks.slice(start, k).map((t) => t.orig.replace(/[،,.؟?!]+$/, '')).join(' ');
   return { target: { kind: 'brand', brandId: `name:${label}`, label }, match: { start: i, end: k + placeHint(toks, k) } };
 }
@@ -135,6 +139,7 @@ const NOT_NAMED = new Set([
 ]);
 /** بعد اسم المحل: وين مكانه، مو من اسمه («هاف مليون حي الياسمين») */
 const WHERE = new Set(['حي', 'بحي', 'شارع', 'بشارع', 'طريق', 'مخرج', 'فرع', 'جنب', 'قدام', 'مقابل', 'قبال', 'ورا', 'خلف', 'حول', 'قريب', 'بقرب', 'عند', 'على']);
+const AREA = new Set(['حي', 'بحي', 'شارع', 'بشارع', 'طريق', 'مخرج']);
 const GOING = new Set(['امر', 'نمر', 'بمر', 'اروح', 'نروح', 'بروح', 'رايح', 'رايحين', 'اوقف', 'نوقف']);
 
 const notName = (norm: string) => stems(norm).some((s) => NOT_STORES.has(s) || NOT_NAMES.has(s) || NOT_NAMED.has(s));
@@ -319,6 +324,11 @@ export function parseReminder(text: string, now: Date = new Date()): ParsedRemin
       }
       target = hit.target;
       use(hit.match.start, hit.match.end);
+      // «من صيدلية النهدي حي حطين»: العنوان مو من الغرض
+      if (AREA.has(n(hit.match.end))) {
+        let k = hit.match.end;
+        while (k < toks.length && k <= hit.match.end + 3 && !isStop(n(k)) && !(k > hit.match.end && n(k).startsWith('و')) && !parseTime([toks[k]], now)) used.add(k++);
+      }
       // «في الصيدلية» / «عند جرير» بدون فعل ← وصول
       const at = hit.match.start;
       const prev = n(at - 1);
@@ -350,7 +360,10 @@ export function parseReminder(text: string, now: Date = new Date()): ParsedRemin
   }
 
   const out: ParsedReminder = { title, trigger: 'pass', target, inferred, needsTarget: false };
-  if (timeMatch) out.hasClock = timeMatch.hasClock;
+  if (timeMatch) {
+    out.hasClock = timeMatch.hasClock;
+    if (timeMatch.deadline && !timeMatch.hasClock) out.before = true;
+  }
   if (target) {
     out.trigger = trigger === 'arrive' ? 'arrive' : 'pass';
     if (timeMatch) {

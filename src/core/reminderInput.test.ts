@@ -5,7 +5,7 @@ import type { CategoryId } from './types';
 
 // الخميس ١٧ سبتمبر ٢٠٢٦، الساعة ١٠ صباحًا
 const NOW = new Date(2026, 8, 17, 10, 0);
-const inputs = (s: string) => toReminderInputs(parseReminder(s, NOW), s);
+const inputs = (s: string) => toReminderInputs(parseReminder(s, NOW), s, {}, undefined, NOW);
 const input = (s: string) => inputs(s)[0];
 const at = (day: number, h: number, m = 0) => new Date(2026, 8, day, h, m).getTime();
 const endOf = (day: number) => new Date(2026, 8, day, 23, 59, 59, 999).getTime();
@@ -17,8 +17,9 @@ describe('الجملة ← تذكير بمحل وآخر موعد', () => {
       title: 'هدية', target: cat('gifts'), deadline: endOf(22), priority: 'normal', needsPlace: false,
     }]);
     expect(input('ابي اشتري هدية بكرة').deadline).toBe(endOf(18));
+    // «قبل الخميس» = لين آخر الأربعاء
     expect(inputs('ابي اشتري شامبو قبل الخميس')).toEqual([{
-      title: 'شامبو', target: cat('pharmacy', 'grocery'), deadline: endOf(24), priority: 'normal', needsPlace: false,
+      title: 'شامبو', target: cat('pharmacy', 'grocery'), deadline: endOf(23), priority: 'normal', needsPlace: false,
     }]);
   });
   it('فيه ساعة: آخر موعد الساعة نفسها', () => {
@@ -275,5 +276,66 @@ describe('اسم المحل ينشال من الجملة، والغرض يبقى
     for (const s of ['هدية من امي', 'ملفاتي من بيت ابوي', 'خبز من بيت الاهل', 'دوا من صيدلية قريبة', 'خبز من بقالة قريبة من البيت', 'ثوب من قطن', 'امر على ابوي', 'امر على الصيدلية', 'خبز وحنا راجعين من الدوام']) {
       expect(readReminders(s, {}, NOW).filter((i) => i.maybeStore || (i.target?.kind === 'brand' && i.target.brandId.startsWith('name:'))), s).toEqual([]);
     }
+  });
+});
+
+describe('فحص ٢٨ ديسمبر ٢٠٢٦: جمل كانت تنفهم غلط', () => {
+  const read = (s: string, now = NOW) => readReminders(s, {}, now);
+  const titles = (s: string) => read(s).map((i) => i.title);
+  const cats = (s: string) => read(s).map((i) => (i.target?.kind === 'category' ? i.target.categories.join('+') : null));
+  it('كل غرض بموعده', () => {
+    expect(read('خبز اليوم وحليب بكرة').map((i) => i.deadline)).toEqual([endOf(17), endOf(18)]);
+    expect(read('خبز الساعة ٥ العصر وبنادول الساعة ٨ م').map((i) => i.deadline)).toEqual([at(17, 17), at(17, 20)]);
+    expect(read('خبز وحليب بكرة').map((i) => i.deadline)).toEqual([endOf(18), endOf(18)]);
+    expect(read('خبز اليوم وحليب بكرة من بنده').every((i) => i.target?.kind === 'brand')).toBe(true);
+  });
+  it('وقت فات من اليوم ما يطلع «فات موعده» من أول', () => {
+    const night = new Date(2026, 8, 17, 22, 30);
+    expect(read('خبز الساعة ٥ العصر', night)[0].deadline).toBe(at(18, 17));
+    expect(read('خبز الليلة', night)[0].deadline).toBe(endOf(17));
+    expect(read('خبز الساعة ٨ الصباح')[0].deadline).toBe(at(18, 8));
+    expect(read('خبز اليوم الساعة ٨')[0].deadline).toBe(at(17, 20));
+  });
+  it('قائمة ملصوقة', () => {
+    for (const s of ['- خبز - حليب - بيض', '١. خبز ٢. حليب ٣. بيض', '1- خبز 2- حليب 3- بيض', '1) خبز\n2) حليب\n3) بيض', 'خبز / حليب / بيض', 'خبز + حليب + بيض', '• خبز\n• حليب\n• بيض']) {
+      expect(titles(s), s).toEqual(['خبز', 'حليب', 'بيض']);
+    }
+    expect(titles('ماء - حجم كبير')).toEqual(['ماء حجم كبير']);
+    expect(read('هدية 5/1')[0]).toMatchObject({ title: 'هدية', deadline: new Date(2027, 0, 5, 23, 59, 59, 999).getTime() });
+    expect(titles('خبز الساعة ٥. حليب')).toEqual(['خبز', 'حليب']);
+  });
+  it('كلمتين غرض واحد بمحله الصح', () => {
+    expect([titles('دوا السكر لأبوي'), cats('دوا السكر لأبوي')]).toEqual([['دوا السكر لأبوي'], ['pharmacy']]);
+    expect(cats('زيت السيارة')).toEqual(['carParts']);
+    expect(cats('غسيل السيارة')).toEqual(['carWash']);
+    expect([titles('كوي ثوب'), cats('كوي ثوب')]).toEqual([['كوي ثوب'], ['laundry']]);
+    expect(titles('شاشة جوال وبطاريات للريموت')).toEqual(['شاشة جوال', 'بطاريات للريموت']);
+    expect(titles('عصير ليمون بالنعناع')).toEqual(['عصير ليمون بالنعناع']);
+    expect(cats('ايس كريم')).toEqual(['grocery']);
+    expect(titles('خبز زبادي')).toEqual(['خبز', 'زبادي']);
+  });
+  it('العنوان يبقى له معنى', () => {
+    expect(titles('فاتورة الجوال')).toEqual(['فاتورة الجوال']);
+    expect(titles('مقاضي البيت')).toEqual(['مقاضي البيت']);
+    expect(titles('حليب بعد العشاء')).toEqual(['حليب']);
+    expect(titles('هدية الخميس الجاي')).toEqual(['هدية']);
+    expect(titles('خبز وخبز')).toEqual(['خبز']);
+    expect(titles('بنادول من صيدلية النهدي حي حطين')).toEqual(['بنادول']);
+    expect(read('عشاء من هرفي')[0].title).toBe('عشاء');
+  });
+  it('«وانا راجع خبز»: غرض مو محل', () => {
+    expect([titles('وانا راجع خبز'), cats('وانا راجع خبز')]).toEqual([['خبز'], ['grocery']]);
+  });
+  it('مطعم معروف بعد «دجاج»: نسأل', () => {
+    expect(read('دجاج البيك')[0].maybeStore).toBe('دجاج البيك');
+    expect(read('دجاج الوطنية')[0].maybeStore).toBeUndefined();
+  });
+  it('الإملاء بالصوت يختم بنقطة', () => {
+    expect(read('ذكرني اشتري خبز بكرة.')[0]).toMatchObject({ title: 'خبز', deadline: endOf(18) });
+    expect(read('حليب من بنده.')[0].target).toMatchObject({ kind: 'brand', brandId: 'panda' });
+    expect(cats('بنادول.')).toEqual(['pharmacy']);
+  });
+  it('إنجليزي', () => {
+    expect(titles('buy milk and bread')).toEqual(['milk', 'bread']);
   });
 });

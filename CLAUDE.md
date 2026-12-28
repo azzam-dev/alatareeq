@@ -115,7 +115,8 @@ npm --prefix mobile run web      # نفس التطبيق في المتصفح ل�
 | `src/services/places.ts`, `src/mock/` | `tilePlaces`: مربعات الأماكن من السيرفر (`FUNCTION` = `nearby-places-google`، محفوظة في الجوال ٣٠ يوم) للسواقة والمشوار التجريبي، و`branchOf`. مسارات المشوار التجريبي في `src/mock/trials.ts` (المسار بس). |
 | `src/services/routePlayer.ts` | المشوار التجريبي: يمشي على مسار ثابت بدون شبكة. |
 | `src/ui/GoCheckCard.tsx` | كرت «رحت له؟» بعد «اذهب»: اسم المحل وسؤال واحد (العنوان نفسه انشال)، وعلامة صح لكل غرض (من `src/core/items.ts`)، و«حفظ» ما يمشي لين يختار غرض، و«لا» للي ما حصل شي. ونفس الكرت «وقفت عنده، جبت شي؟» لما `pendingGo.stopped` (بدون «مقفل نهائيًا»). |
-| `src/state/store.ts`, `src/ui/` | المخزن والواجهات، بنفس أنماط الويب. |
+| `src/services/net.ts` | `fetchWithin`: كل طلب شبكة جديد يمر منه، عشان ما يعلّق بدون مهلة. |
+| `src/state/store.ts`, `src/ui/` | المخزن والواجهات، بنفس أنماط الويب. حقل جديد ينحفظ: ضيفه في `write()` و`read()`، ونظّفه في `src/core/savedState.ts` (المحفوظ ممكن يكون خربان أو من نسخة قديمة). |
 | `src/services/tripLog.ts`, `tripDetails.ts`, `src/ui/TripDetailsScreen.tsx`, `TripMap(.web).tsx`, `tripMapHtml.ts` | **مؤقت للاختبار:** «سجّل مشاويري» في الإعدادات يسجّل المشوار، وزر 🗺 فوق يفتح «الخريطة الحية» (حساب المحرك الحين: `position` و`nearbyPlaces` و`candidates`، عن طريق `liveMap`)، وشاشة «تفاصيل المشوار» تعرضه (الحالي وآخر ١٠، من الجوال نفسه) على خريطة Leaflet داخل WebView (Expo Go) أو iframe (المتصفح)، ويرتفع لحاله لجدول `trip_logs` بعد كل مشوار. ينشالون مع الجدول و`react-native-webview` بعد الاختبار (التفاصيل في PROGRESS.md). |
 
 - **كل تذكير «عند المرور» وله محل** (فئة أو براند): ما فيه «عند الوصول» ولا تنبيه بوقت. الوقت في الجملة يصير **آخر موعد**

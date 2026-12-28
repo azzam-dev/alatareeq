@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { targetLabel } from '../../../src/core/compose';
 import type { CategoryId, Place, Reminder, Settings } from '../../../src/core/types';
 import { deviceId } from './deviceId';
+import { fetchWithin } from './net';
 
 /**
  * مؤقت للاختبار: يسجّل المشوار كامل، وشاشة «تفاصيل المشوار» تعرضه (الحالي وآخر ١٠)، ويرتفع لحاله لجدول `trip_logs`
@@ -83,7 +84,7 @@ let emitTimer: ReturnType<typeof setTimeout> | undefined;
 
 void AsyncStorage.getItem(HISTORY_KEY).then((raw) => {
   // مشوار انضاف قبل ما يخلص التحميل (`recover`) يبقى أول
-  const saved = raw ? (JSON.parse(raw) as TripLog[]) : [];
+  const saved = raw ? (JSON.parse(raw) as TripLog[]).filter(whole) : [];
   history = [...history, ...saved.filter((s) => !history.some((h) => h.id === s.id))].slice(0, HISTORY_MAX);
   changed(true);
 }).catch(() => undefined);
@@ -101,6 +102,12 @@ function changed(now = false) {
 
 export function useTripLogs() {
   return useSyncExternalStore((fn) => { logListeners.add(fn); return () => { logListeners.delete(fn); }; }, () => snap);
+}
+
+/** سجل محفوظ كامل. ناقص منه شي كان يوقف شاشة «تفاصيل المشوار» */
+function whole(log: TripLog | null): boolean {
+  return typeof log?.id === 'string' && [log.points, log.cands, log.alerts, log.responses, log.events, log.requests, log.reminders].every(Array.isArray)
+    && !!log.tiles && !!log.places && !!log.settings;
 }
 
 function remember(log: TripLog) {
@@ -238,6 +245,7 @@ async function recover() {
     const raw = await AsyncStorage.getItem(CURRENT_KEY);
     if (raw) {
       const log = JSON.parse(raw) as TripLog;
+      if (!whole(log)) throw new Error('سجل ناقص');
       log.endedAt ??= log.points.at(-1)?.[0] ?? log.startedAt;
       log.events.push({ t: log.endedAt, kind: 'cut', text: 'التطبيق انقفل قبل نهاية المشوار' });
       await AsyncStorage.removeItem(CURRENT_KEY);
@@ -283,11 +291,11 @@ async function flush(): Promise<number> {
 async function upload(log: TripLog): Promise<boolean> {
   if (!URL || !KEY) return false;
   try {
-    const r = await fetch(`${URL}/rest/v1/trip_logs`, {
+    const r = await fetchWithin(`${URL}/rest/v1/trip_logs`, {
       method: 'POST',
       headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
       body: JSON.stringify({ device: await deviceId(), log }),
-    });
+    }, 60_000); // السجل يوصل لميقا
     return r.ok;
   } catch {
     return false;

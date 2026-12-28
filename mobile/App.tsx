@@ -14,6 +14,7 @@ import { setTripLogOn } from './src/services/tripLog';
 import { store, useStore } from './src/state/store';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
+import { CrashGuard } from './src/ui/CrashGuard';
 import { DoneScreen } from './src/ui/DoneScreen';
 import { GoCheckCard } from './src/ui/GoCheckCard';
 import { Icon, type IconName } from './src/ui/Icon';
@@ -41,7 +42,9 @@ export function App() {
   return (
     <SafeAreaProvider>
       <StatusBar style={dark ? 'light' : 'dark'} />
-      <Root />
+      <CrashGuard>
+        <Root />
+      </CrashGuard>
     </SafeAreaProvider>
   );
 }

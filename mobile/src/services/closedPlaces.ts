@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { sameStore, type StorePoint } from '../../../src/core/sameStore';
 import { deviceId } from './deviceId';
+import { fetchWithin } from './net';
 
 /**
  * «المحل مقفل نهائيًا»: مصادر الأماكن ما تعرف دايم إن المحل سكّر. قاعدة صاحب المشروع «أي شك ما يطلع»: اللي بلّغت عنه ينشال
@@ -47,7 +48,7 @@ const emit = () => listeners.forEach((l) => l());
 async function call(body: Record<string, unknown>): Promise<Record<string, unknown> | null> {
   if (!URL || !KEY) return null;
   try {
-    const r = await fetch(`${URL}/functions/v1/closed-places`, {
+    const r = await fetchWithin(`${URL}/functions/v1/closed-places`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${KEY}`, apikey: KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
@@ -96,7 +97,8 @@ async function resend() {
 void (async () => {
   try {
     // تبليغ صار قبل ما يخلص التحميل يبقى
-    mine = { ...(JSON.parse((await AsyncStorage.getItem(MINE_KEY)) ?? '{}') as Record<string, MyReport>), ...mine };
+    const reports = Object.entries((JSON.parse((await AsyncStorage.getItem(MINE_KEY)) ?? '{}') ?? {}) as Record<string, MyReport>);
+    mine = { ...Object.fromEntries(reports.filter(([, r]) => typeof r?.name === 'string')), ...mine };
     const saved = JSON.parse((await AsyncStorage.getItem(ALL_KEY)) ?? 'null') as { ids: string[]; points?: unknown; at: number } | null;
     if (saved) { all = new Set(saved.ids); allPoints = pointsOf(saved.points); allAt = saved.at; }
   } catch { /* تخزين تالف: نبدأ فاضي */ }

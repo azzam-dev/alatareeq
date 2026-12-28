@@ -1,4 +1,5 @@
 import { readTile, tilesFor, type MapPlace, type MapView } from '../../../src/core/mapPlaces';
+import { fetchWithin } from './net';
 
 /** محلات خريطة الاختيار: مجانية وبدون مفتاح، وما لها علاقة بطلبات Google. البلاطة تنجاب مرة وحدة */
 const META = 'https://tiles.openfreemap.org/planet';
@@ -7,7 +8,7 @@ let base: Promise<string> | null = null;
 
 /** عنوان البلاط فيه تاريخ النسخة، فناخذه منهم */
 function template(): Promise<string> {
-  base ??= fetch(META).then((r) => r.json()).then((j: { tiles?: string[] }) => {
+  base ??= fetchWithin(META).then((r) => r.json()).then((j: { tiles?: string[] }) => {
     const url = j.tiles?.[0];
     if (!url?.startsWith('https://tiles.openfreemap.org/')) throw new Error('عنوان البلاط غير معروف');
     return url;
@@ -24,7 +25,7 @@ export async function placesIn(view: MapView): Promise<MapPlace[] | null> {
     const key = `${t.z}/${t.x}/${t.y}`;
     let p = cache.get(key);
     if (!p) {
-      p = template().then((u) => fetch(u.replace('{z}/{x}/{y}', key))).then(async (r) => {
+      p = template().then((u) => fetchWithin(u.replace('{z}/{x}/{y}', key))).then(async (r) => {
         if (!r.ok) throw new Error(String(r.status));
         return readTile(new Uint8Array(await r.arrayBuffer()), t);
       });

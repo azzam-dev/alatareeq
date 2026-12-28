@@ -7,6 +7,7 @@ import { rightlyLabeled } from '../../../src/core/mislabeled';
 import { savedName } from '../../../src/core/readableName';
 import type { CandView, EngineStatus } from './engine';
 import type { TripLog } from './tripLog';
+import { fetchWithin } from './net';
 
 /**
  * مؤقت للاختبار: يحسب «تفاصيل المشوار» من سجله، ومن السيرفر يعرف المحلات اللي في المربعات ووش كان مسجّل قبل المشوار
@@ -26,7 +27,7 @@ export interface TileRow {
 async function api<T>(path: string): Promise<T | null> {
   if (!URL || !KEY) return null;
   try {
-    const r = await fetch(`${URL}/rest/v1/${path}`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
+    const r = await fetchWithin(`${URL}/rest/v1/${path}`, { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } });
     return r.ok ? ((await r.json()) as T) : null;
   } catch {
     return null;

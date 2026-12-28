@@ -79,8 +79,10 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
     // كل غرض تذكير مستقل: الأول يحدّث هذا التذكير، والباقي تذاكير جديدة بنفس المحل والموعد والأولوية
     // (تذكير خلص ما ينقسم، عشان ما يرجع منه تذاكير نشطة)
     const [first, ...rest] = items.length > 1 && !draft.doneAt ? items : [base.title];
-    if (draft.id) store.updateReminder(draft.id, { ...base, title: first, lastNotifiedAt: undefined, snoozedUntil: undefined });
-    else store.addReminder({ id: uid(), status: 'active', createdAt: Date.now(), raw: draft.raw, ...base, title: first });
+    // انحذف وهو مفتوح (نافذة ثانية): يرجع بدل ما يضيع اللي كتبه
+    const there = !!draft.id && store.get().reminders.some((r) => r.id === draft.id);
+    if (there) store.updateReminder(draft.id!, { ...base, title: first, lastNotifiedAt: undefined, snoozedUntil: undefined });
+    else store.addReminder({ id: uid(), status: draft.doneAt ? 'done' : 'active', doneAt: draft.doneAt, donePlace: draft.donePlace, createdAt: Date.now(), raw: draft.raw, ...base, title: first });
     for (const item of rest) store.addReminder({ id: uid(), status: 'active', createdAt: Date.now(), raw: draft.raw, ...base, title: item });
     // غيّر محل غرض واحد: نتعلمه للمرة الجاية، والرسالة تحت فيها «تراجع»
     const learn = learnFromEdit([first, ...rest], draft.target, target, Date.now());

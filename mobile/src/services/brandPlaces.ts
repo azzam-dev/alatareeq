@@ -6,6 +6,7 @@ import { distanceM, type LatLon } from '../../../src/core/geo';
 import { GOOGLE_TTL_DAYS, type BrandPlace } from '../../../src/core/googlePlaces';
 import { splitCity } from '../../../src/core/parser';
 import { hoodName, withHood } from '../../../src/core/readableName';
+import { savedEntries } from '../../../src/core/savedState';
 import type { CategoryId, Place, Reminder, Target } from '../../../src/core/types';
 import { store } from '../state/store';
 import { googlePaused, pauseGoogle } from './googleQuota';
@@ -285,7 +286,7 @@ class BrandPlaces {
   private async load() {
     try {
       const now = await AsyncStorage.getItem(STORE_KEY);
-      const saved = JSON.parse(now ?? (await AsyncStorage.getItem(OLD_KEY)) ?? '[]') as [string, Entry][];
+      const saved = savedEntries<Entry>(JSON.parse(now ?? (await AsyncStorage.getItem(OLD_KEY)) ?? '[]'));
       if (now === null) AsyncStorage.removeItem(OLD_KEY).catch(() => undefined);
       for (const [k, e] of saved) {
         if (Date.now() - e.at > TTL_MS || this.entries.has(k) || (now === null && !e.places.length && k.includes('|name:'))) continue;

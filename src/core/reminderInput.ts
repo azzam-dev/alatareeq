@@ -1,13 +1,14 @@
 import type { City } from './cities';
 import { onlyGoing, splitErrands } from './clauses';
 import { categoriesOfToks, clothesUse, isItemWord, type ClothesUse } from './itemPlace';
-import { cleanTitle, splitItems } from './items';
+import { cleanTitle, splitItems, stripPolite } from './items';
 import { learnedTarget, type Learned } from './learned';
-import { stems, tokenize } from './normalize';
+import { stems, tokenize, type Tok } from './normalize';
 import { STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
 import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeAfterFrom, storeMention, type ParsedReminder } from './parser';
 import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
+import { parseTime } from './time';
 import type { CategoryId, Priority, Target } from './types';
 
 /** تذكير تطبيق الجوال: غرض واحد أو مشوار له محل، والوقت آخر موعد له مو تنبيه مستقل */
@@ -30,6 +31,10 @@ export interface ReminderInput {
   maybeStore?: string;
   /** المدينة المكتوبة مع المحل («بروست الصفا في الباحة»): ندوّر حولها بدل موقعه */
   city?: City;
+}
+
+function startOfDay(ts: number): number {
+  return new Date(ts).setHours(0, 0, 0, 0);
 }
 
 function endOfDay(ts: number): number {
@@ -58,7 +63,7 @@ function supported(target: Target | null): Target | null {
  * المحل الصريح («إذا مريت على صيدلية»، «من جرير») لكل الأغراض، وإلا كل غرض بفئته، ولو ما له فئة ياخذ فئات الجملة.
  * `named`: محل باسمه انشال من الجملة (`storeMention`). الموعد والأولوية مشتركة. المحلل ما يستنتج الفئة لما يكون فيه وقت (لأنه كان يعتبره تذكير بوقت)، فنستنتجها هنا.
  */
-export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learned = {}, named?: string): ReminderInput[] {
+export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learned = {}, named?: string, now: Date = new Date()): ReminderInput[] {
   const title = stripPriority(p.title);
   const use = clothesUse(tokenize(raw));
   let explicit = p.target && !p.inferred ? supported(p.target) : null;
@@ -85,6 +90,8 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
     const when = p.at ?? p.notBefore;
     if (when !== undefined) deadline = p.hasClock ? when : endOfDay(when);
   }
+  // «قبل الخميس»: لين آخر الأربعاء. و«قبل اليوم» ما لها معنى، فاليوم نفسه
+  if (deadline !== undefined && p.before) deadline = Math.max(startOfDay(deadline) - 1, endOfDay(now.getTime()));
   const priority = priorityFromText(raw);
   const one = (itemTitle: string, target: Target | null): ReminderInput => ({
     title: itemTitle, target, deadline, priority, needsPlace: !target,
@@ -133,19 +140,72 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
  * جملة المستخدم كاملة ← تذاكيرها. لو فيها أكثر من محل («اشتري خبز وأمر المغسلة») كل جزء ينقرأ لحاله (`clauses.ts`)، والموعد والأولوية
  * مشتركة لو الجزء ما قال موعده.
  */
-export function readReminders(raw: string, learned: Learned = {}, now: Date = new Date()): ReminderInput[] {
+export function readReminders(text: string, learned: Learned = {}, now: Date = new Date()): ReminderInput[] {
+  const raw = asList(stripPolite(text));
   const parts = splitErrands(raw);
-  const read = (text: string) => readOne(text, learned, now);
-  if (parts.length < 2) return read(raw);
+  const read = (s: string) => readOne(s, learned, now);
+  if (parts.length < 2) return unique(ownDeadlines(read(raw), raw, now));
   const priority = priorityFromText(raw);
   const deadline = read(raw).find((i) => i.deadline !== undefined)?.deadline;
-  return parts.flatMap(read).map((i) => ({ ...i, priority, deadline: i.deadline ?? deadline }));
+  return unique(parts.flatMap((s) => ownDeadlines(read(s), s, now)).map((i) => ({ ...i, priority, deadline: i.deadline ?? deadline })));
+}
+
+/** قائمة ملصوقة من مكان ثاني: سطور، «- خبز»، «١. خبز»، «خبز / حليب»، «خبز + حليب» ← فواصل. «5/1» و«1/2 كيلو» يبقون */
+export function asList(text: string): string {
+  let s = text.replace(/[\r\n]+/g, '، ').replace(/(^|\s)[•▪●*·]\s*/g, '$1، ').replace(/\s*(?:[/+&])\s*(?![\d٠-٩])/g, '، ');
+  const numbered = /(^|[\s،])\(?[\d٠-٩]{1,2}\s?[-.)]\s*(?=[^\d٠-٩\s.])/g;
+  if (/^[\s،]*\(?[\d٠-٩]{1,2}\s?[-.)]\s*[^\d٠-٩\s.]/.test(s) || (s.match(numbered)?.length ?? 0) > 1) s = s.replace(numbered, '$1، ');
+  const dash = /(^|\s)[-–—]+\s*(?=\S)/g;
+  const dashes = s.match(dash)?.length ?? 0;
+  // شرطة وحدة بالنص («ماء - حجم كبير») وصف، إلا لو بعدها غرض نعرفه
+  if (dashes > 1 || /^\s*[-–—]/.test(s)) s = s.replace(dash, '$1، ');
+  else if (dashes) s = s.replace(/\s[-–—]+\s*(\S+)/, (_, w: string) => (isItemWord(tokenize(w)[0]?.norm ?? '') ? `، ${w}` : ` ${w}`));
+  return s.replace(/(?:\s*،\s*)+/g, '، ').replace(/^[\s،]+|[\s،]+$/g, '');
+}
+
+/** «خبز وخبز»: تذكير واحد */
+function unique(list: ReminderInput[]): ReminderInput[] {
+  const seen = new Set<string>();
+  return list.filter((i) => {
+    const key = JSON.stringify([i.title, i.target, i.deadline]);
+    return !seen.has(key) && !!seen.add(key);
+  });
+}
+
+/** «خبز اليوم وحليب بكرة»: كل غرض بموعده. «خبز وحليب بكرة» و«خبز اليوم وبكرة» موعد واحد */
+function ownDeadlines(list: ReminderInput[], raw: string, now: Date): ReminderInput[] {
+  if (list.length < 2) return list;
+  const chunks: Tok[][] = [[]];
+  for (const t of tokenize(raw)) {
+    const cur = chunks[chunks.length - 1];
+    if (cur.length && (/^و..+/.test(t.norm) && !/^و(نص|ربع|ثلث)$/.test(t.norm) || /[،,؛;.]$/.test(cur[cur.length - 1].orig) || cur[cur.length - 1].norm === 'و')) chunks.push([t]);
+    else cur.push(t);
+  }
+  const groups: { words: Set<string>; deadline: number }[] = [];
+  let waiting: Tok[] = [];
+  for (const c of chunks) {
+    const time = parseTime(c, now);
+    waiting = [...waiting, ...c];
+    if (!time) continue;
+    // وقت بدون غرض («وبكرة»): تكملة للي قبله
+    if (c.every((t, i) => time.consumed.includes(i) || t.norm === 'و')) return list;
+    const [first] = toReminderInputs(parseReminder(waiting.map((t) => t.orig).join(' '), now), '', {}, undefined, now);
+    if (first?.deadline === undefined) return list;
+    groups.push({ words: new Set(waiting.flatMap((t) => stems(t.norm))), deadline: first.deadline });
+    waiting = [];
+  }
+  if (groups.length < 2 || new Set(groups.map((g) => g.deadline)).size < 2) return list;
+  return list.map((i) => {
+    const words = tokenize(i.title);
+    const g = groups.find((x) => words.length && words.every((w) => x.words.has(w.norm) || stems(w.norm).some((s) => x.words.has(s))));
+    return g ? { ...i, deadline: g.deadline } : i;
+  });
 }
 
 /** جزء بمحل واحد. اسم المحل ينشال من الجملة أول، عشان الغرض يبقى لحاله: «وجباتي من دايت ون بالزلفي» ← «وجباتي» */
 function readOne(text: string, learned: Learned, now: Date): ReminderInput[] {
   const p = parseReminder(text, now);
-  const old = () => toReminderInputs(p, text, learned);
+  const old = () => toReminderInputs(p, text, learned, undefined, now);
   const m = storeMention(stripPriority(text));
   const known = p.target && !p.inferred ? p.target : null;
   if (!m || (known?.kind === 'brand' && !known.brandId.startsWith('name:'))) return old();
@@ -158,7 +218,7 @@ function readOne(text: string, learned: Learned, now: Date): ReminderInput[] {
   const left = (target: Target | null) => {
     // «غدا من بيت البخاري»: الأكل، مو بكرة
     const rest = m.rest.replace(/(^|\s)غدا(?=\s|$)/, '$1غداء');
-    const list = toReminderInputs(parseReminder(rest, now), rest, learned, target?.kind === 'brand' ? target.label : undefined);
+    const list = toReminderInputs(parseReminder(rest, now), rest, learned, target?.kind === 'brand' ? target.label : undefined, now);
     return list.map((i): ReminderInput => ({ ...i, priority, maybeStore: undefined }));
   };
   if (m.sure) return left({ kind: 'brand', brandId: `name:${name}`, label: name }).map((i) => ({ ...i, ...(city ? { city } : {}) }));
@@ -180,9 +240,13 @@ const NAMED_FOOD: CategoryId[] = ['restaurant', 'cafe', 'sweets', 'bakery'];
  *   («بطاقة سوا» غرض).
  * المهمة («أتصل على أبوي»، «ادفع الفاتورة») لا.
  */
+/** «دجاج البيك»: مطعم معروف، مو ماركة دجاج */
+const EATERIES = new Set(['البيك', 'كنتاكي', 'هرفي', 'كودو', 'ماكدونالدز', 'شاورمر', 'دومينوز']);
+
 export function maybeStoreName(name: string, raw: string, unknown: boolean): boolean {
   const toks = tokenize(name);
   if (!toks.length || toks.length > 4) return false;
+  if (toks.length === 2 && EATERIES.has(toks[1].norm)) return true;
   if (toks.some((t) => TASK_VERBS.includes(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)))) return false;
   if (isItemWord(toks[0].norm)) {
     return categoriesOfToks(toks.slice(0, 1), 'both').some((c) => NAMED_FOOD.includes(c)) && nameAfterItem(toks, 0);

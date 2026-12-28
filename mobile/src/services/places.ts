@@ -4,10 +4,12 @@ import { distanceM, type LatLon } from '../../../src/core/geo';
 import { GOOGLE_TTL_DAYS } from '../../../src/core/googlePlaces';
 import { withHood } from '../../../src/core/readableName';
 import { rightlyLabeled } from '../../../src/core/mislabeled';
+import { savedEntries } from '../../../src/core/savedState';
 import { mergeTilePlaces, tileOf, tilesAhead, type TilePlace } from '../../../src/core/placeTiles';
 import type { CategoryId, Place, SpecificPlace } from '../../../src/core/types';
 import { brandPlaces } from './brandPlaces';
 import { googlePaused, pauseGoogle } from './googleQuota';
+import { fetchWithin } from './net';
 import { tripLog } from './tripLog';
 
 /**
@@ -68,7 +70,7 @@ class TilePlaces implements PlacesSource {
    * وتدخل من الموقع الجاي. بدون نت أو السيرفر ما رد: نكمل بالمحفوظ. `categories` مرتبة بالأكثر استخدامًا.
    */
   want(me: LatLon, heading: number | null, categories: CategoryId[]) {
-    if (!URL || !KEY || !categories.length || this.busy || googlePaused()) return;
+    if (!URL || !KEY || !categories.length || this.busy) return;
     const now = Date.now();
     const tiles = tilesAhead(me.lat, me.lon, heading);
     const keys = tiles.flatMap((t) => categories.map((c) => `${t}|${c}`));
@@ -78,7 +80,24 @@ class TilePlaces implements PlacesSource {
     const key = missing.join(',');
     if (key === this.lastAsk.key && now - this.lastAsk.at < ASK_GAP_MS) return;
     this.lastAsk = { key, at: now };
-    void this.fetch(missing, categories);
+    void (googlePaused() ? this.readSaved(missing) : this.fetch(missing, categories));
+  }
+
+  /** حد Google خلص: المربعات اللي عند السيرفر من قبل تنقرا من جدوله، فما توقف التنبيهات في منطقة معروفة */
+  private async readSaved(missing: string[]) {
+    this.busy = true;
+    try {
+      await this.loaded;
+      const pairs = missing.map((k) => k.split('|') as [string, CategoryId]);
+      let got = false;
+      await this.readTable([...new Set(pairs.map(([t]) => t))], [...new Set(pairs.map(([, c]) => c))], (key, places, at) => {
+        this.entries.set(key, { at, places });
+        got = true;
+      });
+      if (got) { this.rebuild(); this.save(); }
+    } finally {
+      this.busy = false;
+    }
   }
 
   // ——— «رايح لوجهة»: مربعات طريق كامل ———
@@ -110,19 +129,23 @@ class TilePlaces implements PlacesSource {
     await this.loaded;
     const need = [...this.known(tiles, categories).missing];
     if (!URL || !KEY || !need.length) return true;
+    return this.readTable(need, categories, (key, places) => this.remote.set(key, places));
+  }
+
+  private async readTable(need: string[], categories: CategoryId[], row: (key: string, places: TilePlace[], at: number) => void): Promise<boolean> {
     // Supabase يرجّع ١٠٠٠ صف بالكثير لكل طلب
     const size = Math.min(80, Math.floor(900 / categories.length));
     const since = new Date(Date.now() - TTL_MS).toISOString();
     try {
       for (let i = 0; i < need.length; i += size) {
         const list = encodeURIComponent(need.slice(i, i + size).map((t) => `"${t}"`).join(','));
-        const r = await fetch(
-          `${URL}/rest/v1/google_tiles?select=tile,category,places&tile=in.(${list})&category=in.(${categories.join(',')})&fetched_at=gte.${since}`,
-          { headers: { apikey: KEY, Authorization: `Bearer ${KEY}` } },
+        const r = await fetchWithin(
+          `${URL}/rest/v1/google_tiles?select=tile,category,places,fetched_at&tile=in.(${list})&category=in.(${categories.join(',')})&fetched_at=gte.${since}`,
+          { headers: { apikey: KEY!, Authorization: `Bearer ${KEY}` } },
         );
         if (!r.ok) return false;
-        for (const row of (await r.json()) as { tile: string; category: string; places: TilePlace[] }[]) {
-          this.remote.set(`${row.tile}|${row.category}`, row.places);
+        for (const x of (await r.json()) as { tile: string; category: string; places: TilePlace[]; fetched_at: string }[]) {
+          row(`${x.tile}|${x.category}`, x.places, Date.parse(x.fetched_at) || Date.now());
         }
       }
       return true;
@@ -148,11 +171,11 @@ class TilePlaces implements PlacesSource {
       const tiles = [...new Set(missing.map((k) => k.split('|')[0]))];
       const needed = new Set(missing.map((k) => k.split('|')[1]));
       const categories = order.filter((c) => needed.has(c));
-      const r = await fetch(`${URL}/functions/v1/${FUNCTION}`, {
+      const r = await fetchWithin(`${URL}/functions/v1/${FUNCTION}`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${KEY}`, apikey: KEY!, 'Content-Type': 'application/json' },
         body: JSON.stringify({ tiles, categories }),
-      });
+      }, 30_000); // السيرفر يسأل Google لين ٨ مرات ورا بعض
       if (!r.ok) {
         tripLog.request({ t: started, asked: missing, done: [], pending: missing.length, ok: false, ms: Date.now() - started });
         return false;
@@ -192,7 +215,7 @@ class TilePlaces implements PlacesSource {
     try {
       const raw = await AsyncStorage.getItem(STORE_KEY);
       if (!raw) return;
-      const saved = JSON.parse(raw) as [string, Entry][];
+      const saved = savedEntries<Entry>(JSON.parse(raw));
       const now = Date.now();
       for (const [k, e] of saved) if (now - e.at <= TTL_MS && !this.entries.has(k)) this.entries.set(k, e);
       this.rebuild();

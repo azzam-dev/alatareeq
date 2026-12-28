@@ -1,9 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
-import { learningFromSettings, NO_LEARNING, type AlertLearning } from '../../../src/core/alertLearning';
+import { AppState as Phone, Platform } from 'react-native';
+import { NO_LEARNING, type AlertLearning } from '../../../src/core/alertLearning';
 import { withoutFinished } from '../../../src/core/doneGroups';
 import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
+import { isCategory } from '../../../src/core/lexicon';
+import { savedAsk, savedLearned, savedLearning, savedReminders, savedSettings } from '../../../src/core/savedState';
 import { savedDark } from '../services/look';
 import { DEFAULT_SETTINGS, type Reminder, type Settings, type SpecificPlace } from '../../../src/core/types';
 
@@ -44,9 +47,13 @@ export interface AppState {
   /** مؤقت، ما ينحفظ على الجهاز */
   learnNotice: LearnNotice | null;
   pendingGo: PendingGo | null;
+  /** أسئلة «رحت له؟» و«جبت شي؟» اللي تنتظر دورها بعد `pendingGo`. محفوظة: المتصفح يقفل الصفحة لما تفتح الخرائط */
+  asks: PendingGo[];
   onboarded: boolean;
   /** انقرت البيانات من الجهاز. قبلها ما نحفظ شيء عشان ما نمسح المحفوظ بحالة فاضية */
   hydrated: boolean;
+  /** الجوال رفض يحفظ (الذاكرة مليانة): القائمة على الشاشة بس وتضيع لو انقفل التطبيق */
+  saveFailed: boolean;
 }
 
 const KEY = 'alatareeq:v1';
@@ -77,12 +84,18 @@ function splitReminder(r: Reminder): Reminder[] {
   return items.map((title) => ({ ...r, id: uid(), title, priority: 'normal' }));
 }
 
-const EMPTY: Omit<AppState, 'hydrated'> = {
+/** اللي نقدر نجيبه مرة ثانية أو للاختبار بس، بالترتيب: نفضّيه لو الذاكرة مليانة عشان تنحفظ القائمة */
+const SPARE_KEYS = [
+  'alatareeq:triplog:history', 'alatareeq:places:google:v2', 'alatareeq:brands:google:v2', 'alatareeq:triplog:pending',
+  'alatareeq:triplog:current', 'alatareeq:plan:v1',
+];
+
+const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed'> = {
   reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
-  pendingGo: null, onboarded: false,
+  pendingGo: null, asks: [], onboarded: false,
 };
 
-let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false };
+let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false, saveFailed: false };
 const listeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -90,13 +103,107 @@ function emit() {
   listeners.forEach((l) => l());
 }
 
+/** آخر نص حفظناه أو قريناه، عشان نعرف لو نافذة ثانية غيّرته */
+let lastRaw: string | null = null;
+
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => {
-    const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, onboarded } = state;
-    AsyncStorage.setItem(KEY, JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM }))
-      .catch(() => undefined);
-  }, 150);
+  saveTimer = setTimeout(write, 150);
+}
+
+/** يحفظ على طول لو فيه تغيير ينتظر: قبل ما تنقفل الصفحة أو تنفتح الخرائط */
+function flush() {
+  if (saveTimer !== undefined) write();
+}
+
+function write() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded } = state;
+  const raw = JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
+  // في المتصفح ينحفظ فورًا، فما ننتظر شي قبله
+  AsyncStorage.setItem(KEY, raw).catch(() => makeRoom(raw)).then(() => saved(raw, false), () => saved(raw, true));
+}
+
+function saved(raw: string, saveFailed: boolean) {
+  if (!saveFailed) lastRaw = raw;
+  if (state.saveFailed === saveFailed) return;
+  state = { ...state, saveFailed };
+  emit();
+}
+
+async function makeRoom(raw: string) {
+  for (const k of SPARE_KEYS) {
+    await AsyncStorage.removeItem(k).catch(() => undefined);
+    try { await AsyncStorage.setItem(KEY, raw); return; } catch { /* نفضّي اللي بعده */ }
+  }
+  throw new Error('الذاكرة مليانة');
+}
+
+/** التطبيق مفتوح في نافذتين: نافذة ما درت عن الثانية كانت تكتب فوقها وتضيّع اللي انضاف فيها */
+function sync(raw: string | null) {
+  if (!state.hydrated || raw === lastRaw || saveTimer !== undefined) return;
+  if (raw === null) { lastRaw = null; state = { ...EMPTY, hydrated: true, saveFailed: false }; emit(); return; }
+  try {
+    const { next } = read(raw);
+    lastRaw = raw;
+    state = { ...state, ...next };
+    emit();
+  } catch { /* ما ينقرا: نبقى على اللي عندنا */ }
+}
+
+function watchPage() {
+  if (Platform.OS !== 'web') { Phone.addEventListener('change', (st) => { if (st !== 'active') flush(); }); return; }
+  if (typeof window === 'undefined' || !window.addEventListener) return;
+  window.addEventListener('pagehide', flush);
+  window.addEventListener('storage', (e) => { if (e.key === KEY || e.key === null) sync(e.newValue); });
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { flush(); return; }
+    AsyncStorage.getItem(KEY).then(sync).catch(() => undefined);
+  });
+}
+
+/** يقرا المحفوظ وينظفه. `migrated`: تغيّر شي لازم ينحفظ. يرمي خطأ لو النص نفسه خربان */
+function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | 'learnNotice'>; migrated: boolean } {
+  const s = JSON.parse(raw) as Record<string, unknown> | null;
+  if (typeof s !== 'object' || s === null) throw new Error('محفوظ مو معروف');
+  const now = Date.now();
+  let reminders = savedReminders(s.reminders, isCategory, uid, now);
+  // مرة لكل نسخة تنظيف: تذاكير انحفظت بالكلام كامل («راح اشتري خبز») تصير بالأغراض بس
+  const clean = s.itemTitles !== ITEM_TITLES;
+  if (clean) reminders = reminders.map((r) => ({ ...r, title: cleanTitle(r.title) || r.title }));
+  const passOnly = s.passOnly !== PASS_ONLY;
+  if (passOnly) reminders = reminders.map(toPass);
+  let pendingGo = savedAsk<PendingGo>(s.pendingGo, now);
+  let asks = (Array.isArray(s.asks) ? s.asks : []).flatMap((a) => savedAsk<PendingGo>(a, now) ?? []);
+  const oneItem = s.oneItem !== ONE_ITEM;
+  if (oneItem) {
+    const split = new Set<string>();
+    reminders = reminders.flatMap((r) => {
+      const out = splitReminder(r);
+      if (out.length > 1) split.add(r.id);
+      return out;
+    });
+    // «رحت له؟» ينتظر تذاكير انقسمت: ما نقدر نربط أجوبته بالتذاكير الجديدة
+    if (pendingGo?.reminderIds.some((id) => split.has(id))) pendingGo = null;
+    asks = asks.filter((a) => !a.reminderIds.some((id) => split.has(id)));
+  }
+  return {
+    migrated: (clean || passOnly || oneItem) && reminders.length > 0,
+    next: {
+      reminders,
+      tripMode: s.tripMode === 'plan' ? 'plan' : 'alerts',
+      dark: s.dark === true,
+      // «من كم بعيد نبدأ نشيك؟» و«وش يعتبر قدامك؟» و«أقصى تأخير» و«تنبيهات كل مشوار» انشالوا من الإعدادات، فـ`savedSettings`
+      // يرجعهم للافتراضي. آخر اثنين صاروا يتعلمون: اللي غيّرهم يبدأ التعلم من اختياره
+      settings: savedSettings(s.settings),
+      learned: savedLearned(s.learned, isCategory),
+      alertLearning: savedLearning(s.alertLearning, s.settings),
+      pendingGo,
+      asks,
+      onboarded: s.onboarded === true,
+    },
+  };
 }
 
 export const store = {
@@ -111,53 +218,21 @@ export const store = {
     emit();
   },
 
+  flush,
+
   async hydrate() {
     let migrated = false;
-    let dark = false;
     try {
       const raw = await AsyncStorage.getItem(KEY);
       if (raw) {
-        const s = JSON.parse(raw) as Partial<AppState> & { itemTitles?: unknown; passOnly?: unknown; oneItem?: unknown };
-        dark = s.dark === true;
-        let reminders = s.reminders ?? [];
-        // مرة لكل نسخة تنظيف: تذاكير انحفظت بالكلام كامل («راح اشتري خبز») تصير بالأغراض بس
-        const clean = s.itemTitles !== ITEM_TITLES;
-        if (clean) reminders = reminders.map((r) => ({ ...r, title: cleanTitle(r.title) }));
-        const passOnly = s.passOnly !== PASS_ONLY;
-        if (passOnly) reminders = reminders.map(toPass);
-        let pendingGo = s.pendingGo ?? null;
-        const oneItem = s.oneItem !== ONE_ITEM;
-        if (oneItem) {
-          const split = new Set<string>();
-          reminders = reminders.flatMap((r) => {
-            const out = splitReminder(r);
-            if (out.length > 1) split.add(r.id);
-            return out;
-          });
-          // «رحت له؟» ينتظر تذاكير انقسمت: ما نقدر نربط أجوبته بالتذاكير الجديدة
-          if (pendingGo?.reminderIds.some((id) => split.has(id))) pendingGo = null;
-        }
-        migrated = (clean || passOnly || oneItem) && reminders.length > 0;
-        state = {
-          ...state,
-          reminders,
-          tripMode: s.tripMode === 'plan' ? 'plan' : 'alerts',
-          // «من كم بعيد نبدأ نشيك؟» انشال من الإعدادات (قرار صاحب المشروع ٢٣ سبتمبر): اللي غيّره يرجع للافتراضي
-          // «أقصى تأخير» و«تنبيهات كل مشوار» انشالوا ٢٧ ديسمبر وصاروا يتعلمون: اللي غيّرهم يبدأ التعلم من اختياره
-          settings: {
-            ...DEFAULT_SETTINGS, ...s.settings, outerRingM: DEFAULT_SETTINGS.outerRingM,
-            maxDetourMin: DEFAULT_SETTINGS.maxDetourMin, maxAlertsPerTrip: DEFAULT_SETTINGS.maxAlertsPerTrip,
-            // «وش يعتبر قدامك؟» انشال مع تبسيط الإعدادات: «عادي» للكل
-            aheadAngleDeg: DEFAULT_SETTINGS.aheadAngleDeg,
-          },
-          learned: s.learned ?? {},
-          alertLearning: s.alertLearning ?? learningFromSettings(s.settings),
-          pendingGo,
-          onboarded: s.onboarded ?? false,
-        };
-      }
-    } catch { /* تخزين تالف: نبدأ من جديد */ }
-    state = { ...state, dark, hydrated: true };
+        const got = read(raw);
+        lastRaw = raw;
+        migrated = got.migrated;
+        state = { ...state, ...got.next };
+      } else state = { ...state, dark: false };
+    } catch { state = { ...state, dark: false }; /* تخزين تالف: نبدأ من جديد */ }
+    state = { ...state, hydrated: true };
+    watchPage();
     if (migrated) persist();
     emit();
   },
@@ -195,6 +270,9 @@ export const store = {
   setPendingGo(pendingGo: PendingGo | null) {
     store.set((s) => ({ ...s, pendingGo }));
   },
+  setAsks(asks: PendingGo[]) {
+    store.set((s) => ({ ...s, asks }));
+  },
   /** يحفظ تفضيل أو يشيله (`null`) */
   setLearned(key: string, place: LearnedPlace | null) {
     store.set((s) => {
@@ -217,8 +295,12 @@ export const store = {
     store.set((s) => ({ ...s, learnNotice }));
   },
   resetAll() {
+    // حفظ ينتظر كان يرجّع البيانات بعد ما تنمسح
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    lastRaw = null;
     AsyncStorage.removeItem(KEY).catch(() => undefined);
-    state = { ...EMPTY, hydrated: true };
+    state = { ...EMPTY, hydrated: true, saveFailed: false };
     emit();
   },
 };
