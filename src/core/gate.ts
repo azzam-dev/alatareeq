@@ -93,6 +93,41 @@ export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean)
   }
 }
 
+/** أكثر شي نسمّعك تنبيهات بمشوار واحد، مهما تعلمنا (`alertLimit`) ومهما لفّيت قبل محلات (`onTurnedAway`) */
+export const MAX_ALERTS = 6;
+/** كم مرة نرجّع لك التنبيه بالمشوار لأنك لفّيت قبل المحل. ومرة وحدة لكل غرض، فما ينبه عن نفسه أكثر من ثلاث */
+export const MAX_TURNED = 2;
+/** أقرب نقطة وصلتها أبعد من بُعد المحل عن طريقك بهالمسافة = ما وصلته، لفّيت قبله */
+const TURNED_M = 150;
+
+/**
+ * لفّيت قبل ما توصل المحل، أو مريت من عنده؟ `cross`: بُعده عن خط سيرك وقت التنبيه، فلو كملت على طريقك كان هذا أقرب شي.
+ * `closest`: أقرب مسافة وصلتها فعلًا بعد التنبيه.
+ */
+export function turnedBefore(cross: number, closest: number): boolean {
+  return closest >= Math.abs(cross) + TURNED_M;
+}
+
+/**
+ * لفّيت قبل المحل: طريقك ما كان عليه أصلًا، فالتنبيه ما ينحسب من حد المشوار ولا على الغرض.
+ * السبب (مشوار ٢٨ ديسمبر ٢٠٢٦): تنبيه عن صيدلية لفّيت قبلها أخذ الدور، وسكتنا بعدها عن أربع صيدليات على الطريق.
+ */
+export function onTurnedAway(trip: Trip, reminderIds: string[]): boolean {
+  const used = (trip.turnedItems ??= []);
+  const ids = reminderIds.filter((id) => !used.includes(id));
+  if (!ids.length || (trip.turned ?? 0) >= MAX_TURNED) return false;
+  trip.turned = (trip.turned ?? 0) + 1;
+  trip.alerts = Math.max(0, trip.alerts - 1);
+  used.push(...ids);
+  for (const id of ids) if (trip.itemAlerts?.[id]) trip.itemAlerts[id] -= 1;
+  return true;
+}
+
+/** كم تنبيه باقي بهالمشوار */
+function alertsLeft({ trip, settings }: GateContext): number {
+  return Math.min(settings.maxAlertsPerTrip, MAX_ALERTS - (trip.turned ?? 0)) - trip.alerts;
+}
+
 /** كم تنبيه تحتاج هالتذاكير بالقليل: واحد لكل نوع محل. الغرض اللي ينفع لفئتين ما ياخذ دور لو وحدة منهم لها دور */
 export function turnsNeeded(rems: Reminder[]): number {
   const single = new Set<CategoryId>();
@@ -115,9 +150,9 @@ export function turnsNeeded(rems: Reminder[]): number {
  * `eligible`: تذاكير المحل اللي تقدر تنبه. `all`: كل التذاكير اللي ممكن يطلع لها محل بهالمشوار.
  */
 export function turnGate(eligible: Reminder[], all: Reminder[], ctx: GateContext): SuppressReason | null {
-  const { trip, settings } = ctx;
+  const { trip } = ctx;
   if (eligible.some((r) => needsTurn(trip, r))) return null;
-  return settings.maxAlertsPerTrip - trip.alerts <= pendingTurns(all, ctx) ? 'turn' : null;
+  return alertsLeft(ctx) <= pendingTurns(all, ctx) ? 'turn' : null;
 }
 
 /** ما نبهناك عنه للحين، أو قلت «مو هذا المحل» وتبيه من غيره */
@@ -160,7 +195,7 @@ export function preGate(input: PreGateInput, ctx: GateContext): SuppressReason |
   if (input.angle > s.aheadAngleDeg) return 'behind';
   // أقل من ~٨ ثواني للمكان: ما فيه وقت تتصرف بأمان
   if (input.along < Math.max(150, input.speedMs * 8)) return 'late';
-  if (trip.alerts >= s.maxAlertsPerTrip) return 'budget';
+  if (alertsLeft(ctx) <= 0) return 'budget';
   const gapOver = trip.nextAlertAt !== undefined
     ? now >= trip.nextAlertAt
     : !trip.lastAlertAt || now - trip.lastAlertAt >= s.cooldownMin * 60_000;

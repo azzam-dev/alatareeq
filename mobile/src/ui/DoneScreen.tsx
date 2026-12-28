@@ -3,6 +3,7 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { countReminders, expiredReminders, finished, groupDone, groupDoneBy, type DoneGroup, type DoneSort } from '../../../src/core/doneGroups';
 import type { Reminder } from '../../../src/core/types';
 import { dots, savedName } from '../../../src/core/readableName';
+import { useBack } from '../services/back';
 import { placeCategories } from '../services/places';
 import { store, useStore } from '../state/store';
 import { formatClock, formatDeadline, formatWhen, placeWithBranch } from './format';
@@ -33,6 +34,7 @@ export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) =
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const all = useMemo(() => finished(reminders), [reminders]);
   const picking = picked !== null && all.length > 0;
+  useBack(() => setPicked(null), picking);
   const chosen = picking ? all.filter((r) => picked.has(r.id)) : [];
   const pick: Picking | undefined = picking ? {
     has: (r) => picked.has(r.id),

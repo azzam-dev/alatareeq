@@ -7,6 +7,7 @@ import { alertNote, isSilent } from '../../../src/core/placeSource';
 import { categoriesFor } from '../../../src/core/reminderInput';
 import type { Priority, Reminder, RemindBefore, SpecificPlace, Target } from '../../../src/core/types';
 import { savedName } from '../../../src/core/readableName';
+import { useBack } from '../services/back';
 import { confirmDelete, openPlaceInGoogleMaps } from '../services/device';
 import { store, uid } from '../state/store';
 import { BrandField } from './BrandField';
@@ -49,6 +50,7 @@ const NO_SHOPS = 'ما نعرف محلات هالنوع، فما كان ينبه
 type TargetMode = 'category' | 'brand';
 
 export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () => void }) {
+  useBack(onClose);
   const [title, setTitle] = useState(draft.title);
   const [target, setTarget] = useState<Target | null>(draft.target);
   const [deadline, setDeadline] = useState<number | undefined>(draft.deadline);

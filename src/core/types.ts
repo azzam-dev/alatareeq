@@ -130,6 +130,9 @@ export interface Trip {
   gaveUp?: string[];
   /** الجوال: رد «مو هذا المحل» أو «المحل مقفل»، يعني يبي الغرض من غيره: المحل الجاي ما ينحسب تكرار (`turnGate`) */
   wantsOther?: string[];
+  /** الجوال: كم تنبيه رجّعناه لأنك لفّيت قبل المحل، ولأي أغراض (`onTurnedAway`) */
+  turned?: number;
+  turnedItems?: string[];
   /** الجوال: اسم كل محل نبهنا عنه، لنص «ليش ما نبهناك» */
   placeNames?: Record<string, string>;
   /** الجوال: كم نوع محل يحتاجه من بداية المشوار (`alertLimit` في `alertLearning.ts`) */

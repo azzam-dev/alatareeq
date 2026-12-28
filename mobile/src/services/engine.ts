@@ -9,8 +9,8 @@ import {
 } from '../../../src/core/compose';
 import { estimateDetourFallback, steadyInside, type DetourResult, type DetourWatch } from '../../../src/core/detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
-  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnGate,
+  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
+  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, turnGate,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
 import { rankCategories } from '../../../src/core/categoryUsage';
@@ -63,6 +63,9 @@ interface CandState {
   alertId?: string;
   /** التذاكير اللي نبهنا عنها عند هالمحل، عشان لو وقفت عنده نسألك عنها */
   alertedIds?: string[];
+  /** بُعد المحل عن خط سيرك وقت التنبيه، وأقرب مسافة وصلتها بعده (`turnedBefore`) */
+  alertCross?: number;
+  closest?: number;
   /** اسم المحل مثل ما طلع في التنبيه */
   alertTitle?: string;
   /** اسم المحل اللي يخص السبب (نبهناك عنده، وقفت عنده) */
@@ -553,6 +556,7 @@ class Engine {
       }
       c.rel = rel;
       c.titles = matched.map((r) => r.title);
+      if (c.status === 'alerted') c.closest = Math.min(c.closest ?? Infinity, rel.distance);
 
       if (c.status !== 'passed' && rel.angle > 100 && rel.distance > 60) {
         this.onPassed(c);
@@ -612,6 +616,8 @@ class Engine {
     c.alertId = alertId;
     c.alertedIds = rems.map((r) => r.id);
     c.alertTitle = text.title;
+    c.alertCross = c.rel.cross;
+    c.closest = c.rel.distance;
     this.learnFrom('alerted', { place: best.place, ids: c.alertedIds, detourSeconds: best.detourSeconds });
     store.updateReminders(rems.map((r) => r.id), () => ({ lastNotifiedAt: Date.now() }));
 
@@ -634,6 +640,10 @@ class Engine {
     c.status = 'passed';
     // تجاوزت محل نبهناك عنه: أغراضه ترجع تنبه عند اللي بعده (إلا لو تجاوزت محلين لها). وقفت عنده؟ نسألك (`watchStop`)
     if (this.trip && c.alertId) {
+      // لفّيت قبل ما توصله وما رديت: ما ينحسب من حد المشوار. قبل `releaseOnPass` عشان الغرض يرجع ينبه
+      if (!c.responded && turnedBefore(c.alertCross ?? 0, c.closest ?? 0) && onTurnedAway(this.trip, c.alertedIds ?? [])) {
+        tripLog.event(this.lastT, 'turned', `لفّيت قبل ${placeTitle(c.place)}، تنبيهه ما ينحسب`);
+      }
       const back = releaseOnPass(this.trip, c.place.id);
       if (back.length) tripLog.event(this.lastT, 'released', `تجاوزت ${placeTitle(c.place)}، أغراضه ترجع تنبه`);
     }

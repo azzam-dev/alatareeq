@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { steadyInside, STEADY_MS, type DetourWatch } from './detour';
+import { MAX_TURNED, markAlerted, onTurnedAway, preGate, releaseOnPass, turnedBefore } from './gate';
 import { FixFilter, type Sample } from './motion';
+import { DEFAULT_SETTINGS, type Trip } from './types';
 
 const M = 1 / 111_195;
 const at = (sec: number, m: number, more: Partial<Sample> = {}): Sample => ({ lat: 24.7 + m * M, lon: 46.7, t: sec * 1000, accuracy: 10, ...more });
@@ -49,5 +51,38 @@ describe('محل بعيد عن خطك وصار على طريقك', () => {
     expect(steadyInside(w, false, 3000)).toBe(false);
     expect(steadyInside(w, true, 4000)).toBe(false);
     expect(steadyInside(w, true, 4000 + STEADY_MS)).toBe(true);
+  });
+});
+
+describe('لفّيت قبل المحل اللي نبهناك عنه', () => {
+  const trip = (): Trip => ({ id: 't', startedAt: 0, alerts: 0, notified: {}, askedPassed: [], distanceM: 0 });
+  const alert = (t: Trip, ids: string[], place: string) => { t.alerts += 1; markAlerted(t, ids, { id: place, name: place }); };
+
+  it('مريت من عنده غير لفّيت قبله', () => {
+    expect(turnedBefore(20, 25)).toBe(false);
+    expect(turnedBefore(200, 230)).toBe(false);
+    expect(turnedBefore(-20, 400)).toBe(true);
+  });
+
+  it('ما ينحسب من حد المشوار ولا على الغرض', () => {
+    const t = trip();
+    alert(t, ['a'], 'p1');
+    expect(onTurnedAway(t, ['a'])).toBe(true);
+    expect(releaseOnPass(t, 'p1')).toEqual(['a']);
+    expect([t.alerts, t.itemAlerts?.a]).toEqual([0, 0]);
+  });
+
+  it('مرة لكل غرض ومرتين لكل مشوار، فما يصير إزعاج', () => {
+    const t = trip();
+    for (const [id, p] of [['a', 'p1'], ['a', 'p2'], ['b', 'p3'], ['c', 'p4']]) { alert(t, [id], p); onTurnedAway(t, [id]); releaseOnPass(t, p); }
+    expect(t.turned).toBe(MAX_TURNED);
+    expect(t.alerts).toBe(2);
+  });
+
+  it('مجموع اللي يسمعه ما يعدي ٦', () => {
+    const t = { ...trip(), alerts: 4, turned: 2 };
+    const ctx = { now: 1e9, trip: t, settings: { ...DEFAULT_SETTINGS, maxAlertsPerTrip: 6, quietEnabled: false } };
+    expect(preGate({ angle: 0, along: 600, speedMs: 15 }, ctx)).toBe('budget');
+    expect(preGate({ angle: 0, along: 600, speedMs: 15 }, { ...ctx, trip: { ...t, alerts: 3 } })).toBe(null);
   });
 });

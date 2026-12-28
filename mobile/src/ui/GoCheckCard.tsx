@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { reminderItems } from '../../../src/core/items';
 import { engine } from '../services/engine';
 import { store, useStore, type PendingGo } from '../state/store';
@@ -61,7 +61,8 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
       ) : (
         <>
           <Text style={S.text}>{pending.stopped ? 'وقفت عنده، جبت شي؟' : 'حصلت أحد الأغراض هذي؟'}</Text>
-          {rows.map((r) => {
+          {/* أغراض كثيرة: تنزل داخل البطاقة، والأزرار تبقى قدامه */}
+          <ScrollView style={styles.rows} contentContainerStyle={{ gap: 8 }}>{rows.map((r) => {
             const on = checked.includes(r.key);
             return (
               <Pressable key={r.key} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggle(r.key)}
@@ -70,7 +71,7 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
                 <Text style={[S.text, { flex: 1 }]}>{r.item}</Text>
               </Pressable>
             );
-          })}
+          })}</ScrollView>
           <View style={S.row}>
             <Btn title="حفظ" kind="primary" flex locked={!ready} onPress={() => (ready ? engine.confirmGo(foundFor(checked)) : setHint(true))} />
             <Btn title="لا" flex onPress={() => engine.confirmGo({})} />
@@ -99,6 +100,7 @@ const styles = sheet(() => ({
     backgroundColor: C.card, borderRadius: 14, borderWidth: 2, borderColor: C.brand, padding: 14, gap: 8,
     boxShadow: C.cardShadow,
   },
+  rows: { maxHeight: 230, flexGrow: 0 },
   check: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: C.brandFill, borderColor: C.brandFill },
 }));

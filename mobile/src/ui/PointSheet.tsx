@@ -4,6 +4,7 @@ import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
 import type { MapPlace } from '../../../src/core/mapPlaces';
 import { dots, tellApart } from '../../../src/core/readableName';
+import { useBack } from '../services/back';
 import { engine } from '../services/engine';
 import { placesIn } from '../services/mapPlaces';
 import { searchPoint, type PlanPoint } from '../services/planner';
@@ -29,6 +30,7 @@ export function PointSheet({ title, action, near, onPick, onHere, onClose }: {
   onHere?: () => void;
   onClose: () => void;
 }) {
+  useBack(onClose);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [pins, setPins] = useState<PlanPoint[]>([]);

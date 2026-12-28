@@ -1,5 +1,5 @@
 import { formatMinutes } from './compose';
-import { checkReminders, pendingTurns, turnsNeeded, type GateContext } from './gate';
+import { checkReminders, MAX_ALERTS, pendingTurns, turnsNeeded, type GateContext } from './gate';
 import { sameShops, sellsCategory } from './placeSource';
 import type { Place, Reminder, Settings } from './types';
 
@@ -44,7 +44,6 @@ export const NO_LEARNING: AlertLearning = { count: 0, delay: 0, open: null };
 
 /** البداية، وأقل وأكثر شي يوصل له التعلم */
 export const BASE_ALERTS = 3;
-export const MAX_ALERTS = 6;
 export const BASE_DELAY_MIN = 3;
 /** درسين بنفس الاتجاه = درجة وحدة، فضغطة غلط لحالها ما تغيّر شي */
 const PER_LEVEL = 2;

@@ -5,6 +5,7 @@ import { countReminders } from '../../../src/core/doneGroups';
 import { namesLine, notesList, type NotesView } from '../../../src/core/notesView';
 import type { Priority, Reminder } from '../../../src/core/types';
 import { dots } from '../../../src/core/readableName';
+import { useBack } from '../services/back';
 import { engine, isMoving, useEngine } from '../services/engine';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
@@ -73,6 +74,7 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
   // `null` = مو في وضع الحذف
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
   const picking = picked !== null && !empty;
+  useBack(() => setPicked(null), picking);
   const shown = [...now, ...later];
   // اللي قدامه في الخانة بس: ما ينحذف شي ما يشوفه
   const chosen = picking ? shown.filter((r) => picked.has(r.id)) : [];

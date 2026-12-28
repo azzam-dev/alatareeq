@@ -7,6 +7,7 @@ import { targetLabel } from '../src/core/compose';
 import { deadlineAlerts } from '../src/core/deadline';
 import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
+import { useBack } from './src/services/back';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
 import { applyLook } from './src/services/look';
@@ -68,6 +69,15 @@ function Root() {
   const [added, setAdded] = useState<{ rs: Reminder[]; learned: boolean } | null>(null);
   const learnNotice = useStore((s) => s.learnNotice);
 
+  const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
+  // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
+  const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
+  const overTab = screen === 'settings' || screen === 'trip';
+  useBack(() => openTab('notes'), onboarded && (screen === 'done' || (overTab && lastTab === 'done')));
+  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(leaveTrip, onboarded && screen === 'trip');
+  useBack(() => openTab('notes'), onboarded && screen === 'plan');
+
   useEffect(() => {
     if (!added) return;
     const t = setTimeout(() => setAdded(null), 5000);
@@ -117,13 +127,18 @@ function Root() {
   // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
   const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
 
-  const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   const openSettings = () => setScreen('settings');
   // مؤقت للاختبار: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
   const openMap = () => { setTripLogOn(true); setTripFrom('tab'); setScreen('trip'); };
 
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
+      {/* سؤال «خلصت؟» ما يطلع وأنت تسوق. مكانه فوق الشاشة وهي تنزل تحته، فما يغطي شي وهو ينتظر الجواب */}
+      {!alerts[0] && pendingGo && askReady(status, pendingGo) && (
+        <View style={styles.askWrap}>
+          <GoCheckCard key={pendingGo.alertId} pending={pendingGo} />
+        </View>
+      )}
       <View style={{ flex: 1 }}>
         {screen === 'notes' && <NotesScreen onAdd={() => setAdding(true)} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} />}
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
@@ -131,7 +146,7 @@ function Root() {
         {screen === 'settings' && (
           <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
-        {screen === 'trip' && <TripDetailsScreen onBack={() => setScreen(tripFrom === 'settings' ? 'settings' : lastTab)} />}
+        {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
         {learnNotice ? (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
@@ -160,14 +175,9 @@ function Root() {
         )}
       </View>
 
-      {alerts[0] ? (
+      {alerts[0] && (
         <View style={styles.alertWrap}>
           <AlertCard key={alerts[0].id} alert={alerts[0]} />
-        </View>
-      ) : pendingGo && askReady(status, pendingGo) && (
-        // سؤال «خلصت؟» ما يطلع وأنت تسوق
-        <View style={styles.alertWrap}>
-          <GoCheckCard key={pendingGo.alertId} pending={pendingGo} />
         </View>
       )}
 
@@ -214,6 +224,7 @@ function TabButton({ label, icon, on, onPress }: { label: string; icon: IconName
 
 const styles = sheet(() => ({
   alertWrap: { position: 'absolute', top: 8, left: 12, right: 12, pointerEvents: 'box-none' },
+  askWrap: { paddingTop: 8, paddingHorizontal: 12 },
   bottomWrap: { position: 'absolute', bottom: 12, left: 12, right: 12, pointerEvents: 'box-none' },
   bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 8, gap: 2 },

@@ -4,6 +4,7 @@ import { errandTitle, targetLabel } from '../../../src/core/compose';
 import { joinItems } from '../../../src/core/items';
 import { categoriesFor, readReminders, type ReminderInput } from '../../../src/core/reminderInput';
 import type { Reminder, Target } from '../../../src/core/types';
+import { useBack } from '../services/back';
 import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
 import { BrandAsk, useBrandCheck } from './BrandAsk';
@@ -31,6 +32,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   /** كل واحد يفتح المحرر بعد اللي قبله */
   onNeedPlace: (list: Draft[]) => void;
 }) {
+  useBack(onClose);
   const [text, setText] = useState('');
   const { check, ask, reset } = useBrandCheck();
   /** نص جديد (كتابة أو صوت) يلغي سؤال البراند اللي قبله */

@@ -4,6 +4,7 @@ import { categoryPicker } from '../../../src/core/categorySearch';
 import { CATEGORY_BY_ID, type CategoryDef } from '../../../src/core/lexicon';
 import { alertsAt } from '../../../src/core/placeSource';
 import type { CategoryId } from '../../../src/core/types';
+import { useBack } from '../services/back';
 import { Btn } from './parts';
 import { Text, TextInput } from './Text';
 import { C, ROW, S, sheet } from './theme';
@@ -62,6 +63,7 @@ function PickerSheet({ title, value, onToggle, onClose, onSearchName }: {
   onClose: () => void;
   onSearchName: (query: string) => void;
 }) {
+  useBack(onClose);
   const [query, setQuery] = useState('');
   const list = useMemo(() => categoryPicker(title, query), [title, query]);
   // نفس شرط `categoryPicker`: حرفين أو أكثر

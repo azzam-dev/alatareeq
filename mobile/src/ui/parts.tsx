@@ -1,5 +1,6 @@
 import { Children, useState, type ReactNode } from 'react';
 import { Modal, Pressable, Switch, View, type StyleProp, type TextStyle } from 'react-native';
+import { useBack } from '../services/back';
 import { Icon, type IconName } from './Icon';
 import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
@@ -27,6 +28,7 @@ export function Btn({ title, onPress, kind = 'normal', disabled, locked, flex }:
 export function ConfirmBox({ title, note, action, onConfirm, onCancel }: {
   title: string; note?: string; action: string; onConfirm: () => void; onCancel: () => void;
 }) {
+  useBack(onCancel);
   return (
     <Modal visible transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
