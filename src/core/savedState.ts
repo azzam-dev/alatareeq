@@ -135,10 +135,10 @@ export function savedLearning(v: unknown, settings: unknown): AlertLearning {
 }
 
 /** سؤال «خلصت؟» المحفوظ: لازم له محل وتذاكير */
-export function savedAsk<T extends { alertId: string; place: SpecificPlace; reminderIds: string[]; at: number; stopped?: boolean }>(v: unknown, now: number): T | null {
+export function savedAsk<T extends { alertId: string; place: SpecificPlace; reminderIds: string[]; at: number; stopped?: boolean; stayed?: boolean }>(v: unknown, now: number): T | null {
   if (!isObj(v) || !Array.isArray(v.reminderIds)) return null;
   const place = savedPlace(v.place);
   const reminderIds = v.reminderIds.filter((id): id is string => typeof id === 'string');
   if (!place || !reminderIds.length) return null;
-  return { alertId: str(v.alertId) ?? place.id, place, reminderIds, at: num(v.at) ?? now, ...(v.stopped === true ? { stopped: true } : {}) } as T;
+  return { alertId: str(v.alertId) ?? place.id, place, reminderIds, at: num(v.at) ?? now, ...(v.stopped === true ? { stopped: true } : {}), ...(v.stayed === true ? { stayed: true } : {}) } as T;
 }

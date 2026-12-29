@@ -128,6 +128,18 @@ function alertsLeft({ trip, settings }: GateContext): number {
   return Math.min(settings.maxAlertsPerTrip, MAX_ALERTS - (trip.turned ?? 0)) - trip.alerts;
 }
 
+/**
+ * ضغط «اذهب» وتجاوز المحل بدون ما يوقف: يبي الغرض، فالمحل الجاي ينبه عنه وما ينحسب تكرار (`turnGate`). التنبيه نفسه ينحسب من حد
+ * المشوار لأنه رد عليه، ومرتين لنفس الغرض (`MAX_ITEM_ALERTS`) = نسكت عنه لين ينتهي المشوار.
+ */
+export function onGoPassed(trip: Trip, reminderIds: string[]): void {
+  for (const id of reminderIds) {
+    delete trip.notified[id];
+    const list = (trip.itemAlerts?.[id] ?? 0) >= MAX_ITEM_ALERTS ? (trip.gaveUp ??= []) : (trip.wantsOther ??= []);
+    if (!list.includes(id)) list.push(id);
+  }
+}
+
 /** كم تنبيه تحتاج هالتذاكير بالقليل: واحد لكل نوع محل. الغرض اللي ينفع لفئتين ما ياخذ دور لو وحدة منهم لها دور */
 export function turnsNeeded(rems: Reminder[]): number {
   const single = new Set<CategoryId>();

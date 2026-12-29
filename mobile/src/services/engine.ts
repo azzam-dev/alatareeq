@@ -9,12 +9,13 @@ import {
 } from '../../../src/core/compose';
 import { estimateDetourFallback, steadyInside, type DetourResult, type DetourWatch } from '../../../src/core/detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
+  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
   REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, turnGate,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, relativeTo, type LatLon, type Relative } from '../../../src/core/geo';
+import { GO_BRIEF_MS, newGoWatch, watchGo, type GoWatch } from '../../../src/core/goWatch';
 import { joinItems, reminderItems } from '../../../src/core/items';
 import { FixFilter, KinematicsTracker, ModeTracker, TRIP_END_MS, type Sample } from '../../../src/core/motion';
 import { sourcesOf } from '../../../src/core/placeSource';
@@ -129,6 +130,8 @@ const DRIVE_NOTIFICATION = 'alatareeq:drive';
 /** الشاشة تبقى شغالة وأنت تسوق، وهالمدة بعد آخر حركة (إشارة أو وقفة، أو توك فتحت التطبيق) */
 const AWAKE_MS = 10 * 60_000;
 const SWEEP_MS = 10_000;
+/** «اذهب» أقدم من كذا وما تابعناه من أوله */
+const GO_UNSEEN_MS = 3 * 60_000;
 /** ما وصل موقع هالمدة: نعتبرك واقف */
 const SILENT_MS = 20_000;
 /** بعدها بدون أي موقع نقول للمستخدم */
@@ -161,6 +164,10 @@ class Engine {
   private activeAt = 0;
   /** واقف جنب محل نبهناك عنه من متى (`watchStop`) */
   private stopNear: { placeId: string; since: number; done: boolean } | null = null;
+  /** كل «اذهب» ينتظر جوابه، وين وصل له (`trackGo`) */
+  private goWatch = new Map<string, GoWatch>();
+  /** تجاوز محلاتها بدون ما يوقف: أغراضها رجعت تنبه، والسؤال يطلع بس لو رجع للمحل ووقف */
+  private passedGo: { ask: PendingGo; brief: boolean }[] = [];
   /** كم مرة مرّ `sweepTimer` بدون موقع جديد (الجوال واقف أو GPS ضايع). مو بالساعة: المؤقت يوقف والتطبيق بالخلفية */
   private silentTicks = 0;
   private alerts: ActiveAlert[] = [];
@@ -365,6 +372,8 @@ class Engine {
 
   /** «احذف كل بياناتي»: المشوار الشغال ما ينحفظ ولا يرتفع، والأسئلة اللي تنتظر تنمسح */
   forget() {
+    this.passedGo = [];
+    this.goWatch.clear();
     tripLog.clear();
     for (const a of this.alerts.splice(0)) if (a.notifId) void dismissNotification(a.notifId);
     this.stop();
@@ -389,6 +398,7 @@ class Engine {
     const reminders = store.get().reminders;
     const { speed, heading } = this.kin.push(s);
     const me = { lat: s.lat, lon: s.lon };
+    this.trackGo(me, heading, speed, s.t);
     // اللي تنتظر جواب «رحت له؟» بعد «اذهب» ما تنبه، وإلا يطلع تنبيه عن نفس المحل وأنت عنده.
     // سؤال «وقفت عند…» ما يوقفها: لو كانت إشارة ما نبي تفوتك
     const pg = store.get().pendingGo;
@@ -489,6 +499,10 @@ class Engine {
   }
 
   private finishTrip() {
+    // وقف لحظة عند المحل ثم كمّل: يمكن أخذ شي، فنسأله الحين
+    for (const p of this.passedGo) if (p.brief) this.askAgain(p.ask);
+    this.passedGo = [];
+    this.nextAsk();
     tripLog.finish(this.lastT);
     this.trip = null;
     this.cands.clear();
@@ -515,6 +529,58 @@ class Engine {
     const pg = store.get().pendingGo;
     if ([...(pg ? [pg] : []), ...store.get().asks].some((a) => a.reminderIds.some((id) => near.alertedIds!.includes(id)))) return;
     store.setAsks([...store.get().asks, { alertId: near.alertId!, place: specificOf(near.place, name), reminderIds: [...near.alertedIds!], at: Date.now(), stopped: true }]);
+  }
+
+  /**
+   * ضغط «اذهب» وكمّل طريقه بدون ما يوقف عند المحل: أغراضه ترجع تنبه عند اللي بعده، والسؤال ما يطلع لأنه ما دخله.
+   * لو لفّ ورجع للمحل ووقف يرجع السؤال. ولو وقف عنده يبقى كل شي مثل ما كان: ساكت لين يجاوب.
+   */
+  private trackGo(me: LatLon, heading: number | null, speed: number, t: number) {
+    const { pendingGo, asks } = store.get();
+    const open = [...(pendingGo ? [pendingGo] : []), ...asks].filter((a) => !a.stopped);
+    for (const a of open) {
+      if (a.stayed) continue;
+      let w = this.goWatch.get(a.alertId);
+      if (!w) {
+        // سؤال محفوظ من قبل والصفحة تحملت من جديد: ما ندري وقف ولا لا، فنسأله
+        if (Date.now() - a.at > GO_UNSEEN_MS) { this.setAsk(a, { ...a, stayed: true }); continue; }
+        this.goWatch.set(a.alertId, w = newGoWatch());
+      }
+      const state = watchGo(w, me, heading, speed, t, a.place);
+      if (state === 'stayed') this.setAsk(a, { ...a, stayed: true });
+      if (state !== 'passed') continue;
+      this.setAsk(a, null);
+      // من هنا نعدّ وقوفه من جديد: يمكن يلف ويرجع له
+      this.passedGo.push({ ask: a, brief: w.still >= GO_BRIEF_MS });
+      w.still = 0;
+      if (this.trip) onGoPassed(this.trip, a.reminderIds);
+      tripLog.event(t, 'gone', `تجاوزت ${a.place.name} بدون ما توقف، أغراضه ترجع تنبه`);
+    }
+    for (const { ask } of [...this.passedGo]) {
+      if (open.includes(ask) || watchGo(this.goWatch.get(ask.alertId)!, me, heading, speed, t, ask.place) !== 'stayed') continue;
+      this.dropPassed((x) => x === ask);
+      this.askAgain(ask);
+    }
+    const live = [...open, ...this.passedGo.map((p) => p.ask)].map((a) => a.alertId);
+    for (const id of this.goWatch.keys()) if (!live.includes(id)) this.goWatch.delete(id);
+  }
+
+  /** يرجّع سؤال «حصلت؟» لمحل تجاوزه، للأغراض اللي باقية وما لها سؤال ثاني */
+  private askAgain(a: PendingGo) {
+    const { pendingGo, asks, reminders } = store.get();
+    const taken = [...(pendingGo ? [pendingGo] : []), ...asks].flatMap((x) => x.reminderIds);
+    const ids = a.reminderIds.filter((id) => !taken.includes(id) && reminders.some((r) => r.id === id && r.status === 'active'));
+    if (ids.length) store.setAsks([...asks, { ...a, reminderIds: ids, stayed: true }]);
+  }
+
+  private dropPassed(match: (a: PendingGo) => boolean) {
+    this.passedGo = this.passedGo.filter((p) => !match(p.ask));
+  }
+
+  private setAsk(old: PendingGo, next: PendingGo | null) {
+    const { pendingGo, asks } = store.get();
+    if (pendingGo?.alertId === old.alertId) store.setPendingGo(next);
+    else store.setAsks(asks.flatMap((a) => (a.alertId !== old.alertId ? [a] : next ? [next] : [])));
   }
 
   /** السؤال الجاي بعد ما ينجاوب اللي قبله. الواجهة تعرضه بـ `askReady` */
@@ -689,6 +755,8 @@ class Engine {
           // قبل فتح الخرائط: في المتصفح ممكن تنقفل الصفحة، ولما يرجع للتطبيق نسأله «خلصت؟»
           const old = store.get().pendingGo;
           if (old && old.alertId !== alertId) store.setAsks([old, ...store.get().asks]);
+          // يروح لمحل ثاني لنفس الأغراض: سؤال اللي تجاوزه ما عاد له داعي
+          this.dropPassed((x) => x.reminderIds.some((id) => ids.includes(id)));
           store.setPendingGo({ alertId, place: specificOf(a.place, a.title), reminderIds: ids, at: Date.now() });
           store.flush();
           openInGoogleMaps(a.place);
