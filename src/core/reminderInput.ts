@@ -12,6 +12,7 @@ import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeA
 import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
 import { parseTime } from './time';
+import { cleanTyped, notErrand, withoutHello, withoutRefused } from './typed';
 import type { CategoryId, Priority, Target } from './types';
 
 /** تذكير تطبيق الجوال: غرض واحد أو مشوار له محل، والوقت آخر موعد له مو تنبيه مستقل */
@@ -136,7 +137,10 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
     const s = splitCity(input.title.replace(/\s+في(\s.*)?$/, ''));
     const at = city ?? s.city;
     const store = { maybeStore: s.name, ...(at ? { city: at } : {}) };
-    if (maybeStoreName(s.name, raw, input.needsPlace && items.length < 2)) return input.needsPlace && !looksLikeStore(s.name, raw) ? unknownItem(input) : { ...input, ...store };
+    if (maybeStoreName(s.name, raw, input.needsPlace && items.length < 2)) {
+      // «دايت ون بالزلفي»: الغرض ما له مدينة، فهذا اسم محل
+      return input.needsPlace && !s.city && !looksLikeStore(s.name, raw) ? unknownItem(input) : { ...input, ...store };
+    }
     return input.needsPlace ? unknownItem(input) : input;
   };
 
@@ -168,13 +172,23 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
  * مشتركة لو الجزء ما قال موعده.
  */
 export function readReminders(text: string, learned: Learned = {}, now: Date = new Date()): ReminderInput[] {
-  const raw = asList(stripPolite(text));
+  const priority = priorityFromText(text);
+  // «خبز مو ضروري»: الأولوية تنشال من الجملة كاملة أول، وكانت تترك «مو»
+  const typed = stripPolite(withoutRefused(withoutHello(cleanTyped(text))));
+  // سلام أو سؤال أو أرقام: ما ينحفظ من نفسه
+  if (text.trim() && notErrand(typed)) return [{ title: typed.trim() || text.trim(), target: null, priority, needsPlace: true }];
+  const raw = asList(typed);
+  return understand(stripPriority(raw) || raw, learned, now).map((i) => ({ ...i, priority }));
+}
+
+function understand(raw: string, learned: Learned, now: Date): ReminderInput[] {
   const parts = splitErrands(raw);
   const read = (s: string) => readOne(s, learned, now);
   if (parts.length < 2) return unique(ownDeadlines(read(raw), raw, now));
-  const priority = priorityFromText(raw);
-  const deadline = read(raw).find((i) => i.deadline !== undefined)?.deadline;
-  return unique(parts.flatMap((s) => ownDeadlines(read(s), s, now)).map((i) => ({ ...i, priority, deadline: i.deadline ?? deadline })));
+  // «خبز وبكرة لازم أروح للحلاق»: الموعد أول الجزء، فهو له لحاله. «اشتري خبز وأمر المغسلة بكرة» للكل
+  const own = (s: string) => parseTime(tokenize(s), now)?.consumed[0] === 0;
+  const deadline = parts.slice(1).some(own) ? undefined : read(raw).find((i) => i.deadline !== undefined)?.deadline;
+  return unique(parts.flatMap((s) => ownDeadlines(read(s), s, now)).map((i) => ({ ...i, deadline: i.deadline ?? deadline })));
 }
 
 /** قائمة ملصوقة من مكان ثاني: سطور، «- خبز»، «١. خبز»، «خبز / حليب»، «خبز + حليب» ← فواصل. «5/1» و«1/2 كيلو» يبقون */
@@ -286,9 +300,12 @@ const ITEM_WORDS = new Set(ITEM_CATEGORIES.flatMap(([words]) => words));
 /** «دجاج البيك»: مطعم معروف، مو ماركة دجاج */
 const EATERIES = new Set(['البيك', 'كنتاكي', 'هرفي', 'كودو', 'ماكدونالدز', 'شاورمر', 'دومينوز']);
 
+/** مواعيد وأفعال ما لها محل ينشرى منه: يفتح المحرر بدل «من وين؟» */
+const NOT_BOUGHT = new Set(['اجتماع', 'موعد', 'مواعيد', 'اصلي', 'صلاه', 'انام', 'اصحي', 'اقوم', 'ارسل', 'ايميل', 'اذاكر', 'ادرس', 'اختبار', 'امتحان', 'عيال', 'العيال', 'الاولاد', 'مكالمه', 'فاتوره', 'فواتير', 'احول', 'ايجار', 'الايجار']);
+
 /** مهمة أو كلام عن ناس، مو غرض ينشرى: «أتصل على أبوي» */
 const isErrand = (title: string) =>
-  tokenize(title).some((t) => TASK_VERBS.includes(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)));
+  tokenize(title).some((t) => TASK_VERBS.includes(t.norm) || NOT_BOUGHT.has(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)));
 
 /** «ملابس عمل» غرض، ولو «عمل» لحالها مو محل. و«هدية لأمي» كلام عن ناس يبقى مثل ما كان */
 const talksOfPeople = (title: string) => tokenize(title).some((t, i) => PREP_WORDS.has(t.norm) || (i === 0 && (TASK_VERBS.includes(t.norm) || NOT_STORES.has(t.norm))));

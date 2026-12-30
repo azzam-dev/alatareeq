@@ -145,7 +145,7 @@ class TilePlaces implements PlacesSource {
         );
         if (!r.ok) return false;
         for (const x of (await r.json()) as { tile: string; category: string; places: TilePlace[]; fetched_at: string }[]) {
-          row(`${x.tile}|${x.category}`, x.places, Date.parse(x.fetched_at) || Date.now());
+          row(`${x.tile}|${x.category}`, (Array.isArray(x.places) ? x.places : []).filter((p) => p?.name && p.lat), Date.parse(x.fetched_at) || Date.now());
         }
       }
       return true;
@@ -176,6 +176,7 @@ class TilePlaces implements PlacesSource {
         headers: { Authorization: `Bearer ${KEY}`, apikey: KEY!, 'Content-Type': 'application/json' },
         body: JSON.stringify({ tiles, categories }),
       }, 30_000); // السيرفر يسأل Google لين ٨ مرات ورا بعض
+      if (r.status === 429) pauseGoogle();
       if (!r.ok) {
         tripLog.request({ t: started, asked: missing, done: [], pending: missing.length, ok: false, ms: Date.now() - started });
         return false;

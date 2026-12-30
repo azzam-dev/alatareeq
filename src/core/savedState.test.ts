@@ -48,4 +48,8 @@ describe('المحفوظ الخربان ما يضيّع الباقي', () => {
     expect(savedAsk({ alertId: 'z', reminderIds: ['a', 4], place: { id: 'p', name: 'بنده', lat: 24, lon: 46 }, at: 2 }, NOW))
       .toMatchObject({ alertId: 'z', reminderIds: ['a'], at: 2 });
   });
+  it('«انتهى موعدها» ما ياخذ وقت إنجاز، فـ«رجّعها» ترجعه عادي', () => {
+    const [r] = savedReminders([{ id: 'a', title: 'خبز', status: 'done', createdAt: 5, expiredAt: 9, target: { kind: 'category', categories: ['grocery'] } }], known, () => 'n', NOW);
+    expect([r.doneAt, r.expiredAt]).toEqual([undefined, 9]);
+  });
 });

@@ -83,7 +83,7 @@ export function savedReminders(v: unknown, known: (c: string) => boolean, newId:
       at: num(r.at),
       notBefore: num(r.notBefore),
       deadline: num(r.deadline),
-      doneAt: num(r.doneAt) ?? (r.status === 'done' ? num(r.createdAt) ?? now : undefined),
+      doneAt: num(r.doneAt) ?? (r.status === 'done' && num(r.expiredAt) === undefined ? num(r.createdAt) ?? now : undefined),
       expiredAt: num(r.expiredAt),
       snoozedUntil: num(r.snoozedUntil),
       lastNotifiedAt: num(r.lastNotifiedAt),

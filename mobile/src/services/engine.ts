@@ -139,6 +139,9 @@ const FIX_WAIT_MS = 20_000;
 
 const COARSE_TEXT = 'موقعك تقريبي، فما نقدر ننبهك. فعّل «الموقع الدقيق» من إعدادات الجوال.';
 
+/** فرق أكبر منه مو تأخير موقع، الساعة نفسها تغيّرت */
+const CLOCK_BACK_MS = 60_000;
+
 class Engine {
   private status: EngineStatus = {
     source: 'none', mode: 'idle', speed: 0, trip: null, candidates: [], nearbyCount: 0, position: null, nearbyPlaces: [], gpsError: null, waitingFix: false, test: null, alerts: [],
@@ -292,6 +295,8 @@ class Engine {
    * فما يوصل ولا موقع، ويوقف المراقبة مع أول موقع. عشان كذا نراقب بموقع المتصفح مباشرة.
    */
   private startWebGps() {
+    this.refused = false;
+    this.watchReturn();
     const run = this.run;
     const geo = typeof navigator !== 'undefined' ? navigator.geolocation : undefined;
     if (!geo) {
@@ -308,12 +313,27 @@ class Engine {
         if (run !== this.run || err.code !== err.PERMISSION_DENIED) return;
         // قفل الموقع وهو يسوق: المشوار ينتهي، وأسئلته تطلع بدل ما تبقى معلقة
         this.stop();
+        this.refused = true;
         this.emit({ gpsError: 'رفضت صلاحية الموقع. فعّلها للموقع من إعدادات Safari عشان نقدر ننبهك.' });
       },
       { enableHighAccuracy: true, maximumAge: 0 },
     );
     this.watch = { remove: () => geo.clearWatch(id) };
     this.watchingStarted(run);
+  }
+
+  private refused = false;
+  private returnWatched = false;
+  /** سمح بالموقع من إعدادات المتصفح ورجع للصفحة: نكمل لحالنا بدل ما ينتظر يحدّثها */
+  private watchReturn() {
+    if (this.returnWatched || typeof document === 'undefined') return;
+    this.returnWatched = true;
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible' || !this.refused) return;
+      navigator.permissions?.query({ name: 'geolocation' })
+        .then((p) => { if (p.state === 'granted' && this.refused && this.status.source === 'none') this.startWebGps(); })
+        .catch(() => undefined);
+    });
   }
 
   private watchingStarted(run: number) {
@@ -395,6 +415,13 @@ class Engine {
     this.coarse = fix === 'coarse';
     if (fix === 'coarse' || fix === 'bad') return;
     if (fix === 'moved') this.kin.reset();
+    // ساعة الجوال رجعت لورا: كل حساباتنا بوقت «ما جا»، فكان يبقى ساكت لين توصله. نبدأ مشوار جديد
+    if (this.lastPos && s.t < this.lastT - CLOCK_BACK_MS) {
+      if (this.modes.forceEnd() && this.trip) this.finishTrip();
+      this.kin.reset();
+      this.cands.clear();
+      this.cooldownUntil = undefined;
+    }
     const reminders = store.get().reminders;
     const { speed, heading } = this.kin.push(s);
     const me = { lat: s.lat, lon: s.lon };

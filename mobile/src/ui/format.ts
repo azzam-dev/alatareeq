@@ -33,7 +33,8 @@ export function formatClock(ts: number): string {
 export function formatWhen(ts: number, withClock = true): string {
   const d = dayDiff(ts);
   const day = d === 0 ? 'اليوم' : d === 1 ? 'بكرة' : d === -1 ? 'أمس'
-    : new Date(ts).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' });
+    // سنة ثانية تنكتب: «1/1/2030» كان يبان كأنه هالسنة
+    : new Date(ts).toLocaleDateString(LOCALE, Math.abs(d) > 300 ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'short' });
   return withClock ? `${day} ${formatClock(ts)}` : day;
 }
 

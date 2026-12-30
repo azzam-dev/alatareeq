@@ -4,7 +4,7 @@ import { reminderItems } from '../../../src/core/items';
 import { engine } from '../services/engine';
 import { store, useStore, type PendingGo } from '../state/store';
 import { placeWithBranch } from './format';
-import { Btn } from './parts';
+import { Btn, useCalm } from './parts';
 import { Text } from './Text';
 import { C, S, sheet } from './theme';
 
@@ -25,6 +25,7 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
   // يبدأ بدون ولا صح: لو ضغط «حفظ» بسرعة ما ينحسب شيء «حصلته» وهو ما حصله. و«حفظ» بدون ولا صح ما يمشي (طلب صاحب المشروع): اللي ما حصل شي يضغط «لا»
   const [checked, setChecked] = useState<string[]>([]);
   const [hint, setHint] = useState(false);
+  const calm = useCalm(pending.alertId);
 
   // خلّصها كلها يدويًا من القائمة، أو انحذفت: ما فيه شيء نسأل عنه
   useEffect(() => {
@@ -53,10 +54,10 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
         <>
           <Text style={S.text}>{pending.stopped ? `وقفت عنده، جبت ${rows[0].item}؟` : `حصلت: ${rows[0].item}؟`}</Text>
           <View style={S.row}>
-            <Btn title="نعم" kind="primary" flex onPress={() => engine.confirmGo(foundFor([rows[0].key]))} />
-            <Btn title="لا" flex onPress={() => engine.confirmGo({})} />
+            <Btn title="نعم" kind="primary" flex onPress={calm(() => engine.confirmGo(foundFor([rows[0].key])))} />
+            <Btn title="لا" flex onPress={calm(() => engine.confirmGo({}))} />
           </View>
-          {!pending.stopped && <ClosedLink />}
+          {!pending.stopped && <ClosedLink calm={calm} />}
         </>
       ) : (
         <>
@@ -73,13 +74,13 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
             );
           })}</ScrollView>
           <View style={S.row}>
-            <Btn title="حفظ" kind="primary" flex locked={!ready} onPress={() => (ready ? engine.confirmGo(foundFor(checked)) : setHint(true))} />
-            <Btn title="لا" flex onPress={() => engine.confirmGo({})} />
+            <Btn title="حفظ" kind="primary" flex locked={!ready} onPress={calm(() => (ready ? engine.confirmGo(foundFor(checked)) : setHint(true)))} />
+            <Btn title="لا" flex onPress={calm(() => engine.confirmGo({}))} />
           </View>
           {hint && !ready && (
             <Text accessibilityLiveRegion="polite" style={[S.sub, { color: C.warn, fontWeight: '600', textAlign: 'center' }]}>اختر اللي جبته أول</Text>
           )}
-          {!pending.stopped && <ClosedLink />}
+          {!pending.stopped && <ClosedLink calm={calm} />}
         </>
       )}
     </View>
@@ -87,9 +88,9 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
 }
 
 /** لقى المحل مسكّر نهائيًا: الأغراض تبقى وتنبه عند غيره، والمحل ما ينبه أبد */
-function ClosedLink() {
+function ClosedLink({ calm }: { calm: ReturnType<typeof useCalm> }) {
   return (
-    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => engine.confirmGo({}, true)} style={{ alignSelf: 'center', paddingTop: 2 }}>
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={calm(() => engine.confirmGo({}, true))} style={{ alignSelf: 'center', paddingTop: 2 }}>
       <Text style={[S.sub, { textDecorationLine: 'underline' }]}>مقفل نهائيًا</Text>
     </Pressable>
   );

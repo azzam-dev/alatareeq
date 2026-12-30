@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { errandTitle, targetLabel } from '../../../src/core/compose';
@@ -12,7 +12,7 @@ import { useBack } from '../services/back';
 import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
 import { BrandAsk, useBrandCheck } from './BrandAsk';
-import { Btn, HelpTitle } from './parts';
+import { Btn, HelpTitle, useCalm } from './parts';
 import type { Draft } from './ReminderEditor';
 import { EXAMPLES } from './samples';
 import { Text, TextInput } from './Text';
@@ -37,11 +37,19 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   /** كل واحد يفتح المحرر بعد اللي قبله */
   onNeedPlace: (list: Draft[]) => void;
 }) {
-  useBack(onClose);
+  /** اللي عرفنا محله من جملة فيها أسئلة ينحفظ على طول، فما يضيع لو قفل أو حدّث الصفحة قبل ما يجاوب */
+  const early = useRef<{ list: Reminder[]; learned: boolean }>({ list: [], learned: false });
+  const close = () => { if (early.current.list.length) onAdded(early.current.list, early.current.learned); else onClose(); };
+  useBack(close);
   const [text, setText] = useState('');
   const { check, ask, reset } = useBrandCheck();
   /** نص جديد (كتابة أو صوت) يلغي سؤال البراند اللي قبله */
-  const edit = (v: string) => { setText(v); setWaiting(null); setMaybe(null); setWhere(null); reset(); };
+  const edit = (v: string) => {
+    // غيّر الجملة والسؤال ظاهر: نقراها من أول
+    for (const r of early.current.list) store.deleteReminder(r.id);
+    early.current = { list: [], learned: false };
+    setText(v); setWaiting(null); setMaybe(null); setWhere(null); reset();
+  };
   const voice = useVoiceInput(edit);
   /** جملة فيها براند، تنتظر «نعم» أو «لا» */
   const [waiting, setWaiting] = useState<{ raw: string; inputs: Asked[] } | null>(null);
@@ -49,6 +57,8 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const [maybe, setMaybe] = useState<Asked | null>(null);
   /** غرض ما نعرفه: «من وين؟» بأزرار، والجواب ينحفظ فما نسأل عنه مرة ثانية */
   const [where, setWhere] = useState<Asked | null>(null);
+
+  const calm = useCalm(maybe?.maybeStore ?? '');
 
   const submit = () => {
     const raw = text.trim();
@@ -60,10 +70,15 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   };
 
   /** نسأل عن محل محل («حليب من بنده وبنادول من النهدي» سؤالين)، ولما تخلص الأسئلة نحفظ */
-  const next = (raw: string, inputs: Asked[]) => {
+  const next = (raw: string, all: Asked[]) => {
     reset();
     setMaybe(null);
     setWhere(null);
+    const known = all.filter((i) => !i.needsPlace && !i.maybeStore && i.otherwise === undefined);
+    const inputs = known.length < all.length ? all.filter((i) => !known.includes(i)) : all;
+    if (known.length && inputs !== all) {
+      early.current = { list: [...early.current.list, ...keep(raw, known)], learned: early.current.learned || known.some((i) => i.learned) };
+    }
     const named = inputs.find((i) => i.otherwise !== undefined);
     if (named?.target?.kind === 'brand') {
       setWaiting({ raw, inputs });
@@ -140,14 +155,19 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
     next(raw, inputs.flatMap((i) => (i === first ? [refused] : mine(i) ? [] : [i])));
   };
 
-  const add = (raw: string, inputs: Asked[]) => {
+  const keep = (raw: string, inputs: Asked[]): Reminder[] => {
     const now = Date.now();
-    const saved: Reminder[] = inputs.filter((i) => !i.needsPlace).map((i) => ({
+    const saved = inputs.map((i): Reminder => ({
       id: uid(), status: 'active', createdAt: now, raw, trigger: 'pass',
       title: i.title || errandTitle(i.target), target: i.target, deadline: i.deadline, priority: i.priority,
     }));
     saved.forEach(store.addReminder);
-    if (saved.length) onAdded(saved, inputs.some((i) => i.learned));
+    return saved;
+  };
+
+  const add = (raw: string, inputs: Asked[]) => {
+    const saved = [...early.current.list, ...keep(raw, inputs.filter((i) => !i.needsPlace))];
+    if (saved.length) onAdded(saved, early.current.learned || inputs.some((i) => i.learned));
     const missing = inputs.filter((i) => i.needsPlace);
     if (missing.length) {
       onNeedPlace(missing.map((i) => ({
@@ -158,9 +178,9 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   };
 
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={close}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
+        <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="إغلاق" />
         <View style={styles.sheet}>
           <View style={styles.handle} />
           <HelpTitle title="وش تبي تتذكر؟" help={voiceSupported
@@ -174,8 +194,8 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
             <View style={S.card}>
               <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
               <View style={S.row}>
-                <Btn title="نعم" kind="primary" onPress={() => findStore()} flex />
-                <Btn title="لا" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined, askPlace: i.needsPlace || undefined } : i)))} flex />
+                <Btn title="نعم" kind="primary" onPress={calm(() => findStore())} flex />
+                <Btn title="لا" onPress={calm(() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined, askPlace: i.needsPlace || undefined } : i))))} flex />
               </View>
             </View>
           ) : waiting && where ? (
@@ -203,17 +223,18 @@ function WhereAsk({ input, onPick, onStore, onOther }: { input: Asked; onPick: (
     const used = [...new Set(reminders.flatMap((r) => (r.target?.kind === 'category' ? r.target.categories : [])))];
     return placeChoices(input.title, rankCategories(used, reminders).slice(0, 2));
   }, [input.title]);
+  const calm = useCalm(input.title);
   return (
     <View style={S.card}>
       <Text style={S.h2}>«{input.title}» من وين؟</Text>
       {[choices.slice(0, 2), choices.slice(2)].map((row, k) => (
         <View key={k} style={S.row}>
-          {row.map((c) => <Btn key={c} title={CATEGORY_BY_ID[c].label} onPress={() => onPick(c)} flex />)}
+          {row.map((c) => <Btn key={c} title={CATEGORY_BY_ID[c].label} onPress={calm(() => onPick(c))} flex />)}
         </View>
       ))}
       <View style={S.row}>
-        <Btn title="اسم محل" kind="ghost" onPress={onStore} flex />
-        <Btn title="نوع ثاني" kind="ghost" onPress={onOther} flex />
+        <Btn title="اسم محل" kind="ghost" onPress={calm(onStore)} flex />
+        <Btn title="نوع ثاني" kind="ghost" onPress={calm(onOther)} flex />
       </View>
     </View>
   );

@@ -68,4 +68,10 @@ describe('نوع غلط عند Google', () => {
     const p = { name: 'سحر الورد' };
     expect(rightlyLabeled([{ ...p, category: 'grocery' as const }, { ...p, category: 'florist' as const }]).map((x) => x.category)).toEqual(['florist']);
   });
+  it('«عدد وأدوات»: Google يحط فيها محلات الأثاث والمفارش، فما يبقى إلا اللي اسمه يقول', () => {
+    const kinds = (names: string[]) => names.map((n) => rightCategory(n, 'hardware'));
+    expect(kinds(['ساكو', 'العليان للسباكة والكهرباء', 'مواد بناء الفهد', 'Hardware Store'])).toEqual(Array(4).fill('hardware'));
+    expect(kinds(['النور للإنارة'])).toEqual(['lighting']);
+    for (const n of ['مفروشات العمر', 'هوم سنتر', 'أثاث الراقي', 'مطابخ الخليج']) expect(isMislabeled(n, 'hardware'), n).toBe(true);
+  });
 });

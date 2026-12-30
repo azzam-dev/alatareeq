@@ -198,7 +198,7 @@ function DoneRow({ g, onOpen, pick, meta: metaText }: { g: DoneGroup; onOpen: (r
 
 function ExpiredRow({ r, first, onOpen, pick }: { r: Reminder; first: boolean; onOpen: () => void; pick?: Picking }) {
   // يرجع لـ«مذكرة» بنفس الموعد، فيطلع أحمر لين يعدّل الموعد أو يشيله
-  const restore = () => store.updateReminder(r.id, { status: 'active', expiredAt: undefined });
+  const restore = () => store.updateReminder(r.id, { status: 'active', expiredAt: undefined, doneAt: undefined });
   const meta = [r.deadline ? `موعدها ${formatDeadline(r.deadline)}` : '', r.expiredAt ? `انتهت ${formatWhen(r.expiredAt)}` : '']
     .filter(Boolean).join(' · ');
   const text = (

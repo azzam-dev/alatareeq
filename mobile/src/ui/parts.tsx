@@ -1,4 +1,4 @@
-import { Children, useState, type ReactNode } from 'react';
+import { Children, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, Switch, View, type StyleProp, type TextStyle } from 'react-native';
 import { useBack } from '../services/back';
 import { Icon, type IconName } from './Icon';
@@ -6,6 +6,20 @@ import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
 
 type BtnKind = 'normal' | 'primary' | 'danger' | 'ghost';
+
+/** ضغطتين ورا بعض: الثانية كانت تجاوب عن السؤال اللي طلع مكان الأول قبل ما يقراه */
+const CALM_MS = 400;
+/** `key`: السؤال الظاهر. كل زر في بطاقة سؤال يمر على اللي يرجع من هنا */
+export function useCalm(key: string): (press: () => void) => () => void {
+  const last = useRef({ key: '\0', at: 0 });
+  if (last.current.key !== key) last.current = { key, at: Date.now() };
+  return (press) => () => {
+    const passed = Date.now() - last.current.at;
+    if (passed >= 0 && passed < CALM_MS) return;
+    last.current.at = Date.now();
+    press();
+  };
+}
 
 export function Btn({ title, onPress, kind = 'normal', disabled, locked, flex }: {
   title: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; flex?: boolean;

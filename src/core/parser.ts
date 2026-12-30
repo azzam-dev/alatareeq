@@ -70,7 +70,7 @@ function placeAt(toks: Tok[], i: number, allowFree: boolean): PlaceHit | null {
 
   for (const b of BRANDS) {
     const m = matchPhraseAt(toks, start, b.words);
-    if (m) return { target: { kind: 'brand', brandId: b.id, label: b.label }, match: { start: i, end: m.end } };
+    if (m) return { target: { kind: 'brand', brandId: b.id, label: b.label }, match: { start: i, end: m.end + placeHint(toks, m.end) } };
   }
 
   // أطول اسم فئة يغلب: «مغسلة سيارات» مو «مغسلة». البضاعة («ألعاب») فئة بعد «محل» بس، ولحالها غرض
@@ -96,7 +96,10 @@ function placeAt(toks: Tok[], i: number, allowFree: boolean): PlaceHit | null {
       const label = toks.slice(start, k).map((t) => t.orig).join(' ');
       return { target: { kind: 'brand', brandId: `name:${label}`, label }, match: { start: i, end: k + placeHint(toks, k) } };
     }
-    return { target: { kind: 'category', categories: [c.id] }, match: { start: i, end: m.end } };
+    // «صيدلية قريبة»: وصف للمحل، مو غرض
+    let end = m.end;
+    while (end < toks.length && PLACE_LOOKS.has(toks[end].norm)) end++;
+    return { target: { kind: 'category', categories: [c.id] }, match: { start: i, end } };
   }
 
   if (!allowFree) return null;
@@ -134,10 +137,11 @@ const NOT_NAMES = new Set([
 const HOUSES = new Set(['بيت', 'مزرعه', 'سوق']);
 /** بعد نوع المحل وهي وصف مو اسم: «صيدلية قريبة»، «مطعم حلو» */
 const NOT_NAMED = new Set([
-  'قريب', 'قريبه', 'بعيد', 'بعيده', 'رخيص', 'رخيصه', 'زين', 'زينه', 'نظيف', 'نظيفه', 'ثاني', 'ثانيه', 'جديده', 'حلو', 'حلوه', 'مفتوح', 'مفتوحه', 'معروف', 'معروفه',
+  'مدينه',   'قريب', 'قريبه', 'بعيد', 'بعيده', 'رخيص', 'رخيصه', 'زين', 'زينه', 'نظيف', 'نظيفه', 'ثاني', 'ثانيه', 'جديده', 'حلو', 'حلوه', 'مفتوح', 'مفتوحه', 'معروف', 'معروفه',
   'شعبي', 'جنب', 'حول', 'قدام', 'قبل', 'بعد', 'على', 'مع', 'فيه', 'فيها', 'عنده', 'عندها', 'زمان', 'بدري', 'بسرعه', 'حين', 'نت', 'انترنت',
   'قطن', 'صوف', 'حرير', 'ذهب', 'فضه', 'خشب', 'حديد', 'جلد', 'بلاستيك', 'زجاج',
 ]);
+const PLACE_LOOKS = new Set(['قريب', 'قريبه', 'مني', 'رخيص', 'رخيصه', 'زين', 'زينه', 'نظيف', 'نظيفه', 'مفتوح', 'مفتوحه', 'كبير', 'كبيره', 'صغير', 'صغيره', 'حلو', 'حلوه']);
 /** بعد اسم المحل: وين مكانه، مو من اسمه («هاف مليون حي الياسمين») */
 const WHERE = new Set(['حي', 'بحي', 'شارع', 'بشارع', 'طريق', 'مخرج', 'فرع', 'جنب', 'قدام', 'مقابل', 'قبال', 'ورا', 'خلف', 'حول', 'قريب', 'بقرب', 'عند', 'على']);
 const AREA = new Set(['حي', 'بحي', 'شارع', 'بشارع', 'طريق', 'مخرج']);
@@ -166,6 +170,8 @@ function nameAt(toks: Tok[], i: number): { label: string; sure: boolean; end: nu
     if (/[،,.؟?!]$/.test(t.orig)) { k++; break; }
   }
   const label = words.join(' ');
+  // «خبز من جدة»: مدينة، مو محل
+  if (cityAt(toks, i)?.words === words.length) return null;
   if (label.replace(/\s/g, '').length < 2) return null;
   const [first, second] = [toks[i].norm, words.length > 1 ? toks[i + 1].norm : ''];
   let sure = true;
@@ -263,6 +269,13 @@ export function cityInText(text: string): City | null {
   return null;
 }
 
+function notSoldAt(item: Tok, brandId: string): boolean {
+  if (!isItemWord(item.norm)) return false;
+  const kinds = BRANDS.find((b) => b.id === brandId)?.kinds ?? [];
+  const cats = categoriesOfToks([item], 'both');
+  return kinds.length > 0 && cats.length > 0 && !kinds.includes('grocery') && !cats.some((c) => kinds.includes(c)) && !/[،,.:]$/.test(item.orig);
+}
+
 export function parseReminder(text: string, now: Date = new Date()): ParsedReminder {
   const toks = tokenize(text.trim());
   const used = new Set<number>();
@@ -320,6 +333,8 @@ export function parseReminder(text: string, now: Date = new Date()): ParsedRemin
       if (!hit) continue;
       // «خبز وحوض مغسلة»: المغسلة من اسم الغرض
       if (i > 0 && !used.has(i - 1) && hit.match.start === i && placeIsPart(n(i - 1), n(i))) continue;
+      // «بنادول اكسترا»: من اسم الغرض، لأن المحل ما يبيعه. «شاحن اكسترا» محل
+      if (hit.target.kind === 'brand' && i > 0 && !used.has(i - 1) && !['من', 'عند', 'على'].includes(n(i - 2)) && notSoldAt(toks[i - 1], hit.target.brandId)) continue;
       // «كيك من حلويات جرير»: محل باسمه، مو مكتبة جرير
       if (hit.target.kind === 'brand' && i > 1 && ['من', 'عند', 'على'].includes(n(i - 2)) && !used.has(i - 1) && isItemWord(n(i - 1)) && !knownBrand(`${n(i - 1)} ${n(i)}`)) {
         const label = `${toks[i - 1].orig} ${toks[i].orig}`;

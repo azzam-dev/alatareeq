@@ -68,7 +68,7 @@ export function parseTime(toks: Tok[], now: Date): TimeMatch | null {
   let periodDefault: number | null = null;
   let relMin: number | null = null;
   /** يوم في الشهر: «يوم 5»، «5/1»، «١٥ يناير» */
-  let dated: { d: number; m?: number } | null = null;
+  let dated: { d: number; m?: number; y?: number } | null = null;
   let open = false;
   let deadline = false;
   let firstIdx = -1;
@@ -101,11 +101,31 @@ export function parseTime(toks: Tok[], now: Date): TimeMatch | null {
       if (n(i - 1) === 'يوم') mark(i - 1);
       continue;
     }
+    // «1/1/2030»، «2030-01-01»، «١ يناير ٢٠٣٠». تاريخ فات ما ينحسب موعد
+    const named = /^20\d\d$/.test(n(i + 2)) && /^\d{1,2}$/.test(t) && Object.hasOwn(MONTHS, n(i + 1)) ? `${t}/${MONTHS[n(i + 1)] + 1}/${n(i + 2)}` : t;
+    const full = named.replace(/^(\d{4})-(\d{1,2})-(\d{1,2})$/, '$3-$2-$1').match(/^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})$/);
+    if (full && Number(full[2]) >= 1 && Number(full[2]) <= 12 && dayOk(Number(full[1]), Number(full[2]) - 1)) {
+      const day = new Date(Number(full[3]), Number(full[2]) - 1, Number(full[1]));
+      if (day.getTime() >= new Date(now).setHours(0, 0, 0, 0)) {
+        dated = { d: day.getDate(), m: day.getMonth(), y: day.getFullYear() };
+        mark(...range(i, named === t ? i : i + 2));
+        if (n(i - 1) === 'يوم') mark(i - 1);
+        continue;
+      }
+    }
     if (/^\d{1,2}$/.test(t) && dayOk(Number(t), MONTHS[n(i + 1)]) && (Object.hasOwn(MONTHS, n(i + 1)) || n(i - 1) === 'يوم')) {
       dated = { d: Number(t), m: MONTHS[n(i + 1)] };
       mark(i, ...(Object.hasOwn(MONTHS, n(i + 1)) ? [i + 1] : []), ...(n(i - 1) === 'يوم' ? [i - 1] : []));
       continue;
     }
+    if (t === 'الشهر' && NEXT.has(n(i + 1))) { const last = new Date(now.getFullYear(), now.getMonth() + 2, 0); dated = { d: last.getDate(), m: last.getMonth() }; mark(i, i + 1); continue; }
+    if (['الويكند', 'هالاسبوع'].includes(t) || (t === 'الاسبوع' && ['نهايه', 'اخر', 'خلال', 'هذا'].includes(n(i - 1)))) {
+      // نهاية الأسبوع الجمعة، وفيها اليوم نفسه
+      if (now.getDay() >= 5) dayOffset = 0; else weekday = 5;
+      mark(i, ...(t === 'الاسبوع' ? [i - 1] : []));
+      continue;
+    }
+    if (t === 'الشهر' && ['اول', 'بدايه', 'نص', 'منتصف'].includes(n(i - 1))) { dated = { d: ['اول', 'بدايه'].includes(n(i - 1)) ? 1 : 15 }; mark(i - 1, i); continue; }
     if (t === 'الشهر' && ['نهايه', 'اخر'].includes(n(i - 1))) { dated = { d: new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() }; mark(i - 1, i); continue; }
     if (t === 'الاسبوع' && NEXT.has(n(i + 1))) { dayOffset = 7; mark(i, i + 1); continue; }
     if (NEXT.has(t) && consumed.has(i - 1)) { mark(i); continue; }
@@ -126,8 +146,16 @@ export function parseTime(toks: Tok[], now: Date): TimeMatch | null {
       continue;
     }
 
-    // بعد + (رقم)? + وحدة
-    if (t === 'بعد') {
+    // «نص الليل»، «منتصف الليل»
+    if (['نص', 'نصف', 'منتصف'].includes(t) && n(i + 1) === 'الليل') {
+      hour = 12; minute = 0; period = 'night';
+      mark(i, i + 1);
+      if (n(i - 1) === 'بعد') mark(i - 1);
+      continue;
+    }
+
+    // بعد + (رقم)? + وحدة، و«خلال ساعة»
+    if (t === 'بعد' || t === 'خلال') {
       let j = i + 1;
       let num: number | undefined;
       let frac = 1;
@@ -137,6 +165,8 @@ export function parseTime(toks: Tok[], now: Date): TimeMatch | null {
       const unit = Object.hasOwn(REL_UNITS, n(j)) ? REL_UNITS[n(j)] : undefined;
       if (unit && (!unit.needsNum || num !== undefined)) {
         relMin = (num ?? 1) * unit.min * frac;
+        // «بعد ساعة ونص»
+        if (unit.min === 60 && num === undefined && frac === 1 && Object.hasOwn(HALVES, n(j + 1))) relMin += HALVES[n(++j)];
         mark(...range(i, j));
         i = j;
         continue;
@@ -184,6 +214,9 @@ export function parseTime(toks: Tok[], now: Date): TimeMatch | null {
 
   if (firstIdx < 0) return null;
   if (n(firstIdx - 1) === 'قبل') { deadline = true; mark(firstIdx - 1); }
+
+  // «بعد بكرة قبل العصر»
+  for (const i of [...consumed]) if (n(i - 1) === 'قبل') consumed.add(i - 1);
 
   let date: Date;
   let hasClock = true;
@@ -267,7 +300,8 @@ const half = (s: string): Period => (s === 'ص' || s === 'am' ? 'am' : 'pm');
 const dayOk = (d: number, m = 0) => d >= 1 && d <= new Date(2028, m + 1, 0).getDate();
 
 /** أقرب يوم جاي بهالتاريخ. بدون شهر: هذا الشهر أو أول شهر بعده فيه هاليوم */
-function nextDate({ d, m }: { d: number; m?: number }, now: Date): Date {
+function nextDate({ d, m, y }: { d: number; m?: number; y?: number }, now: Date): Date {
+  if (y !== undefined && m !== undefined) return new Date(y, m, d);
   const start = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   for (let k = 0; k < 13; k++) {
     const x = m === undefined ? new Date(now.getFullYear(), now.getMonth() + k, d) : new Date(now.getFullYear() + k, m, d);

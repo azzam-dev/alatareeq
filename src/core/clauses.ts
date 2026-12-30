@@ -1,5 +1,6 @@
 import { categoriesOfToks, clothesUse } from './itemPlace';
 import { ARRIVE_VERBS, BRAND_BY_ID, CONDITIONALS, PASS_VERBS, PREPS, STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
+import { cityAt } from './cities';
 import { normalize, tokenize, type Tok } from './normalize';
 import { parseReminder, storeAfterFrom } from './parser';
 import type { CategoryId, Target } from './types';
@@ -98,14 +99,30 @@ export function splitErrands(raw: string): string[] {
   return out.length < 2 ? [raw] : out.map((c) => textOf(c.toks).replace(/^و\s+/, '').replace(/^و(?=\S{2})/, (w) => (verbKind(bare(normalize(c.toks[0].norm))) || c.kind === 'item' ? '' : w)));
 }
 
-function startsNew(cur: { kind: Kind; place: Target | null; cats: CategoryId[]; items: boolean }, c: Chunk): boolean {
+const cityIn = (toks: Tok[]) => toks.some((_, i) => cityAt(toks, i)?.sure);
+
+/** خدمات ما يبيعها أي محل: «قهوة من ستاربكس وبنزين» */
+const SERVICES: CategoryId[] = ['fuel', 'laundry', 'carWash', 'barber', 'atm', 'bank', 'carRepair', 'tires', 'tailor', 'hospital'];
+/** أكيد مو من هالمحل. السوبرماركت باسمه («بنده») يبيع أشياء كثيرة، فما نفصل عنه إلا الخدمات */
+function elsewhere(place: Target, cats: CategoryId[], with_: CategoryId[] = []): boolean {
+  const kinds = placeCats(place);
+  // «برجر من هرفي وبنادول»: مطعم ما نعرفه، ونعرفه من أكله
+  if (!kinds.length && with_.length && with_.every((c) => FOOD.includes(c))) return cats.length > 0 && !cats.some((c) => FOOD.includes(c) || c === 'grocery');
+  return clash(cats, kinds) && (place.kind === 'category' || !kinds.includes('grocery') || cats.every((c) => SERVICES.includes(c)));
+}
+
+function startsNew(cur: { toks: Tok[]; kind: Kind; place: Target | null; cats: CategoryId[]; items: boolean }, c: Chunk): boolean {
   if (c.kind === 'if') return true;
-  if (cur.kind === 'if') return false;
   if (c.kind === 'go') return true;
+  // «دايت ون بالزلفي وبروست الصفا بالباحة»: كل محل بمدينته
+  if (cityIn(cur.toks) && cityIn(c.toks)) return true;
+  // «لو مريت على بنده خبز وعلى النهدي بنادول»
+  if (cur.kind === 'if' && cur.place && c.place && PREP.has(bare(c.toks[c.toks[0].norm === 'و' ? 1 : 0]?.norm ?? ''))) return true;
+  if (cur.kind === 'if') return !!cur.place && !c.place && elsewhere(cur.place, c.cats);
   if (!cur.place) return !!c.place && c.kind !== 'item';
   if (c.place) return true;
   const wrong = clash(c.cats, placeCats(cur.place).length ? placeCats(cur.place) : cur.cats);
-  if (c.kind === 'item') return wrong && cur.place.kind === 'category';
+  if (c.kind === 'item') return elsewhere(cur.place, c.cats, cur.cats);
   // «أمر البنك وأسدد القرض»: المهمة في هالمحل. «خبز من بنده وأسدد الفاتورة»: مشوار ثاني
   if (c.kind === 'task' && !c.cats.length) return cur.items;
   return wrong;

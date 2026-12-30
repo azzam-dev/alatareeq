@@ -57,8 +57,10 @@ async function ask(brand: { text: string; area: string } | { text: string; lat: 
     });
     if (r.status === 429) pauseGoogle();
     if (!r.ok) return null;
-    const j = (await r.json()) as Partial<Answer>;
-    return { places: j.places ?? [], full: !!j.full };
+    const j = (await r.json()) as Partial<Answer> | null;
+    if (!Array.isArray(j?.places)) return null;
+    // محل ناقص من السيرفر ما يوقف الباقي
+    return { places: j.places.filter((p) => !!p?.name && Number.isFinite(p.lat) && Number.isFinite(p.lon)).map((p) => ({ ...p, categories: p.categories ?? [] })), full: !!j.full };
   } catch {
     return null;
   } finally {

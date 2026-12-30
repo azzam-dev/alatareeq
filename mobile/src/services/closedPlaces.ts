@@ -78,7 +78,7 @@ async function refreshAll() {
 function pointsOf(list: unknown): StorePoint[] {
   if (!Array.isArray(list)) return [];
   return (list as { name?: unknown; lat?: unknown; lon?: unknown }[])
-    .filter((p) => typeof p.name === 'string' && typeof p.lat === 'number' && typeof p.lon === 'number')
+    .filter((p) => typeof p?.name === 'string' && typeof p.lat === 'number' && typeof p.lon === 'number')
     .map((p) => ({ name: p.name as string, lat: p.lat as number, lon: p.lon as number }));
 }
 

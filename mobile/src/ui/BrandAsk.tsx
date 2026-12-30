@@ -4,7 +4,7 @@ import type { City } from '../../../src/core/cities';
 import type { CategoryId } from '../../../src/core/types';
 import { brandPlaces, type BrandOption, type BrandTarget } from '../services/brandPlaces';
 import { whereAmI } from '../services/planner';
-import { Btn } from './parts';
+import { Btn, useCalm } from './parts';
 import { Text } from './Text';
 import { S } from './theme';
 
@@ -40,6 +40,7 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
   onNo: () => void;
   onRetry: () => void;
 }) {
+  const calm = useCalm(`${check.step}|${check.text}`);
   if (check.step === 'loading') return <Text style={S.sub}>نتأكد من «{check.text}»…</Text>;
   if (check.step === 'found' && check.options.length === 1 && !check.options[0].similar) {
     const [o] = check.options;
@@ -48,8 +49,8 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
         <Text style={S.h2}>تقصد: {o.target.label}؟</Text>
         {o.where && <Text style={S.sub}>{o.count > 1 ? `أقرب فرع: ${o.where}` : o.where}</Text>}
         <View style={S.row}>
-          <Btn title="نعم" kind="primary" onPress={() => onYes(o.target)} flex />
-          <Btn title="لا" onPress={onNo} flex />
+          <Btn title="نعم" kind="primary" onPress={calm(() => onYes(o.target))} flex />
+          <Btn title="لا" onPress={calm(onNo)} flex />
         </View>
       </View>
     );
@@ -61,9 +62,9 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
         <Text style={S.h2}>{similar ? `ما لقينا «${check.text}» بالضبط` : 'أي واحد تقصد؟'}</Text>
         {similar && <Text style={S.sub}>لو هو بمدينة ثانية اكتبها معه.</Text>}
         {check.options.map((o, i) => (
-          <Btn key={`${i}-${o.target.label}`} title={o.where ? `${o.target.label} · ${o.where}` : o.target.label} onPress={() => onYes(o.target)} />
+          <Btn key={`${i}-${o.target.label}`} title={o.where ? `${o.target.label} · ${o.where}` : o.target.label} onPress={calm(() => onYes(o.target))} />
         ))}
-        <Btn title="ولا واحد" kind="ghost" onPress={onNo} />
+        <Btn title="ولا واحد" kind="ghost" onPress={calm(onNo)} />
       </View>
     );
   }
@@ -75,9 +76,9 @@ export function BrandAsk({ check, onYes, onNo, onRetry }: {
       </Text>
       <View style={S.row}>
         {check.step === 'none'
-          ? <Btn title="غيّر المحل" kind="primary" onPress={onNo} flex />
-          : <Btn title="جرّب مرة ثانية" kind="primary" onPress={onRetry} flex />}
-        <Btn title="احفظه كذا" onPress={() => onYes(asTyped)} flex />
+          ? <Btn title="غيّر المحل" kind="primary" onPress={calm(onNo)} flex />
+          : <Btn title="جرّب مرة ثانية" kind="primary" onPress={calm(onRetry)} flex />}
+        <Btn title="احفظه كذا" onPress={calm(() => onYes(asTyped))} flex />
       </View>
     </View>
   );

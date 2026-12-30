@@ -60,6 +60,9 @@ describe('علامة اسم المحل', () => {
     expect(looksLikeStore('زعبوط', 'زعبوط')).toBe(false);
     expect(read('هرفي')[0].maybeStore).toBe('هرفي');
     expect(read('بروست الصفا')[0].maybeStore).toBe('بروست الصفا');
+    // معه مدينة: محل، مو غرض
+    expect(read('دايت ون بالزلفي')[0]).toMatchObject({ maybeStore: 'دايت ون', city: { name: 'الزلفي' } });
+    expect(read('خبز بالرياض')[0].maybeStore).toBeUndefined();
   });
 });
 

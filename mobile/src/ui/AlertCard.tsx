@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { engine, isMoving, useEngine, type ActiveAlert } from '../services/engine';
+import { useCalm } from './parts';
 import { Text } from './Text';
 import { C, ROW, sheet } from './theme';
 
@@ -14,6 +15,7 @@ const NO_ACTIONS: Action[] = [{ action: 'notHere', label: 'مو هذا المح�
 export function AlertCard({ alert }: { alert: ActiveAlert }) {
   const moving = isMoving(useEngine());
   const [no, setNo] = useState(false);
+  const calm = useCalm(no ? 'no' : '');
   const bg = C.sign;
   const press = (action: string) => {
     if (action === 'no' && moving) engine.respond(alert.id, 'notHere');
@@ -31,14 +33,14 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
         <Text style={styles.sub}>{alert.sub}</Text>
         <View style={[styles.line, styles.actions]}>
           {(no ? NO_ACTIONS : ACTIONS).map((a, i) => (
-            <Pressable key={a.action} accessibilityRole="button" onPress={() => press(a.action)}
+            <Pressable key={a.action} accessibilityRole="button" onPress={calm(() => press(a.action))}
               style={({ pressed }) => [styles.action, i === 0 && styles.actionMain, pressed && { opacity: 0.8 }]}>
               <Text style={[styles.actionText, i === 0 && { color: C.onSand }]}>{a.label}</Text>
             </Pressable>
           ))}
         </View>
         {no && (
-          <Pressable accessibilityRole="button" onPress={() => setNo(false)} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
+          <Pressable accessibilityRole="button" onPress={calm(() => setNo(false))} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
             <Text style={styles.backText}>رجوع</Text>
           </Pressable>
         )}

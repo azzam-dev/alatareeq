@@ -52,7 +52,7 @@ const FILLER = wordSet(['لي', 'لنا', 'له', 'لها', 'لهم', 'معي', 
 /** سبب أو مكان بعد الغرض، ينشال مع اللي بعده: «خبز عشان الفطور»، «حليب حق العيال»، «خبز من بنده» */
 const REASON = wordSet(['عشان', 'علشان', 'لاجل', 'حق', 'من', 'في']);
 /** عبارات مجاملة في أي مكان */
-const PHRASES = ['الله يعافيك', 'الله يعافيكم', 'الله يسعدك', 'الله يحفظك', 'لو سمحت', 'يعطيك العافيه', 'جزاك الله خير'].map((p) => normalize(p).split(' '));
+const PHRASES = ['الله يعافيك', 'الله يعافيكم', 'الله يسعدك', 'الله يحفظك', 'لو سمحت', 'الله يعطيك العافيه', 'يعطيك العافيه', 'جزاك الله خير', 'الله يخليك', 'شكرا', 'مشكور', 'مشكوره'].map((p) => normalize(p).split(' '));
 /** يشيل المجاملة من الجملة قبل ما ندوّر المحل: «من البقالة الله يعافيك» ما فيها محل اسمه «البقالة الله يعافيك» */
 export function stripPolite(text: string): string {
   const words = text.split(/(\s+)/);
@@ -72,6 +72,9 @@ const WAW_WORDS = wordSet(['والد', 'والدي', 'والده', 'والدتي
 const LEAD = wordSet(['فاتورة', 'فواتير', 'أكل', 'طعام', 'صيانة', 'تصليح', 'إصلاح', 'رصيد', 'غطا', 'غطاء', 'حامل']);
 /** «مقاضي البيت»، «أغراض رمضان»: بدونها العنوان «البيت» */
 const OWN_LIST = wordSet(['مقاضي', 'أغراض', 'مشتريات']);
+
+const HALF = wordSet(['ونص', 'ونصف', 'وربع', 'وثلث']);
+const WITH = wordSet(['بدون', 'بلا', 'مع']);
 
 type Kind = 'buy' | 'task' | 'talk' | 'filler' | 'reason' | 'quantity' | 'generic' | 'product' | 'brand' | 'word';
 interface Word { w: string; n: string; kind: Kind }
@@ -112,6 +115,11 @@ function segments(title: string): Word[][] {
       if (!w) return;
       if (w === 'و' || w.toLowerCase() === 'and') return cut();
       let n = normalize(w);
+      const seg = segs[segs.length - 1];
+      // «كيلو ونص لحم»: كمية وحدة
+      if (HALF.has(n) && seg.at(-1)?.kind === 'quantity') { seg.push({ w, n, kind: 'quantity' }); return; }
+      // «خبز بدون سكر»، «خبز مع حليب»: غرض واحد
+      if (seg.length && (WITH.has(n) || WITH.has(seg.at(-1)!.n))) { seg.push({ w, n, kind: 'word' }); return; }
       const known = WAW_WORDS.has(n) || PRODUCT.has(n) || BRAND.has(n) || QUANTITY.has(n);
       // «اجيب وجباتي»: الواو من الكلمة، لأن ما قبلها غرض تنعطف عليه
       const bare = kindOf(n.slice(1));

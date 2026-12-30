@@ -38,7 +38,8 @@ export async function fetchTileRows(keys: string[]): Promise<TileRow[]> {
   const tiles = [...new Set(keys.map((k) => k.split('|')[0]))];
   if (!tiles.length) return [];
   const list = encodeURIComponent(tiles.map((t) => `"${t}"`).join(','));
-  return (await api<TileRow[]>(`google_tiles?select=tile,category,fetched_at,places&tile=in.(${list})`)) ?? [];
+  const rows = await api<TileRow[]>(`google_tiles?select=tile,category,fetched_at,places&tile=in.(${list})`);
+  return Array.isArray(rows) ? rows.filter((r) => Array.isArray(r?.places)) : [];
 }
 
 const EMOJI: Partial<Record<CategoryId, string>> = {

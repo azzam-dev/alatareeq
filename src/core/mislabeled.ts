@@ -12,7 +12,7 @@ const FLOWERS = /^(و?(لل?)?(ورد|ورده|ورود|زهور)|و?الورد|
 const PERFUME = /^(و?(لل?)?(عود|عطور|بخور)|و?العطور|و?البخور|perfu[a-z]*)$/;
 const FURNITURE = /^(و?(لل?|ال)?(مفروشات|اثاث|موبيليا)|furniture)$/;
 const CLOTHES = /^(و?(لل?|ال)?(عبايات|عبايه))$/;
-const CARS = /^(و?(لل?|ال)?(سيارات|سياره)|carwash)$/;
+const CARS = /^(و?(لل?|بال|ال)?(سيارات|سياره)|carwash)$/;
 /** محل سجاد أو مغسلة سجاد ما تغسل ثوب، إلا لو اسمه يقول ملابس: «غسيل وصيانة السجاد الفاخر» انعرض لـ«ثوبي» في «رايح لوجهة» */
 const CARPETS = /^(و?(لل?|ال)?(سجاد|موكيت)|carpets?)$/;
 const WASHES_CLOTHES = /^(و?(لل?|ال)?(ملابس|ثياب|ثوب|بطانيات|بطاطين)|laundry|clothes|garments?|dry)$/;
@@ -34,6 +34,22 @@ const BUILDING = /مواد ?(ال)?بناء|(^| )(ال)?(خزف|سيراميك)(
 /** «أسواق» تحمي الجزء اللي هي فيه بس: «مركز خالد للعود، أسواق طيبة» محل عود، و«أسواق ورد الياسمين» بقالة */
 const MARKET = /^(و?(لل?|ال)?(اسواق|سوق))$/;
 
+/**
+ * «عدد وأدوات» عند Google (`home_improvement_store`) أغلبها أثاث ومفارش ومطابخ: من ١٣٥ محل محفوظ حول الرياض والزلفي وبريدة ٦ بس تبيع عدد، و٥ إنارة،
+ * و«حوض مغسلة» نبّه عند محل مفارش. فهالنوع بالعكس: ما يطلع إلا اللي اسمه يقول إنه عدد أو سباكة أو كهرباء. تنبيه عند محل غلط أسوأ من ولا تنبيه.
+ */
+const HARDWARE = /سباك|خردوات|مواد ?(ال)?بناء|(^| )(ال)?ساكو( |$)|(ادوات|مواد) (ال)?(صحيه|كهربا|سباكه|بناء|صناعيه)|(^| )و?(لل?|ال)?(عدد|كهرباء|كهربا|كهربائيات|كهرباييات|مفاتيح|اقفال|مسامير|براغي|مواسير|مضخات|كيابل|اخشاب|خشب|دهانات|بويات|حدايد|هاردوير|بلوم|جوتن)( |$)|\b(hardware|tools?|saco|plumbing|electricals?|building materials?|paints?|locks?|yale|jotun)\b/;
+/** «أدوات» لحالها تكفي، إلا لو بعدها شي ثاني: «أدوات المائدة»، «أدوات مكتبية» */
+const TOOLS = /(^| )و?(لل?|ال)?ادوات(?! (ال)?(منزليه|مايده|مطبخ|طبخ|مطاعم|مكتبيه|مدرسيه|تجميل|رياضيه|طبيه|قهوه|حلاقه|زينه|رحلات|خياطه))( |$)/;
+const APPLIANCES = /(اجهزه|جهاز) (ال)?(كهرباييه|كهربائيه|منزليه)|appliances?/;
+const LIGHTING = /(^| )و?(لل?|ال)?(اناره|اضاءه|اضاء|لايت|ثريات|ثريا|نجف)( |$)|\blight(s|ing)?\b/;
+
+function hardwareKind(name: string): CategoryId | null {
+  const text = wordsOf(name).join(' ');
+  if ((HARDWARE.test(text) || TOOLS.test(text)) && !(APPLIANCES.test(text) && !/سباك|(^| )(ال)?(عدد|ساكو)( |$)/.test(text))) return 'hardware';
+  return LIGHTING.test(text) ? 'lighting' : null;
+}
+
 const OTHER_KIND = [FLOWERS, PERFUME, FURNITURE, CLOTHES, CARS];
 
 const wordsOf = (s: string) => normalize(s).split(/[^0-9a-z؀-ۿ]+/).filter(Boolean);
@@ -43,6 +59,7 @@ const partsOf = (name: string) => name.split(/[،,|]|\s[-–—]\s/).map(wordsOf
 /** المحل نوعه عند Google `category`، واسمه يقول إنه شي ثاني */
 export function isMislabeled(name: string, category: CategoryId): boolean {
   const all = wordsOf(name);
+  if (category === 'hardware') return hardwareKind(name) === null;
   if (category === 'laundry') {
     if (all.some((w) => CARS.test(w)) || /\bcar wash\b/.test(all.join(' '))) return true;
     return all.some((w) => CARPETS.test(w)) && !all.some((w) => WASHES_CLOTHES.test(w));
@@ -69,6 +86,7 @@ const FOOD_KIND: [CategoryId, RegExp][] = [
 
 /** النوع الصحيح لمحل نوعه عند Google `category`، أو `null` لو ما يخص هالنوع أبد. اسم فيه «تموينات» أو «ماركت» يبقى بقالة */
 export function rightCategory(name: string, category: CategoryId): CategoryId | null {
+  if (category === 'hardware') return hardwareKind(name);
   if (isMislabeled(name, category)) return null;
   if (category !== 'grocery' || wordsOf(name).some((w) => GROCERY.test(w))) return category;
   const words = partsOf(name).filter((part) => !part.some((w) => MARKET.test(w))).flat();
