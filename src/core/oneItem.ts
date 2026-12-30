@@ -304,10 +304,9 @@ export function onePlace(title: string, use: ClothesUse | 'both' = 'both'): Item
   const later = categoriesOfToks(tokenize(rest.join(' ')), 'both').filter(hasPlaceSource);
   return later.length ? { cats: later, sure: false } : null;
 }
-/** «حوض مغسلة»: «مغسلة» وصف الحوض، مو المحل اللي يروح له */
-export function namesPlaceAsPart(text: string): boolean {
-  const [head, next, ...rest] = tokenize(text).map((t) => t.norm);
-  return !!next && !rest.length && !!meaningOf(head)?.cases.some(([q]) => q.has(next));
+/** «حوض مغسلة»، «وحوض مغسلة»: «مغسلة» وصف الحوض، مو المحل اللي يروح له */
+export function placeIsPart(head: string, next: string): boolean {
+  return !!meaningOf(head)?.cases.some(([q]) => q.has(next));
 }
 
 /** خدمة أو فاتورة، مو غرض بعينه: محلها من اللي بعدها («تصليح مكيف») */

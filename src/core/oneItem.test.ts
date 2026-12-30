@@ -24,6 +24,10 @@ describe('الغرض أول كلمة، واللي بعدها وصفها', () => 
   it('اسم نوع محل ممكن يكون وصف: «حوض مغسلة» مو للمغسلة', () => {
     expect(one('حوض مغسلة')).toBe('kitchens');
     expect(one('ثوب مغسلة')).toBe('laundry');
+    // مع أغراض ثانية كمان: كان كل اللي في الجملة يروح للمغسلة
+    expect(read('خبز وحوض مغسلة').map((r) => r.target)).toMatchObject([{ categories: ['grocery'] }, { categories: ['kitchens', 'hardware'] }]);
+    expect(one('ابي حوض مغسلة')).toBe('kitchens');
+    expect(read('خبز وأمر المغسلة').map((r) => r.target)).toMatchObject([{ categories: ['grocery'] }, { categories: ['laundry'] }]);
   });
 });
 

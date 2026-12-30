@@ -3,7 +3,7 @@ import { onlyGoing, splitErrands } from './clauses';
 import { categoriesOfToks, clothesUse, isItemWord, type ClothesUse } from './itemPlace';
 import { namedProduct } from './itemSpelling';
 import { guessPlace, looksLikeStore } from './itemGuess';
-import { namesPlaceAsPart, onePlace } from './oneItem';
+import { onePlace } from './oneItem';
 import { cleanTitle, isPlainWord, splitItems, stripPolite } from './items';
 import { itemKey, learnedLike, type Learned } from './learned';
 import { stems, tokenize, type Tok } from './normalize';
@@ -231,8 +231,7 @@ function ownDeadlines(list: ReminderInput[], raw: string, now: Date): ReminderIn
 
 /** جزء بمحل واحد. اسم المحل ينشال من الجملة أول، عشان الغرض يبقى لحاله: «وجباتي من دايت ون بالزلفي» ← «وجباتي» */
 function readOne(text: string, learned: Learned, now: Date): ReminderInput[] {
-  let p = parseReminder(text, now);
-  if (namesPlaceAsPart(text)) p = { ...p, title: text, target: null, inferred: false };
+  const p = parseReminder(text, now);
   const old = () => toReminderInputs(p, text, learned, undefined, now);
   const m = storeMention(stripPriority(text));
   const known = p.target && !p.inferred ? p.target : null;

@@ -5,6 +5,7 @@ import {
   ARRIVE_VERBS, BRANDS, CATEGORIES, COMMANDS, CONDITIONALS, CONNECTORS, PASS_VERBS,
   PLACE_MODIFIERS, PREPS, ROUTE_PHRASES, TASK_VERBS, type CategoryDef,
 } from './lexicon';
+import { placeIsPart } from './oneItem';
 import { normalize, stems, tokenize, type Tok } from './normalize';
 import { parseTime } from './time';
 import type { Target, TriggerKind } from './types';
@@ -317,6 +318,8 @@ export function parseReminder(text: string, now: Date = new Date()): ParsedRemin
       if (used.has(i)) continue;
       let hit = placeAt(toks, i, false);
       if (!hit) continue;
+      // «خبز وحوض مغسلة»: المغسلة من اسم الغرض
+      if (i > 0 && !used.has(i - 1) && hit.match.start === i && placeIsPart(n(i - 1), n(i))) continue;
       // «كيك من حلويات جرير»: محل باسمه، مو مكتبة جرير
       if (hit.target.kind === 'brand' && i > 1 && ['من', 'عند', 'على'].includes(n(i - 2)) && !used.has(i - 1) && isItemWord(n(i - 1)) && !knownBrand(`${n(i - 1)} ${n(i)}`)) {
         const label = `${toks[i - 1].orig} ${toks[i].orig}`;
