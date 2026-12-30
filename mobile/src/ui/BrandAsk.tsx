@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { View } from 'react-native';
+import { knownBrand } from '../../../src/core/brandMatch';
 import type { City } from '../../../src/core/cities';
 import type { CategoryId } from '../../../src/core/types';
 import { brandPlaces, type BrandOption, type BrandTarget } from '../services/brandPlaces';
@@ -25,7 +26,8 @@ export function useBrandCheck() {
     if (text.replace(/\s/g, '').length < 2) return;
     const mine = ++seq.current;
     setCheck({ step: 'loading', text });
-    const r = await brandPlaces.lookup(text, { ...hint, me: hint.city ? null : await whereAmI() });
+    // المحل المعروف ما يحتاج موقعه، وبدون موقع كان السؤال يتأخر ٤ ثواني
+    const r = await brandPlaces.lookup(text, { ...hint, me: hint.city || knownBrand(text) ? null : await whereAmI() });
     // غيّر الاسم أو سكّر قبل ما يوصل الجواب
     if (mine !== seq.current) return;
     setCheck(typeof r === 'string' ? { step: r, text } : { step: 'found', text, options: r });
