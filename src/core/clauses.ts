@@ -111,6 +111,10 @@ function elsewhere(place: Target, cats: CategoryId[], with_: CategoryId[] = []):
   return clash(cats, kinds) && (place.kind === 'category' || !kinds.includes('grocery') || cats.every((c) => SERVICES.includes(c)));
 }
 
+/** محل يبيع شي واحد (مقهى، صيدلية). «لعبة ودفتر من جرير»: جرير يبيع أشياء كثيرة، فاللي قبله منه إلا الخدمات */
+const narrow = (place: Target, before: CategoryId[]) =>
+  placeCats(place).every((c) => FOOD.includes(c) || c === 'pharmacy') || (before.length > 0 && before.every((c) => SERVICES.includes(c)));
+
 function startsNew(cur: { toks: Tok[]; kind: Kind; place: Target | null; cats: CategoryId[]; items: boolean }, c: Chunk): boolean {
   if (c.kind === 'if') return true;
   if (c.kind === 'go') return true;
@@ -119,7 +123,8 @@ function startsNew(cur: { toks: Tok[]; kind: Kind; place: Target | null; cats: C
   // «لو مريت على بنده خبز وعلى النهدي بنادول»
   if (cur.kind === 'if' && cur.place && c.place && PREP.has(bare(c.toks[c.toks[0].norm === 'و' ? 1 : 0]?.norm ?? ''))) return true;
   if (cur.kind === 'if') return !!cur.place && !c.place && elsewhere(cur.place, c.cats);
-  if (!cur.place) return !!c.place && c.kind !== 'item';
+  // «زبدة وقهوة من ستاربكس»: الزبدة مو منه. «خبز وحليب من بنده» كلها منه
+  if (!cur.place) return !!c.place && (c.kind !== 'item' || (narrow(c.place, cur.cats) && elsewhere(c.place, cur.cats, c.cats)));
   if (c.place) return true;
   const wrong = clash(c.cats, placeCats(cur.place).length ? placeCats(cur.place) : cur.cats);
   if (c.kind === 'item') return elsewhere(cur.place, c.cats, cur.cats);

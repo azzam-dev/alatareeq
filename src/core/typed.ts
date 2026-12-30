@@ -93,7 +93,10 @@ function apart(w: string): string {
   const n = normalize(w);
   if (n.length < 6 || n.length > 24 || n !== n.replace(/[^ء-ي]/g, '') || isItemWord(n) || !isPlainWord(n) || guessWord(n) || looksLikeStore(n, n) || cityAt([{ norm: n }], 0)) return w;
   const parts = cut(n);
-  return parts ? parts.join(' و') : w;
+  if (!parts) return w;
+  // بكتابته هو: «زبدةوجبن» ← «زبدة وجبن»
+  let at = 0;
+  return parts.map((x) => { at = n.indexOf(x, at); const own = w.length === n.length ? w.slice(at, at + x.length) : x; at += x.length; return own; }).join(' و');
 }
 
 function cut(n: string): string[] | null {

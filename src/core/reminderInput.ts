@@ -185,10 +185,11 @@ function understand(raw: string, learned: Learned, now: Date): ReminderInput[] {
   const parts = splitErrands(raw);
   const read = (s: string) => readOne(s, learned, now);
   if (parts.length < 2) return unique(ownDeadlines(read(raw), raw, now));
-  // «خبز وبكرة لازم أروح للحلاق»: الموعد أول الجزء، فهو له لحاله. «اشتري خبز وأمر المغسلة بكرة» للكل
-  const own = (s: string) => parseTime(tokenize(s), now)?.consumed[0] === 0;
-  const deadline = parts.slice(1).some(own) ? undefined : read(raw).find((i) => i.deadline !== undefined)?.deadline;
-  return unique(parts.flatMap((s) => ownDeadlines(read(s), s, now)).map((i) => ({ ...i, deadline: i.deadline ?? deadline })));
+  const pieces = parts.map((s) => ({ list: ownDeadlines(read(s), s, now), first: parseTime(tokenize(s), now)?.consumed[0] === 0 }));
+  const due = pieces.map(({ list }) => list.find((i) => i.deadline !== undefined)?.deadline);
+  // جزء بدون موعد ياخذ موعد اللي بعده («اشتري خبز وأمر المغسلة بكرة»)، إلا لو الموعد أول الجزء فهو له لحاله («خبز وبكرة لازم أروح للحلاق»)، وإلا اللي قبله
+  const shared = (k: number) => due.find((d, j) => j > k && d !== undefined && !pieces[j].first) ?? due.slice(0, k).reverse().find((d) => d !== undefined);
+  return unique(pieces.flatMap(({ list }, k) => list.map((i) => ({ ...i, deadline: i.deadline ?? due[k] ?? shared(k) }))));
 }
 
 /** قائمة ملصوقة من مكان ثاني: سطور، «- خبز»، «١. خبز»، «خبز / حليب»، «خبز + حليب» ← فواصل. «5/1» و«1/2 كيلو» يبقون */
