@@ -1,3 +1,4 @@
+import { MORE_ITEMS } from './moreItems';
 import type { CategoryId } from './types';
 
 export interface CategoryDef {
@@ -344,6 +345,8 @@ export const ITEM_CATEGORIES: [string[], CategoryId[]][] = [
   [['تحليل', 'تحاليل', 'فحوصات', 'اشعه', 'تطعيم', 'تطعيمات'], ['clinic', 'hospital']],
   [['عكاز', 'عكازات', 'ووكر', 'مشد', 'مشدات', 'جبيره', 'اكسجين'], ['medicalSupplies', 'pharmacy']],
   [['طرد', 'طرود', 'شحنه', 'شحنات'], ['post']],
+  // ——— الباقي (`moreItems.ts`) ———
+  ...MORE_ITEMS,
 ];
 
 /**

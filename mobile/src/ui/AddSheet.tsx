@@ -1,9 +1,13 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
+import { rankCategories } from '../../../src/core/categoryUsage';
 import { errandTitle, targetLabel } from '../../../src/core/compose';
+import { placeChoices } from '../../../src/core/oneItem';
 import { joinItems } from '../../../src/core/items';
+import { itemKey } from '../../../src/core/learned';
+import { CATEGORY_BY_ID } from '../../../src/core/lexicon';
 import { categoriesFor, readReminders, type ReminderInput } from '../../../src/core/reminderInput';
-import type { Reminder, Target } from '../../../src/core/types';
+import type { CategoryId, Reminder, Target } from '../../../src/core/types';
 import { useBack } from '../services/back';
 import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
@@ -14,8 +18,8 @@ import { EXAMPLES } from './samples';
 import { Text, TextInput } from './Text';
 import { C, S, sheet } from './theme';
 
-/** `brandText`: قال «لا» على هالاسم، فيطلع في المحرر يصلحه */
-type Asked = ReminderInput & { brandText?: string };
+/** `brandText`: قال «لا» على هالاسم، فيطلع في المحرر يصلحه. `said`: قال «اسم محل»، وهذا اللي كتبه */
+type Asked = ReminderInput & { brandText?: string; said?: string };
 
 const OTHER_PLACE = 'اكتب اسم المحل بشكل ثاني، أو اختر نوعه من «فئة».';
 export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير اللي لها محل. اختر وين تبي أذكرك.';
@@ -23,6 +27,7 @@ export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير ا�
 /**
  * نافذة الإضافة من زر + تحت. لو فهمنا الغرض ومكانه نحفظ مباشرة،
  * وإلا نفتح المحرر يختار فيه المستخدم وين («أتصل على أبوي» ما ينحفظ بدون محل).
+ * غرض ما نعرفه نسأل «من وين؟» بأزرار، ونحفظ الجواب (`src/core/itemGuess.ts`).
  * لو فيها اسم محل («دونات من دنكن») نسأله «تقصد: دانكن دونتس؟» أول، و«لا» تفتح المحرر. ولو ممكن يكون اسم محل («بروست الصفا») نسأله قبلها.
  */
 export function AddSheet({ onClose, onAdded, onNeedPlace }: {
@@ -36,12 +41,14 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const [text, setText] = useState('');
   const { check, ask, reset } = useBrandCheck();
   /** نص جديد (كتابة أو صوت) يلغي سؤال البراند اللي قبله */
-  const edit = (v: string) => { setText(v); setWaiting(null); setMaybe(null); reset(); };
+  const edit = (v: string) => { setText(v); setWaiting(null); setMaybe(null); setWhere(null); reset(); };
   const voice = useVoiceInput(edit);
   /** جملة فيها براند، تنتظر «نعم» أو «لا» */
   const [waiting, setWaiting] = useState<{ raw: string; inputs: Asked[] } | null>(null);
   /** «بروست الصفا» بدون «من»: نسأله «اسم محل ولا غرض؟» قبل ما ندوّر، عشان الغرض العادي ما يصرف طلب */
   const [maybe, setMaybe] = useState<Asked | null>(null);
+  /** غرض ما نعرفه: «من وين؟» بأزرار، والجواب ينحفظ فما نسأل عنه مرة ثانية */
+  const [where, setWhere] = useState<Asked | null>(null);
 
   const submit = () => {
     const raw = text.trim();
@@ -56,6 +63,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const next = (raw: string, inputs: Asked[]) => {
     reset();
     setMaybe(null);
+    setWhere(null);
     const named = inputs.find((i) => i.otherwise !== undefined);
     if (named?.target?.kind === 'brand') {
       setWaiting({ raw, inputs });
@@ -68,21 +76,36 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
       setMaybe(shop);
       return;
     }
+    const unknown = inputs.find((i) => i.askPlace);
+    if (unknown) {
+      setWaiting({ raw, inputs });
+      setWhere(unknown);
+      return;
+    }
     add(raw, inputs);
   };
 
   /** «نعم، اسم محل»: ندوّر عليه، ولو قال «لا» على النتيجة يرجع لمحل الغرض */
-  const findStore = () => {
-    if (!maybe?.maybeStore || !waiting) return;
-    const name = maybe.maybeStore;
+  const findStore = (from: Asked | null = maybe) => {
+    const name = from?.maybeStore;
+    if (!from || !name || !waiting) return;
     // «خبز وحليب من صيدلية ليمون»: كلها من نفس المحل، والسؤال مرة
     setWaiting({
       ...waiting,
-      inputs: waiting.inputs.map((i) => (i.maybeStore === name
-        ? { ...i, target: { kind: 'brand', brandId: `name:${name}`, label: name }, needsPlace: false, otherwise: i.target, maybeStore: undefined } : i)),
+      inputs: waiting.inputs.map((i) => (i.maybeStore === name || i === where
+        ? { ...i, askPlace: undefined, said: name, target: { kind: 'brand', brandId: `name:${name}`, label: name }, needsPlace: false, otherwise: i.target, maybeStore: undefined } : i)),
     });
     setMaybe(null);
-    void ask(name, { city: maybe.city, item: maybe.target?.kind === 'category' ? maybe.target.categories : [] });
+    setWhere(null);
+    void ask(name, { city: from.city, item: from.target?.kind === 'category' ? from.target.categories : [] });
+  };
+
+  /** «كيتو» ← بقالة: ينحفظ للمرة الجاية */
+  const choose = (category: CategoryId) => {
+    if (!where || !waiting) return;
+    const target: Target = { kind: 'category', categories: [category] };
+    store.setLearned(itemKey(where.title), { item: where.title, target, at: Date.now() });
+    next(waiting.raw, waiting.inputs.map((i) => (i === where ? { ...i, target, needsPlace: false, askPlace: undefined } : i)));
   };
 
   /** الأغراض اللي سألنا عن محلها الحين (كلها بنفس المحل) */
@@ -94,6 +117,11 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const yes = (target: Target) => {
     if (!waiting) return;
     const mine = asked(waiting.inputs);
+    // «دايت ون» لحالها: المرة الجاية ما نسأل «اسم محل؟»
+    const { said } = waiting.inputs.find(mine) ?? {};
+    if (said && target.kind === 'brand' && waiting.inputs.some((i) => mine(i) && itemKey(i.title) === itemKey(said))) {
+      store.setLearned(itemKey(said), { item: said, target, at: Date.now(), named: true });
+    }
     next(waiting.raw, waiting.inputs.map((i) => (mine(i) ? { ...i, target, otherwise: undefined } : i)));
   };
 
@@ -104,7 +132,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
     const no = inputs.filter(mine);
     const [first] = no;
     const refused: Asked = {
-      ...first, title: joinItems(no.map((i) => i.title).filter(Boolean)), needsPlace: true, otherwise: undefined, maybeStore: undefined,
+      ...first, title: joinItems(no.map((i) => i.title).filter(Boolean)), needsPlace: true, otherwise: undefined, maybeStore: undefined, askPlace: undefined,
       // غرض واحد نعرف فئته («برجر» ← مطعم): تطلع مختارة، ويقدر يصلح الاسم
       target: (no.length === 1 && first.otherwise) || null, brandText: check.text,
     };
@@ -146,10 +174,13 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
             <View style={S.card}>
               <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
               <View style={S.row}>
-                <Btn title="نعم" kind="primary" onPress={findStore} flex />
-                <Btn title="لا" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined } : i)))} flex />
+                <Btn title="نعم" kind="primary" onPress={() => findStore()} flex />
+                <Btn title="لا" onPress={() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined, askPlace: i.needsPlace || undefined } : i)))} flex />
               </View>
             </View>
+          ) : waiting && where ? (
+            <WhereAsk input={where} onPick={choose} onStore={() => findStore({ ...where, maybeStore: where.title })}
+              onOther={() => next(waiting.raw, waiting.inputs.map((i) => (i === where ? { ...i, askPlace: undefined } : i)))} />
           ) : waiting && check
             ? <BrandAsk check={check} onYes={yes} onNo={no} onRetry={() => void ask(check.text)} />
             : voice.listening ? <Btn title="⏹ خلصت" kind="primary" onPress={voice.finish} /> : (
@@ -162,6 +193,29 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
         </View>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** غرض ما نعرفه: أربع أماكن، و«اسم محل»، و«نوع ثاني» يفتح المحرر */
+function WhereAsk({ input, onPick, onStore, onOther }: { input: Asked; onPick: (c: CategoryId) => void; onStore: () => void; onOther: () => void }) {
+  const choices = useMemo(() => {
+    const { reminders } = store.get();
+    const used = [...new Set(reminders.flatMap((r) => (r.target?.kind === 'category' ? r.target.categories : [])))];
+    return placeChoices(input.title, rankCategories(used, reminders).slice(0, 2));
+  }, [input.title]);
+  return (
+    <View style={S.card}>
+      <Text style={S.h2}>«{input.title}» من وين؟</Text>
+      {[choices.slice(0, 2), choices.slice(2)].map((row, k) => (
+        <View key={k} style={S.row}>
+          {row.map((c) => <Btn key={c} title={CATEGORY_BY_ID[c].label} onPress={() => onPick(c)} flex />)}
+        </View>
+      ))}
+      <View style={S.row}>
+        <Btn title="اسم محل" kind="ghost" onPress={onStore} flex />
+        <Btn title="نوع ثاني" kind="ghost" onPress={onOther} flex />
+      </View>
+    </View>
   );
 }
 

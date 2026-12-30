@@ -47,10 +47,10 @@ describe('منتج معروف باسمه', () => {
     expect(cats('جوال جالكسي')).toEqual([['mobile', 'electronics']]);
     expect(splitItems('تويكس وسنيكرز وحليب')).toEqual(['تويكس', 'سنيكرز', 'حليب']);
   });
-  it('اسم محل كمان: نسأل مثل أول', () => {
+  it('اسم محل كمان: نسأل', () => {
     for (const w of ['دوز', 'لوتس', 'نستله تول هاوس', 'كيندر جاردن', 'بوظة شامية']) {
       expect(namedProduct(w.replace(/ة/g, 'ه').split(' ')), w).toBeNull();
-      expect(read(w)[0].maybeStore, w).toBe(w);
+      expect(read(w)[0].askPlace || read(w)[0].maybeStore === w, w).toBe(true);
     }
   });
 });
@@ -62,8 +62,8 @@ describe('أسماء المحلات اللي فيها اسم غرض', () => {
     expect(read('طلبي من بارنز')[0].title).toBe('طلبي');
     expect(read('سنيكرز من بنده')[0]).toMatchObject({ title: 'سنيكرز', target: { kind: 'brand', brandId: 'panda' } });
   });
-  it('كلمة ما نعرفها قبل «شوكلاته» اسم محل، فما يضيع', () => {
-    expect(read('جوديفا شوكلاته')[0].maybeStore).toBe('جوديفا شوكلاته');
+  it('كلمة ما نعرفها قبل «شوكلاته» ما تضيع، ونسأل من وين', () => {
+    expect(read('جوديفا شوكلاته')).toMatchObject([{ title: 'جوديفا شوكلاته', askPlace: true }]);
     expect(read('ابي جوديفا شوكلاته')[0].maybeStore).toBeUndefined();
   });
 });

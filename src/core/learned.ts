@@ -1,3 +1,4 @@
+import { sameWord } from './itemGuess';
 import { normalize } from './normalize';
 import type { Target } from './types';
 
@@ -12,6 +13,8 @@ export interface LearnedPlace {
   /** فئة أو براند */
   target: Target;
   at: number;
+  /** اللي كتبه هو اسم المحل نفسه («دايت ون»): ما نسأل «اسم محل؟» مرة ثانية، بس نتأكد «تقصد كذا؟» */
+  named?: true;
 }
 
 /** مفتاح الغرض ← تفضيله */
@@ -25,6 +28,19 @@ export function itemKey(item: string): string {
 export function learnedTarget(learned: Learned, item: string): Target | null {
   const key = itemKey(item);
   return (key && learned[key]?.target) || null;
+}
+
+/**
+ * غرض ما في القاموس كتبه بشكل قريب من اللي حفظناه («كيتوو» و«كيتو»)، أو زاد عليه وصف («كيتو كبير»). للي ما يعرفه القاموس بس:
+ * «قهوة عربية» ما تاخذ محل «قهوة».
+ */
+export function learnedLike(learned: Learned, item: string): LearnedPlace | null {
+  const words = itemKey(item).split(' ');
+  if (words[0].length < 3) return null;
+  return Object.entries(learned).find(([key]) => {
+    const k = key.split(' ');
+    return k.length <= words.length && k.every((w, i) => sameWord(w, words[i]));
+  })?.[1] ?? null;
 }
 
 export function sameTarget(a: Target | null, b: Target | null): boolean {

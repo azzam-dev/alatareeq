@@ -2,10 +2,12 @@ import type { City } from './cities';
 import { onlyGoing, splitErrands } from './clauses';
 import { categoriesOfToks, clothesUse, isItemWord, type ClothesUse } from './itemPlace';
 import { namedProduct } from './itemSpelling';
+import { guessPlace, looksLikeStore } from './itemGuess';
+import { namesPlaceAsPart, onePlace } from './oneItem';
 import { cleanTitle, isPlainWord, splitItems, stripPolite } from './items';
-import { learnedTarget, type Learned } from './learned';
+import { itemKey, learnedLike, type Learned } from './learned';
 import { stems, tokenize, type Tok } from './normalize';
-import { ITEM_CATEGORIES, STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
+import { ITEM_CATEGORIES, STRONG_BUY, TASK_VERBS, WASH_WORDS, WEAK_BUY } from './lexicon';
 import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeAfterFrom, storeMention, type ParsedReminder } from './parser';
 import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
@@ -30,6 +32,8 @@ export interface ReminderInput {
    * `target` محله من القاموس لو قال غرض
    */
   maybeStore?: string;
+  /** غرض ما نعرفه ومحله ما نعرفه: نسأل «من وين؟» بأزرار، وجوابه ينحفظ (`itemGuess.ts`) */
+  askPlace?: true;
   /** المدينة المكتوبة مع المحل («بروست الصفا في الباحة»): ندوّر حولها بدل موقعه */
   city?: City;
 }
@@ -105,22 +109,35 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
   // تفضيل المستخدم يغلب القاموس، والمحل الصريح في الجملة يغلبه
   const fromLearned = (itemTitle: string): ReminderInput | null => {
     // تفضيل محفوظ لنوع ما عاد له محلات (نظارات) ما ينفع
-    const t = explicit ? null : supported(learnedTarget(learned, itemTitle));
-    return t ? { ...one(itemTitle, t), learned: true } : null;
+    if (explicit) return null;
+    const l = learned[itemKey(itemTitle)] ?? (categoriesFor(itemTitle, use).length ? null : learnedLike(learned, itemTitle));
+    const t = supported(l?.target ?? null);
+    if (!t) return null;
+    // اسم محل قال «نعم» عليه قبل: نتأكد بضغطة، بدون «اسم محل؟»
+    return l?.named && t.kind === 'brand' ? { ...one(itemTitle, t), otherwise: byItem(itemTitle) } : { ...one(itemTitle, t), learned: true };
   };
 
   // «أمر على الصيدلية»: مشوار بدون غرض، وكان عنوانه «على»
   if (explicit && onlyGoing(title)) return [one('', explicit)];
 
-  // «سنس شوكليت»: كلمة ما نعرفها قبل «شوكليت» اسم محل، ولو أخذنا الغرض بس ضاع الاسم
-  if (!explicit && title === raw.trim() && nameWithItem(title)) return [fromLearned(title) ?? { ...one(title, null), maybeStore: title }];
+  // «سنس شوكليت»: كلمة ما نعرفها قبل «شوكليت» ممكن تكون اسم محل، ولو أخذنا الغرض بس ضاعت
+  if (!explicit && title === raw.trim() && nameWithItem(title)) return [fromLearned(title) ?? { ...one(title, null), askPlace: true }];
+
+  // «عداد ماء»، «منظم ملابس»: الغرض هو الكلمة اللي ما نعرفها، مو الماء. كان يضيع ويبقى «ماء»
+  if (!explicit && headBefore(title)) {
+    const g = onePlace(title, use);
+    const cats = g?.sure ? g.cats : [];
+    return [fromLearned(title) ?? (cats.length ? one(title, { kind: 'category', categories: cats }) : { ...one(title, null), askPlace: true })];
+  }
 
   const items = splitItems(title);
   const guess = (input: ReminderInput): ReminderInput => {
     if (explicit || input.learned) return input;
     const s = splitCity(input.title.replace(/\s+في(\s.*)?$/, ''));
     const at = city ?? s.city;
-    return maybeStoreName(s.name, raw, input.needsPlace && items.length < 2) ? { ...input, maybeStore: s.name, ...(at ? { city: at } : {}) } : input;
+    const store = { maybeStore: s.name, ...(at ? { city: at } : {}) };
+    if (maybeStoreName(s.name, raw, input.needsPlace && items.length < 2)) return input.needsPlace && !looksLikeStore(s.name, raw) ? unknownItem(input) : { ...input, ...store };
+    return input.needsPlace ? unknownItem(input) : input;
   };
 
   if (!items.length) {
@@ -131,11 +148,17 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
     if (explicit) return one(item, explicit);
     const l = fromLearned(item);
     if (l) return l;
-    const categories = categoriesFor(item, use);
-    // غرض ما نعرفه مع أغراض نعرفها ياخذ محلها («خبز وهيل»)، والمهمة («قهوة وأغسل السيارة») واللي نعرفه وما له محلات («خبز وعطر») لا
+    // «حوض مغسلة»: المحل من الغرض كله. ولو له أكثر من معنى نسأل، وما ناخذ محل كلمة ثانية في الجملة
+    const whole = talksOfPeople(item) ? null : onePlace(item, use);
+    if (whole && !(looksLikeStore(item, raw) && !whole.sure)) return guess(one(item, whole.sure ? { kind: 'category', categories: whole.cats } : null));
+    const exact = categoriesFor(item, use);
+    // «فصوليا»: كتابة قريبة من غرض نعرفه
+    const near = exact.length || isErrand(item) || looksLikeStore(item, raw) ? null : guessPlace(item);
+    const categories = near?.sure ? near.cats : exact;
+    // غرض ما نعرفه مع أغراض نعرفها نسأل عنه: محل الخبز مو محله. والكلام عن الناس ياخذ محل الجملة، والمهمة («قهوة وأغسل السيارة») واللي نعرفه وما له محلات («خبز وعطر») لا
     const toks = tokenize(item);
     const own = items.length > 1 && (TASK_VERBS.includes(toks[0]?.norm) || categoriesOfToks(toks, use).length > 0);
-    const other = own ? null : fallback;
+    const other = own || (items.length > 1 && !isErrand(item)) ? null : fallback;
     return guess(one(item, categories.length ? { kind: 'category', categories } : other));
   });
 }
@@ -208,7 +231,8 @@ function ownDeadlines(list: ReminderInput[], raw: string, now: Date): ReminderIn
 
 /** جزء بمحل واحد. اسم المحل ينشال من الجملة أول، عشان الغرض يبقى لحاله: «وجباتي من دايت ون بالزلفي» ← «وجباتي» */
 function readOne(text: string, learned: Learned, now: Date): ReminderInput[] {
-  const p = parseReminder(text, now);
+  let p = parseReminder(text, now);
+  if (namesPlaceAsPart(text)) p = { ...p, title: text, target: null, inferred: false };
   const old = () => toReminderInputs(p, text, learned, undefined, now);
   const m = storeMention(stripPriority(text));
   const known = p.target && !p.inferred ? p.target : null;
@@ -251,16 +275,35 @@ function nameWithItem(title: string): boolean {
   if (!norms.length || norms.length > 3 || /[،,.\n]/.test(title)) return false;
   return isItemWord(last) && !stems(last).some((s) => ITEM_WORDS.has(s)) && !namedProduct(norms) && norms.every((n) => isPlainWord(n) && !n.startsWith('لل'));
 }
+/** كلمة ما نعرفها وبعدها غرض نكرة، والتقسيم يشيلها: هي الغرض واللي بعدها وصفها */
+function headBefore(title: string): boolean {
+  const norms = tokenize(title).map((t) => t.norm);
+  const [first, next] = norms;
+  if (norms.length < 2 || norms.length > 3 || /[،,.\n]/.test(title) || !/^[ء-ي]{3,}$/.test(first) || !isPlainWord(first) || WASH_WORDS.includes(first)) return false;
+  return !/^(ال|و|لل|بال)/.test(next) && isItemWord(next) && !isErrand(title) && splitItems(title).every((x) => !x.startsWith(tokenize(title)[0].orig));
+}
 const ITEM_WORDS = new Set(ITEM_CATEGORIES.flatMap(([words]) => words));
 
 /** «دجاج البيك»: مطعم معروف، مو ماركة دجاج */
 const EATERIES = new Set(['البيك', 'كنتاكي', 'هرفي', 'كودو', 'ماكدونالدز', 'شاورمر', 'دومينوز']);
 
+/** مهمة أو كلام عن ناس، مو غرض ينشرى: «أتصل على أبوي» */
+const isErrand = (title: string) =>
+  tokenize(title).some((t) => TASK_VERBS.includes(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)));
+
+/** «ملابس عمل» غرض، ولو «عمل» لحالها مو محل. و«هدية لأمي» كلام عن ناس يبقى مثل ما كان */
+const talksOfPeople = (title: string) => tokenize(title).some((t, i) => PREP_WORDS.has(t.norm) || (i === 0 && (TASK_VERBS.includes(t.norm) || NOT_STORES.has(t.norm))));
+
+/** غرض بدون محل: نسأله «من وين؟»، إلا المهمة والكلام الطويل يفتح المحرر */
+function unknownItem(input: ReminderInput): ReminderInput {
+  return input.title && tokenize(input.title).length <= 5 && !isErrand(input.title) ? { ...input, askPlace: true } : input;
+}
+
 export function maybeStoreName(name: string, raw: string, unknown: boolean): boolean {
   const toks = tokenize(name);
   if (!toks.length || toks.length > 4) return false;
   if (toks.length === 2 && EATERIES.has(toks[1].norm)) return true;
-  if (toks.some((t) => TASK_VERBS.includes(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)))) return false;
+  if (isErrand(name)) return false;
   // «شوكولاته تويكس»، «ليز»: منتج معروف باسمه
   if (namedProduct(toks.map((t) => t.norm))) return false;
   if (isItemWord(toks[0].norm)) {

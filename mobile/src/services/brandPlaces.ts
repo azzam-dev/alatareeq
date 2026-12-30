@@ -235,8 +235,9 @@ class BrandPlaces {
     const before = this.asked.get(key);
     if (before && (before.found !== 'none' || Date.now() - before.at < NONE_MS)) return before.found;
     if (!city) {
-      for (const { target: t } of store.get().reminders) {
-        if (t?.kind === 'brand' && t.keys?.includes(core) && sameWrittenKind(t.label, text)) return [{ target: t, count: 0 }];
+      const { reminders, learned } = store.get();
+      for (const { target: t } of [...reminders, ...Object.values(learned)]) {
+        if (t?.kind === 'brand' && (t.label === text || t.keys?.includes(core)) && sameWrittenKind(t.label, text)) return [{ target: t, count: 0 }];
       }
     }
 

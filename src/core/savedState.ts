@@ -120,7 +120,7 @@ export function savedLearned(v: unknown, known: (c: string) => boolean): Learned
     if (!isObj(l)) continue;
     const item = str(l.item);
     const target = savedTarget(l.target, known);
-    if (item && target) out[key] = { item, target, at: num(l.at) ?? 0 };
+    if (item && target) out[key] = { item, target, at: num(l.at) ?? 0, ...(l.named === true ? { named: true as const } : {}) };
   }
   return out;
 }
