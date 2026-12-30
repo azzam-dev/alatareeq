@@ -1,5 +1,6 @@
 import { ITEM_CATEGORIES, TASK_VERBS } from './lexicon';
 import { pairPlace } from './itemPlace';
+import { itemForms, NAMED_PRODUCT_WORDS } from './itemSpelling';
 import { INVISIBLE, normalize, stems } from './normalize';
 import { BRANDS, COMPOUND_HEADS, GENERIC_WORDS, PRODUCTS, QUANTITIES } from './products';
 
@@ -23,7 +24,7 @@ function wordSet(words: readonly string[]): Set<string> {
 
 /** القاموس، وكل غرض له فئة («زولية» ← سجاد) غرض كمان */
 const PRODUCT = wordSet([...PRODUCTS, ...ITEM_CATEGORIES.flatMap(([words]) => words)]);
-const BRAND = wordSet(BRANDS);
+const BRAND = wordSet([...BRANDS, ...NAMED_PRODUCT_WORDS]);
 const QUANTITY = wordSet(QUANTITIES);
 const HEAD = wordSet(COMPOUND_HEADS);
 const GENERIC = wordSet(GENERIC_WORDS);
@@ -63,7 +64,7 @@ export function stripPolite(text: string): string {
 }
 
 /** كلمات تبدأ بواو أصلًا، فما نعتبر الواو فاصل */
-const WAW_WORDS = wordSet(['والد', 'والدي', 'والده', 'والدتي', 'والدين', 'ولد', 'ولدي', 'وليد', 'وزارة', 'وثيقة', 'وكالة', 'واتساب', 'وسط', 'وردي', 'وجبة', 'وجبات', 'وسادة', 'وصفة']);
+const WAW_WORDS = wordSet(['والد', 'والدي', 'والده', 'والدتي', 'والدين', 'ولد', 'ولدي', 'وليد', 'وزارة', 'وثيقة', 'وكالة', 'واتساب', 'وسط', 'وردي', 'وجبة', 'وجبات', 'وسادة', 'وصفة', 'وايت', 'وايبس', 'وايبز', 'وجه', 'وصلة', 'ويفرات']);
 
 /** قبل الغرض وهي أهم منه: «فاتورة الجوال» */
 const LEAD = wordSet(['فاتورة', 'فواتير', 'أكل', 'طعام', 'صيانة', 'تصليح', 'إصلاح', 'رصيد', 'غطا', 'غطاء', 'حامل']);
@@ -83,10 +84,13 @@ function kindOf(n: string): Kind {
   if (REASON.has(n)) return 'reason';
   if (/^[0-9]+([./][0-9]+)?$/.test(n) || inSet(QUANTITY, n)) return 'quantity';
   if (inSet(GENERIC, n)) return 'generic';
-  if (inSet(PRODUCT, n)) return 'product';
+  if (itemForms(n).some((s) => PRODUCT.has(s))) return 'product';
   if (inSet(BRAND, n)) return 'brand';
   return 'word';
 }
+
+/** كلمة ما نعرفها: مو غرض ولا فعل ولا كمية ولا كلام */
+export const isPlainWord = (n: string) => kindOf(n) === 'word';
 
 const isVerb = (x: Word) => x.kind === 'buy' || x.kind === 'task';
 const isNoise = (x: Word) => x.kind === 'talk' || x.kind === 'generic' || x.kind === 'filler';
@@ -201,7 +205,7 @@ function productItems(ws: Word[]): string[] {
       pending = [];
       close();
       cur = [...verb, ...lead, ...pre.map((p) => p.w), x.w];
-      joinable = inSet(HEAD, x.n);
+      joinable = itemForms(x.n).some((s) => HEAD.has(s));
       afterVerb = null;
     } else if (x.kind === 'quantity' || x.kind === 'brand') {
       if (cur && nextKind(j) === 'product') {

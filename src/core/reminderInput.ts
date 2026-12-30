@@ -1,10 +1,11 @@
 import type { City } from './cities';
 import { onlyGoing, splitErrands } from './clauses';
 import { categoriesOfToks, clothesUse, isItemWord, type ClothesUse } from './itemPlace';
-import { cleanTitle, splitItems, stripPolite } from './items';
+import { namedProduct } from './itemSpelling';
+import { cleanTitle, isPlainWord, splitItems, stripPolite } from './items';
 import { learnedTarget, type Learned } from './learned';
 import { stems, tokenize, type Tok } from './normalize';
-import { STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
+import { ITEM_CATEGORIES, STRONG_BUY, TASK_VERBS, WEAK_BUY } from './lexicon';
 import { cityInText, nameAfterItem, NOT_STORES, parseReminder, splitCity, storeAfterFrom, storeMention, type ParsedReminder } from './parser';
 import { hasPlaceSource } from './placeSource';
 import { priorityFromText, stripPriority } from './priority';
@@ -110,6 +111,9 @@ export function toReminderInputs(p: ParsedReminder, raw: string, learned: Learne
 
   // «أمر على الصيدلية»: مشوار بدون غرض، وكان عنوانه «على»
   if (explicit && onlyGoing(title)) return [one('', explicit)];
+
+  // «سنس شوكليت»: كلمة ما نعرفها قبل «شوكليت» اسم محل، ولو أخذنا الغرض بس ضاع الاسم
+  if (!explicit && title === raw.trim() && nameWithItem(title)) return [fromLearned(title) ?? { ...one(title, null), maybeStore: title }];
 
   const items = splitItems(title);
   const guess = (input: ReminderInput): ReminderInput => {
@@ -240,6 +244,15 @@ const NAMED_FOOD: CategoryId[] = ['restaurant', 'cafe', 'sweets', 'bakery'];
  *   («بطاقة سوا» غرض).
  * المهمة («أتصل على أبوي»، «ادفع الفاتورة») لا.
  */
+/** اسم آخره غرض بكتابة مو كتابة القاموس، وقبله كلمات ما نعرفها: «جوديفا شوكلاته» */
+function nameWithItem(title: string): boolean {
+  const norms = tokenize(title).map((t) => t.norm);
+  const last = norms.pop() ?? '';
+  if (!norms.length || norms.length > 3 || /[،,.\n]/.test(title)) return false;
+  return isItemWord(last) && !stems(last).some((s) => ITEM_WORDS.has(s)) && !namedProduct(norms) && norms.every((n) => isPlainWord(n) && !n.startsWith('لل'));
+}
+const ITEM_WORDS = new Set(ITEM_CATEGORIES.flatMap(([words]) => words));
+
 /** «دجاج البيك»: مطعم معروف، مو ماركة دجاج */
 const EATERIES = new Set(['البيك', 'كنتاكي', 'هرفي', 'كودو', 'ماكدونالدز', 'شاورمر', 'دومينوز']);
 
@@ -248,6 +261,8 @@ export function maybeStoreName(name: string, raw: string, unknown: boolean): boo
   if (!toks.length || toks.length > 4) return false;
   if (toks.length === 2 && EATERIES.has(toks[1].norm)) return true;
   if (toks.some((t) => TASK_VERBS.includes(t.norm) || PREP_WORDS.has(t.norm) || stems(t.norm).some((s) => NOT_STORES.has(s)))) return false;
+  // «شوكولاته تويكس»، «ليز»: منتج معروف باسمه
+  if (namedProduct(toks.map((t) => t.norm))) return false;
   if (isItemWord(toks[0].norm)) {
     return categoriesOfToks(toks.slice(0, 1), 'both').some((c) => NAMED_FOOD.includes(c)) && nameAfterItem(toks, 0);
   }

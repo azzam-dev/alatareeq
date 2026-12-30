@@ -1,6 +1,7 @@
 import {
   CLOTHES_TO_BUY, COVERED_DEVICES, COVER_WORDS, ITEM_CATEGORIES, OWN_CLOTHES, STRONG_BUY, WASH_WORDS, WEAK_BUY,
 } from './lexicon';
+import { itemForms, namedProduct } from './itemSpelling';
 import { stems, type Tok } from './normalize';
 import type { CategoryId } from './types';
 
@@ -10,10 +11,11 @@ import type { CategoryId } from './types';
  * - «كفر جوال» جوالات، و«كفرات» كفرات سيارة.
  */
 
-const hit = (t: string, words: readonly string[]) => stems(t).some((s) => words.includes(s));
+/** بأي كتابة: «شوكلاطه» تطابق «شوكولاته» */
+const hit = (t: string, words: readonly string[]) => itemForms(t).some((s) => words.includes(s));
 const toBuy = (t: string) => CLOTHES_TO_BUY.find(([words]) => hit(t, words))?.[1];
 /** كلمة تبدأ غرض جديد بواو («خبز وثوب») */
-const joined = (t: string) => /^و/.test(t) && t.length > 3;
+const joined = (t: string) => /^و/.test(t) && t.length > 3 && t !== 'وايت';
 
 /** كلمتين معناهم غير معنى كل وحدة لحالها: «زيت السيارة» مو زيت طبخ. مطبّعة وبدون «ال»، والثانية ممكن تكون «للسيارة» */
 const PHRASES: [string[], string[], CategoryId[]][] = [
@@ -29,6 +31,30 @@ const PHRASES: [string[], string[], CategoryId[]][] = [
   [['ايس'], ['كريم'], ['grocery']],
   [['حلا'], ['قهوه'], ['sweets']],
   [['حبر'], ['طابعه'], ['bookstore', 'electronics']],
+  // كلمتين غرض واحد، وكل وحدة لحالها ما تكفي أو معناها ثاني
+  [['بطاريات'], ['سياره', 'سيارات', 'سيارتي'], ['carParts']],
+  [['كلوركس', 'كومفورت', 'صابون'], ['الوان', 'ملابس', 'مواعين', 'صحون'], ['grocery']],
+  [['مكعبات'], ['ماجي', 'مرقه'], ['grocery']],
+  [['اندومي', 'نودلز'], ['دجاج', 'خضار', 'كاري', 'لحم', 'روبيان'], ['grocery']],
+  [['حجر', 'احجار'], ['ريموت', 'بطاريه', 'بطاريات', 'ساعه'], ['grocery']],
+  [['كيس', 'اكياس'], ['زباله', 'نفايات', 'قمامه'], ['grocery']],
+  [['رول', 'ورق'], ['مطبخ', 'حمام', 'تواليت', 'قصدير', 'عنب'], ['grocery']],
+  [['صحون', 'كاسات', 'اكواب', 'ملاعق', 'كوب', 'صحن'], ['ورق', 'ورقيه', 'بلاستيك'], ['grocery']],
+  [['ورق'], ['غار'], ['grocery', 'spices']],
+  [['حب'], ['شمسي', 'قرع'], ['grocery']],
+  [['عين'], ['جمل'], ['grocery']],
+  [['بوب'], ['كورن'], ['grocery']],
+  [['كورن'], ['فليكس', 'فلكس'], ['grocery']],
+  [['هوت'], ['دوق', 'دوج', 'دوغ'], ['grocery']],
+  [['كب', 'تشيز'], ['كيك'], ['sweets']],
+  [['فلات'], ['وايت'], ['cafe']],
+  [['كولد'], ['برو'], ['cafe']],
+  [['سبانش', 'ايس'], ['لاتيه'], ['cafe']],
+  [['خيط', 'اعواد', 'عود'], ['اسنان', 'سنان', 'قطن'], ['pharmacy', 'grocery']],
+  [['جهاز', 'شرايط', 'شريط'], ['ضغط', 'سكر', 'سكري'], ['pharmacy']],
+  [['ابر', 'ابره'], ['انسولين'], ['pharmacy']],
+  [['لاصق', 'حمايه'], ['شاشه', 'جوال', 'جوالي'], ['mobile', 'electronics']],
+  [['انبوبه', 'اسطوانه', 'دبه'], ['غاز'], []],
 ];
 const MEDICINE = ['دوا', 'دواء', 'علاج', 'ادويه', 'ابره', 'ابر', 'حبوب'];
 const ILLNESS = ['سكر', 'ضغط', 'كحه', 'زكام', 'حساسيه', 'قلب', 'معده', 'سكري'];
@@ -36,7 +62,7 @@ const ILLNESS = ['سكر', 'ضغط', 'كحه', 'زكام', 'حساسيه', 'قل
 /** الكلمتين غرض واحد: فئات محله. `null` = كل كلمة لحالها */
 export function pairPlace(a: string, b: string): CategoryId[] | null {
   if (!b || joined(b)) return null;
-  const second = [...stems(b), b.replace(/^ل(?=...)/, '')];
+  const second = [...itemForms(b), b.replace(/^ل(?=...)/, '')];
   const is = (list: readonly string[]) => second.some((s) => list.includes(s));
   if (hit(a, MEDICINE) && is(ILLNESS)) return ['pharmacy'];
   return PHRASES.find(([x, y]) => hit(a, x) && is(y))?.[2] ?? null;
@@ -89,7 +115,8 @@ export function categoriesOfToks(toks: Tok[], use: ClothesUse | 'both'): Categor
     for (const [words, cs] of ITEM_CATEGORIES) if (hit(t, words)) add(cs);
     if (buy && use === 'both') add(buy);
   });
-  return cats;
+  // «تويكس» لحالها. مع غرض نعرفه، محل الغرض يكفي
+  return cats.length ? cats : [...(namedProduct(toks.map((t) => t.norm)) ?? [])];
 }
 
 /** غرض يعرفه القاموس، حتى لو ما له محل */
