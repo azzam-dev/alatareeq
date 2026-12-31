@@ -24,7 +24,7 @@ export function Board({ title, say, onBack, foot, legal, children }: { title: st
   const [art, setArt] = useState<{ width: number; height: number } | null>(null);
   const { width, height } = art ?? (wide ? { width: win.width * 0.57, height: win.height } : { width: win.width, height: Math.max(150, win.height - 316) });
   const words = (
-    <View style={[board.panel, wide ? board.panelWide : { paddingBottom: 24 + inset.bottom }]}>
+    <View nativeID="board-panel" style={[board.panel, wide ? board.panelWide : { paddingBottom: 24 + inset.bottom }]}>
       <View style={board.form}>
         <Text style={[board.title, wide && { fontSize: 46, lineHeight: 68 }]} accessibilityRole="header">{title}</Text>
         {say && <Text style={board.say}>{say}</Text>}

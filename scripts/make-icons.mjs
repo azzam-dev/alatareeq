@@ -124,6 +124,17 @@ writeFileSync(`${site}/icon-192.png`, render(192, detour, { rounded: true }));
 writeFileSync(`${site}/icon-512.png`, render(512, detour, { rounded: true }));
 writeFileSync(`${site}/icon-maskable-512.png`, render(512, detour, { scale: 0.86 }));
 writeFileSync(`${site}/apple-touch-icon.png`, render(180, detour, {}, true));
+// أول ما ينفتح من الشاشة الرئيسية الآيفون يعرض أبيض لين توصل الصفحة، إلا لو لقى صورة بمقاس شاشته بالضبط. لون واحد: حركة الدخول تكمل عليه
+// (`mobile/public/index.html`، ومنه روابطها)
+const START = [[640, 1136], [750, 1334], [1125, 2436], [1170, 2532], [1179, 2556], [1206, 2622], [1242, 2208], [828, 1792], [1242, 2688], [1260, 2736], [1284, 2778], [1290, 2796], [1320, 2868]];
+function plain(w, h, color) {
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 1; ihdr[9] = 3;
+  const raw = Buffer.alloc((Math.ceil(w / 8) + 1) * h);
+  return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('PLTE', Buffer.from(color)), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
+}
+for (const [w, h] of START) writeFileSync(`${site}/start-${w}x${h}.png`, plain(w, h, LAVENDER));
 const art = 'mobile/assets';
 writeFileSync(`${art}/icon.png`, render(1024, detour, {}, true));
 writeFileSync(`${art}/favicon.png`, render(48, detour, { rounded: true }));

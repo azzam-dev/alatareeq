@@ -10,6 +10,20 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- `?v` يزيد لو تغير الشعار باسمه نفسه (هنا وفي `manifest.webmanifest` و`privacy.html`): `sw.js` يحفظ الأيقونات، فبدونه يبقى القديم في الجوالات -->
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2" />
+    <!-- الآيفون من الشاشة الرئيسية: بدل الأبيض قبل ما توصل الصفحة (`scripts/make-icons.mjs`). يحفظها وقت الإضافة للشاشة الرئيسية -->
+    <link rel="apple-touch-startup-image" media="(device-width: 320px) and (device-height: 568px) and (-webkit-device-pixel-ratio: 2)" href="/icons/start-640x1136.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 667px) and (-webkit-device-pixel-ratio: 2)" href="/icons/start-750x1334.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 375px) and (device-height: 812px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1125x2436.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 390px) and (device-height: 844px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1170x2532.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 393px) and (device-height: 852px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1179x2556.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 402px) and (device-height: 874px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1206x2622.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 736px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1242x2208.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 2)" href="/icons/start-828x1792.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 414px) and (device-height: 896px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1242x2688.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 420px) and (device-height: 912px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1260x2736.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 428px) and (device-height: 926px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1284x2778.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 430px) and (device-height: 932px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1290x2796.png" />
+    <link rel="apple-touch-startup-image" media="(device-width: 440px) and (device-height: 956px) and (-webkit-device-pixel-ratio: 3)" href="/icons/start-1320x2868.png" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="عالطريق" />
@@ -38,6 +52,22 @@
       body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
       /* أول ما يفتح، لين يوصل التطبيق ويرسم مكانه */
       .boot { margin: auto; width: 88px; height: 88px; border-radius: 20px; }
+      /* حركة الدخول (`#opening` تحت): ألوانها = `board` و`road` و`sand` و`bg` في `src/ui/theme.ts`، وأرقامها على شبكة الشعار مثل `src/ui/Road.tsx` */
+      #opening { display: none; position: fixed; inset: 0; z-index: 9; overflow: hidden; background: #65588A; color: #FFFFFF; }
+      .opening #opening { display: block; }
+      .night #opening { background: #1D1A1F; color: #5A4D82; }
+      #opening * { position: absolute; }
+      #opening .mark { left: 0; top: 0; }
+      #opening .line { left: -147px; top: 0; width: 72px; background: currentColor; transform-origin: 0 0; }
+      #opening .turn { left: 0; top: -100px; width: 100px; height: 200px; overflow: hidden; transform-origin: 0 50%; }
+      #opening .turn i { left: 0; top: 0; width: 100%; height: 100%; transform-origin: 0 50%; transform: rotate(-183deg); }
+      #opening svg { left: 0; top: 0; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 72px; }
+      #opening .wide { top: -164px; width: 164px; height: 328px; }
+      #opening .stop { left: -67px; top: -50px; width: 100px; height: 100px; border-radius: 50%; background: #F0C4A0; }
+      .night #opening .stop { background: #F7D3B5; }
+      #opening .floor { left: 0; top: 0; width: 100%; height: 100%; background: currentColor; transform: translateY(100%); }
+      #opening .page { background: #F6F3F1; }
+      .night #opening .page { background: #1D1A1F; }
     </style>
     <!-- الوضع الداكن: الخلفية قبل ما يوصل التطبيق، عشان ما تومض الصفحة بيضاء بالليل. اللون = `DARK.bg` في `src/ui/theme.ts` -->
     <script>
@@ -45,6 +75,7 @@
         if (JSON.parse(localStorage.getItem('alatareeq:v1') || '{}').dark === true) {
           document.documentElement.style.backgroundColor = '#1D1A1F';
           document.documentElement.style.colorScheme = 'dark';
+          document.documentElement.classList.add('night');
         }
       } catch (e) {}
     </script>
@@ -57,5 +88,115 @@
     </noscript>
     <!-- The root element for your Expo app. -->
     <div id="root"><img class="boot" src="/icons/icon-192.png?v=2" alt="" /></div>
+    <!--
+      حركة الدخول (طلب صاحب المشروع، ١ يناير ٢٠٢٧): شارع الشعار ينرسم ويلف حول النقطة، ثم يسلّم للشاشة اللي بعده. هنا مو في التطبيق عشان تبدأ
+      مع أول رسمة والتطبيق يتحمل وراها. كلها `transform` و`opacity` بس: المتصفح يحركها لحاله، فما تعلق والجوال مشغول يفتح التطبيق.
+      القوس: ثلث حلقة تلف من ورا مربع يخفيها (`.turn`)، واللفّة قوسين.
+    -->
+    <div id="opening" aria-hidden="true">
+      <div class="mark">
+        <i class="line"></i>
+        <b class="turn" style="transform: translate(-47px, -189.64px) rotate(-90deg) scaleX(-1)"><i><svg viewBox="0 0 100 200"><path d="M55.43 68A64 64 0 0 1 55.43 132 64 64 0 0 1 0 164" /></svg></i></b>
+        <b class="turn wide" style="transform: translate(-17px, 0) rotate(-9.99deg)"><i><svg viewBox="0 0 164 328"><path d="M110.85 100A128 128 0 0 1 110.85 228 128 128 0 0 1 0 292" /></svg></i></b>
+        <b class="turn wide" style="transform: translate(-17px, 0) rotate(89.01deg)"><i><svg viewBox="0 0 164 328"><path d="M110.85 100A128 128 0 0 1 110.85 228 128 128 0 0 1 0 292" /></svg></i></b>
+        <b class="turn" style="transform: translate(-47px, 189.64px) rotate(9.99deg) scaleX(-1)"><i><svg viewBox="0 0 100 200"><path d="M55.43 68A64 64 0 0 1 55.43 132 64 64 0 0 1 0 164" /></svg></i></b>
+        <i class="line"></i>
+        <i class="stop"></i>
+      </div>
+      <i class="floor"></i>
+    </div>
+    <script>
+      (function () {
+        var DRAW = 850, AWAY = 30 * 60000, BEND = 189.64;
+        var root = document.documentElement, el = document.getElementById('opening');
+        var read = function (k) { try { return JSON.parse(localStorage.getItem(k) || '{}') || {}; } catch (e) { return {}; } };
+        // فتحة جديدة بس: مو تحديث ولا رجعة من Google ولا رجعة من الخرائط وهو رايح لمحل
+        var last = 0;
+        var seen = function () { try { sessionStorage.setItem('alatareeq:open', String(Date.now())); } catch (e) {} };
+        try { last = Number(sessionStorage.getItem('alatareeq:open')) || 0; } catch (e) {}
+        seen();
+        document.addEventListener('visibilitychange', seen);
+        window.addEventListener('pagehide', seen);
+        var app = read('alatareeq:v1'), calm = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (Date.now() - last < AWAY || app.pendingGo || calm || !el.animate) { el.remove(); return; }
+        root.classList.add('opening');
+
+        var night = root.classList.contains('night');
+        if (!night) {
+          var tint = document.createElement('meta');
+          tint.id = 'opening-tint'; tint.name = 'theme-color'; tint.content = '#65588A';
+          document.head.insertBefore(tint, document.head.firstChild);
+        }
+
+        var W = el.clientWidth || window.innerWidth, H = el.clientHeight || window.innerHeight, wide = W >= 640 && W > H;
+        var mark = el.querySelector('.mark'), floor = el.querySelector('.floor'), lines = el.querySelectorAll('.line'), arcs = el.querySelectorAll('.turn i');
+        // شاشة الدخول وأخواتها (`Board`): الشعار من أوله في مكانه هناك. باقي الشاشات: وسط الشاشة. نفس حساب `Board.tsx`، واللوحة تنقاس وقت التسليم
+        var spot = function (w, h) {
+          var s = wide ? Math.min(w / 380, h / 414) : Math.min(w / 424, h / 460), mid = wide ? h / 2 : h * 0.475;
+          return { x: w / 2, y: mid, s: s, css: 'translate(' + w / 2 + 'px, ' + mid + 'px) scale(' + s + ')' };
+        };
+        var board = !read('alatareeq:account').entry || read('alatareeq:account').entry === 'ask' || !app.onboarded || !app.toured;
+        var at = !board ? spot(W, H) : wide ? spot(W * 1.35 / 2.35, H) : spot(W, Math.max(150, H - 278));
+        mark.style.transform = at.css;
+
+        // الطريق كله خط واحد طوله `long`، وكل قطعة لها منه من `from` إلى `to`
+        var top = Math.max(0, at.y / at.s - BEND), end = Math.max(0, (H - at.y) / at.s - BEND), deg = Math.PI / 180;
+        var a = top + 64 * 98.99 * deg, b = a + 128 * 197.98 * deg, c = b + 64 * 98.99 * deg, long = c + end;
+        lines[0].style.height = top + 1 + 'px'; lines[1].style.height = end + 1 + 'px';
+        var moves = [];
+        /** متى يوصل الخط لـ`p` منه (من ٠ إلى ١): يبدأ وينتهي بهدوء */
+        var when = function (p) { return Math.acos(1 - 2 * Math.max(0, Math.min(1, p / long))) / Math.PI; };
+        var part = function (node, from, to, look) {
+          var t0 = when(from), t1 = when(to), frames = [{ offset: 0, transform: look(0) }];
+          for (var i = 0; i <= 20; i++) {
+            var t = t0 + (t1 - t0) * i / 20, p = (1 - Math.cos(Math.PI * t)) / 2 * long;
+            frames.push({ offset: t, transform: look(i === 0 ? 0 : i === 20 ? 1 : (p - from) / (to - from)) });
+          }
+          frames.push({ offset: 1, transform: look(1) });
+          moves.push(node.animate(frames, { duration: DRAW, fill: 'both' }));
+        };
+        var line = function (node, from, to, y) { part(node, from, to, function (q) { return 'translateY(' + y + 'px) scaleY(' + q + ')'; }); };
+        /** يبدأ مخفي ٣ درجات ورا الحد، عشان ما يبان طرفه قبل وقته */
+        var arc = function (node, r, from, sweep) { part(node, from - r * 3 * deg, from + r * sweep * deg, function (q) { return 'rotate(' + ((sweep + 3) * q - 183) + 'deg)'; }); };
+        line(lines[0], 0, top, -top - BEND);
+        arc(arcs[0], 64, top, 98.99);
+        arc(arcs[1], 128, a - 128 * deg, 100);
+        arc(arcs[2], 128, a + 128 * 98 * deg, 99.98);
+        arc(arcs[3], 64, b - 64 * deg, 99.99);
+        line(lines[1], c, long, BEND - 1);
+        moves.push(el.querySelector('.stop').animate([{ transform: 'scale(0)' }, { transform: 'none' }], { duration: 380, delay: DRAW * 0.4, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' }));
+
+        var drawn = false, ready = false, gone = false;
+        var fade = function (ms) {
+          el.style.pointerEvents = 'none';
+          el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-out', fill: 'both' });
+          setTimeout(function () { el.remove(); root.classList.remove('opening'); }, ms);
+          if (tint) tint.remove();
+        };
+        var leave = function () {
+          if (gone || !drawn || !ready) return;
+          gone = true;
+          // الشارع ينصب في الشاشة اللي بعده: لوحة الدخول تطلع لمكانها، وباقي الشاشات تطلع صفحتها كاملة. ثم يبان الكلام فوقها
+          var panel = document.getElementById('board-panel'), r = panel ? panel.getBoundingClientRect() : { left: 0, top: 0 };
+          var rise = { duration: 300, easing: 'cubic-bezier(.3, .6, .2, 1)', fill: 'both' };
+          if (panel) mark.animate([{ transform: at.css }, { transform: (wide ? spot(r.left, H) : spot(W, r.top)).css }], rise);
+          else floor.className = 'floor page';
+          var side = wide && panel;
+          floor.animate([{ transform: side ? 'translateX(' + W + 'px)' : 'translateY(' + H + 'px)' }, { transform: side ? 'translateX(' + r.left + 'px)' : 'translateY(' + r.top + 'px)' }], rise);
+          setTimeout(function () { fade(180); }, 260);
+        };
+        /** يختمها على طول: لمسة، أو تنبيه وهو يسوق */
+        var cut = function () {
+          if (gone) return;
+          moves.forEach(function (m) { m.finish(); });
+          drawn = true;
+          if (ready) { gone = true; fade(120); }
+        };
+        setTimeout(function () { drawn = true; leave(); }, DRAW - 50);
+        el.addEventListener('pointerdown', cut);
+        // يناديها `src/services/opening.ts`
+        window.alatareeqOpening = { ready: function () { ready = true; leave(); }, cut: cut };
+      })();
+    </script>
   </body>
 </html>

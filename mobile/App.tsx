@@ -14,6 +14,7 @@ import { family, hideFamilyNotice, useFamily, useFamilyNotice } from './src/serv
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
 import { CAN_SIGN_IN, MUST_SIGN_IN } from './src/services/signInWays';
 import { applyLook } from './src/services/look';
+import { cutOpening, openingReady } from './src/services/opening';
 import { store, useAll, useStore } from './src/state/store';
 import { startRecording, TripDetailsScreen } from './src/testing/screens';
 import { TEST_TOOLS } from './src/testing/tools';
@@ -170,7 +171,13 @@ function Root() {
     if (hydrated && ready && inside) void engine.resumeGps();
   }, [hydrated, ready, inside]);
 
-  if (!hydrated || !ready) {
+  // حركة الدخول تسلّم لأول شاشة، ولو جاء تنبيه ما تغطيه
+  const drawn = hydrated && ready;
+  useEffect(() => { if (drawn) openingReady(); }, [drawn]);
+  const alerting = alerts.length > 0;
+  useEffect(() => { if (alerting) cutOpening(); }, [alerting]);
+
+  if (!drawn) {
     return <View style={[S.screen, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.brand} /></View>;
   }
 

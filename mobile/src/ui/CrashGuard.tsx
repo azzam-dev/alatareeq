@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
 import { Platform, View } from 'react-native';
+import { cutOpening, openingReady } from '../services/opening';
 import { store } from '../state/store';
 import { Btn } from './parts';
 import { Text } from './Text';
@@ -15,6 +16,8 @@ export class CrashGuard extends Component<{ children: ReactNode }, { failed: boo
 
   componentDidCatch() {
     store.flush();
+    openingReady();
+    cutOpening();
   }
 
   private reopen = () => {
