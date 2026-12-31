@@ -28,7 +28,7 @@ function useMinute(): number {
   return minute;
 }
 
-const priorityColor = (p: Priority) => ({ high: C.bad, normal: C.warn, low: C.mute })[p];
+const priorityColor = (p: Priority) => ({ high: C.high, normal: C.normal, low: C.low })[p];
 
 /**
  * «مذكرة»: التذاكير اللي بتسويها، بثلاث خانات: «الكل» و«الأولوية» و«الموعد» (اللي لها موعد بس).
