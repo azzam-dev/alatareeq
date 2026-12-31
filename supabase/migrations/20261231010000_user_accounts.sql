@@ -13,11 +13,12 @@ create table public.user_data (
 alter table public.user_data enable row level security;
 revoke all on public.user_data from anon, authenticated;
 
--- صاحب الطلب. دخول بكلمة سر ما ينقبل: التطبيق ما فيه كلمات سر، وأي أحد يقدر يفتح حسابًا بإيميل غيره وكلمة سر من عنده قبل ما يسجّل صاحبه،
--- ثم يدخل بها بعد ما صاحبه يأكد إيميله بالرمز
+-- صاحب الطلب، لو دخل بـGoogle (`oauth` في `amr`، وما فيه مزوّد غيره مفتوح). كلمة السر ورمز الإيميل ما ينقبلون (صاحب المشروع ٣١ ديسمبر:
+-- «الدخول بس بقوقل»): أي أحد يقدر يفتح حسابًا بإيميل غيره وكلمة سر من عنده قبل ما يسجّل صاحبه، ثم يدخل بها. دخول الدعم له دواله، ما يمر من هنا.
+-- طريقة ثانية بعدين (أبل 4.8)؟ تنضاف هنا وفي `mobile/src/services/signInWays.ts`
 create function public.account_owner() returns uuid
 language sql stable set search_path = '' as $$
-  select auth.uid() where not coalesce(auth.jwt() -> 'amr', '[]'::jsonb) @> '[{"method": "password"}]'::jsonb
+  select auth.uid() where auth.jwt() -> 'amr' @> '[{"method": "oauth"}]'::jsonb
 $$;
 revoke all on function public.account_owner() from public, anon, authenticated;
 
