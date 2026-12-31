@@ -1,5 +1,5 @@
-// صفحة الدعم (`support.html`): دخول، ثم بلاغات «مقفل نهائيًا»، والدعم يشيل المحل أو يبقيه.
-// بدون مكتبات: Supabase Auth وPostgREST بطلبات عادية. كل كلام من الناس (اسم، ملاحظة) ينحط بـ`textContent` بس، مو HTML.
+// صفحة الدعم (`support.html`): دخول، ثم رسايل المستخدمين يرد عليها، وبلاغات «مقفل نهائيًا» يشيل المحل أو يبقيه.
+// بدون مكتبات: Supabase Auth وPostgREST بطلبات عادية. كل كلام من الناس (رسالة، اسم، ملاحظة) ينحط بـ`textContent` بس، مو HTML.
 (() => {
   const BASE = 'https://khulcjoeeeuzyogjqraq.supabase.co';
   // المفتاح العام، نفسه في `mobile/.env.production`. لحاله ما يفتح شي هنا
@@ -11,7 +11,13 @@
   const app = document.getElementById('app');
   let session = null;
   let places = [];
-  let tab = 'wait';
+  let tickets = [];
+  /** الرسايل أو المحلات، وخانة كل وحدة */
+  let side = 'chats';
+  const tab = { chats: 'wait', places: 'wait' };
+  /** القائمة قدامه: تتحدث لحالها. وهو يكتب رد ما نلمس شاشته */
+  let onList = false;
+  let last = '';
 
   /** عنصر: h('p', { class: 'sub' }, 'كلام', عنصر ثاني) */
   function h(tag, props = {}, ...kids) {
@@ -23,7 +29,7 @@
     for (const kid of kids) if (kid !== null && kid !== undefined && kid !== false) el.append(kid);
     return el;
   }
-  const show = (...kids) => { app.replaceChildren(...kids.filter(Boolean)); window.scrollTo(0, 0); };
+  const show = (...kids) => { onList = false; app.replaceChildren(...kids.filter(Boolean)); window.scrollTo(0, 0); };
 
   class Fail extends Error { constructor(status, code) { super(code || String(status)); this.status = status; this.code = code; } }
 
@@ -131,24 +137,43 @@
       h('img', { class: 'qr', src, alt: 'رمز الربط' }), h('div', { class: 'sub key' }, f.totp.secret));
   }
 
-  // ———— البلاغات ————
-  async function load() {
+  // ———— القوائم ————
+  /** يجيب الرسايل والبلاغات. `quiet`: تحديث لحاله، ما يقول شي لو فشل */
+  async function load(quiet) {
     try {
-      places = (await rpc('support_queue', {})) || [];
-      list();
+      const got = await Promise.all([rpc('support_inbox', {}), rpc('support_queue', {})]);
+      const next = JSON.stringify(got);
+      const same = next === last;
+      [tickets, places] = got.map((x) => x || []);
+      // أول ما يدخل: على اللي فيها شي ينتظر
+      if (!last && !waiting(tickets) && waiting(places)) side = 'places';
+      last = next;
+      if (quiet !== true || (onList && !same)) list(); else count();
+      return true;
     } catch (e) {
+      if (quiet === true && (e.status === 0 || e.status >= 500)) return false;
       if (e.status === 403) login('هالحساب مو من الدعم.');
       else if (e.status === 400 || e.status === 401) login('انتهى دخولك. ادخل من جديد.');
-      else show(title('البلاغات'), h('p', { class: 'bad', role: 'alert' }, OFFLINE), h('button', { class: 'btn', onclick: load }, 'جرّب مرة ثانية'));
+      else if (quiet !== true) show(title('الدعم'), h('p', { class: 'bad', role: 'alert' }, OFFLINE), h('button', { class: 'btn', onclick: () => load() }, 'جرّب مرة ثانية'));
+      return false;
     }
   }
 
-  const TABS = [['wait', 'تنتظر'], ['closed', 'انشالت'], ['open', 'باقية']];
-  const EMPTY = { wait: 'ما فيه بلاغات تنتظر.', closed: 'ما شلت ولا محل.', open: 'ما فيه شي هنا.' };
-  const count = (n) => (n === 1 ? 'بلاغ' : n === 2 ? 'بلاغين' : n < 11 ? `${n} بلاغات` : `${n} بلاغ`);
+  const TABS = { chats: [['wait', 'تنتظر'], ['past', 'انتهت']], places: [['wait', 'تنتظر'], ['closed', 'انشالت'], ['open', 'باقية']] };
+  const EMPTY = { chats: { wait: 'ما فيه رسايل تنتظر.', past: 'ما فيه شي هنا.' }, places: { wait: 'ما فيه محلات تنتظر.', closed: 'ما شلت ولا محل.', open: 'ما فيه شي هنا.' } };
+  const KIND = { question: 'استفسار', problem: 'مشكلة', idea: 'اقتراح', other: 'غيرها' };
+  const reports = (n) => (n === 1 ? 'بلاغ' : n === 2 ? 'بلاغين' : n < 11 ? `${n} بلاغات` : `${n} بلاغ`);
   const nameOf = (p) => p.name || 'محل بدون اسم';
   const DAY = new Intl.DateTimeFormat('ar-SA-u-nu-latn-ca-gregory', { weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' });
   const when = (iso) => DAY.format(new Date(iso));
+  const waiting = (l) => l.filter((x) => x.status === 'wait').length;
+  const withCount = (label, n) => (n ? `${label} ${n}` : label);
+
+  /** العدد في عنوان الصفحة: يبان والصفحة ورا غيرها */
+  function count() {
+    const n = waiting(tickets) + waiting(places);
+    document.title = n ? `(${n}) دعم عالطريق` : 'دعم عالطريق';
+  }
 
   function out() {
     const token = session && session.access_token;
@@ -156,21 +181,75 @@
     login();
   }
 
+  const seg = (items, now, pick) => h('div', { class: 'seg' }, ...items.map(([id, label]) => h('button', { 'aria-pressed': String(id === now), onclick: () => { pick(id); list(); } }, label)));
+
   function list() {
-    const of = (s) => places.filter((p) => p.status === s);
-    const here = of(tab);
-    const waiting = of('wait').length;
+    count();
+    const here = side === 'chats' ? tickets.filter((t) => (t.status === 'wait') === (tab.chats === 'wait')) : places.filter((p) => p.status === tab.places);
     show(
-      h('div', { class: 'row' }, title('البلاغات'), h('div', { class: 'row' }, h('button', { class: 'link', onclick: load }, 'حدّث'), h('button', { class: 'link', onclick: out }, 'اطلع'))),
-      h('div', { class: 'seg' }, ...TABS.map(([id, label]) => h('button', { 'aria-pressed': String(id === tab), onclick: () => { tab = id; list(); } }, id === 'wait' && waiting ? `${label} ${waiting}` : label))),
-      here.length ? h('ul', { class: 'list' }, ...here.map((p) => {
-        const far = p.reports.length > 0 && !p.reports.some((r) => r.onSite);
-        const bits = [p.branch, p.reports.length ? count(p.reports.length) + (far ? ' من بعيد' : '') : null].filter(Boolean).join(' · ');
-        return h('li', {}, h('button', { class: 'item row', onclick: () => one(p) }, h('span', {}, nameOf(p), h('p', { class: 'sub' }, bits)), h('span', { class: 'link' }, 'راجع')));
-      })) : h('p', { class: 'empty' }, EMPTY[tab]),
+      h('div', { class: 'row' }, title('الدعم'), h('div', { class: 'row' }, h('button', { class: 'link', onclick: () => load() }, 'حدّث'), h('button', { class: 'link', onclick: out }, 'اطلع'))),
+      seg([['chats', withCount('الرسايل', waiting(tickets))], ['places', withCount('المحلات', waiting(places))]], side, (id) => { side = id; }),
+      h('div', { class: 'tabs' }, ...TABS[side].map(([id, label]) => h('button', { 'aria-pressed': String(id === tab[side]), onclick: () => { tab[side] = id; list(); } }, label))),
+      here.length ? h('ul', { class: 'list' }, ...here.map(side === 'chats' ? chatRow : placeRow)) : h('p', { class: 'empty' }, EMPTY[side][tab[side]]),
     );
+    onList = true;
   }
 
+  const row = (open, name, sub, act) => h('li', {}, h('button', { class: 'item row', onclick: open }, h('span', { class: 'what' }, h('span', { class: 'one' }, name), h('p', { class: 'sub' }, sub)), h('span', { class: 'link' }, act)));
+
+  function placeRow(p) {
+    const far = p.reports.length > 0 && !p.reports.some((r) => r.onSite);
+    return row(() => one(p), nameOf(p), [p.branch, p.reports.length ? reports(p.reports.length) + (far ? ' من بعيد' : '') : null].filter(Boolean).join(' · '), 'راجع');
+  }
+
+  /** آخر كلام المستخدم هو اللي ينتظر الرد */
+  function chatRow(t) {
+    const last = [...t.messages].reverse().find((m) => !m.support) || t.messages[0];
+    return row(() => chat(t), last.body, `${KIND[t.kind] || KIND.other} · ${when(last.at)}`, t.status === 'wait' ? 'رد' : 'افتح');
+  }
+
+  // ———— محادثة ————
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-8xxx-xxxxxxxxxxxx'.replace(/x/g, () => Math.floor(Math.random() * 16).toString(16)));
+
+  function chat(t, text = '', say = '') {
+    const bad = h('div', { class: 'bad', role: 'alert' }, say);
+    const box = h('textarea', { rows: '4', maxlength: '1000', 'aria-label': 'ردك', placeholder: 'ردك' });
+    box.value = text;
+    const wrap = h('div', {});
+    // نفس الرقم لو أعاد بعد ما انقطع النت: الرد ما ينكتب مرتين
+    let id = uuid();
+    let sent = '';
+    const answer = (body) => busy(wrap, async () => {
+      bad.textContent = '';
+      const reply = body ? box.value.trim() : null;
+      if (body && !reply) { bad.textContent = 'اكتب ردك أول.'; return; }
+      if (sent !== (reply || '')) { id = uuid(); sent = reply || ''; }
+      try {
+        await rpc('support_answer', { p_ticket: t.id, p_id: id, p_body: reply, p_seen: t.messages[t.messages.length - 1].at });
+      } catch (e) {
+        if (e.code === 'P0003') {
+          const now = box.value;
+          if (await load()) { const next = tickets.find((x) => x.id === t.id); if (next) chat(next, now, 'كتب شي جديد. شوفه قبل ترد.'); }
+          return;
+        }
+        bad.textContent = e.code === 'P0002' ? 'صاحبها حذفها. ارجع وحدّث.' : e.status === 403 || e.status === 400 || e.status === 401 ? 'انتهى دخولك. اطلع وادخل من جديد.' : `ما انرسل. ${OFFLINE}`;
+        return;
+      }
+      await load();
+    });
+    wrap.append(
+      h('div', { class: 'row', style: 'justify-content:flex-start' }, h('button', { class: 'back', 'aria-label': 'رجوع', onclick: list }, '→'), title(KIND[t.kind] || KIND.other)),
+      t.about ? h('p', { class: 'sub' }, t.about) : '',
+      h('ul', { class: 'list' }, ...t.messages.map((m) => h('li', {}, h('p', { class: `sub${m.support ? ' mine' : ''}` }, `${m.support ? 'أنت' : 'المستخدم'} · ${when(m.at)}`), h('p', { class: 'note' }, m.body)))),
+      box,
+      h('button', { class: 'btn main', onclick: answer(true) }, 'أرسل الرد'),
+      bad,
+      t.status === 'wait' ? h('button', { class: 'link later', onclick: answer(false) }, 'خلصت، ما تحتاج رد') : '',
+    );
+    show(wrap);
+  }
+
+  // ———— محل ————
   /** المحل في خرائط Google: رقمه وصوره وأوقاته. رابط عادي، ما يصرف من طلباتنا */
   function mapUrl(p) {
     const q = new URLSearchParams({ api: '1', query: p.lat !== null && p.lon !== null && !p.name ? `${p.lat},${p.lon}` : [p.name, p.branch].filter(Boolean).join(' ') });
@@ -208,5 +287,9 @@
   }
 
   try { session = JSON.parse(sessionStorage.getItem(SAVED) || 'null'); } catch { session = null; }
+  // ما فيه إشعار للدعم للحين: الصفحة المفتوحة تتحدث كل دقيقة، وأول ما يرجع لها
+  const again = () => { if (session && !document.hidden) load(true); };
+  setInterval(again, 60000);
+  document.addEventListener('visibilitychange', again);
   if (session && session.access_token) load(); else login();
 })();

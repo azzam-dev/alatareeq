@@ -8,6 +8,7 @@ import { dots } from '../../../src/core/readableName';
 import { useBack } from '../services/back';
 import { engine, isMoving, useEngine } from '../services/engine';
 import { dismissHome, useHomeScreen } from '../services/homeScreen';
+import { useNewAnswer } from '../services/supportChat';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
 import { BlankSamples, trialStatus } from '../testing/screens';
@@ -37,9 +38,10 @@ const priorityColor = (p: Priority) => ({ high: C.high, normal: C.normal, low: C
  * الحذف ورا السلة اللي جنب العدد (طلب صاحب المشروع). هذي أغراض لسا ما انجابت، فالحذف شكله غير «تم»: السطر ينشطب بالأحمر وعليه ✕ مو ✓، وما فيه
  * «احذف الكل» بضغطة: «حدد الكل» أول، ثم «احذف»، ثم تأكيد فيه العدد والأسماء.
  */
-export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
-  onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void;
+export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan, onSupport }: {
+  onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void; onSupport: () => void;
 }) {
+  const answered = useNewAnswer();
   const reminders = useStore((s) => s.reminders);
   const planning = useStore((s) => s.tripMode) === 'plan';
   const saveFailed = useStore((s) => s.saveFailed);
@@ -104,6 +106,14 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
           <TripModeCard onPlan={onPlan} />
           {saveFailed && <Text style={S.note}>الذاكرة مليانة، وآخر تغيير ما انحفظ.</Text>}
           {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
+          {answered && !isMoving(status) && (
+            <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
+              <Text style={[S.text, { flex: 1 }]}>الدعم رد عليك.</Text>
+              <Pressable accessibilityRole="button" onPress={onSupport} hitSlop={4} style={styles.action}>
+                <Text style={[styles.actionText, { color: C.brand }]}>شوفه</Text>
+              </Pressable>
+            </View>
+          )}
           {home.state && home.state !== 'app' && !home.seen && (
             <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
               <Text style={[S.text, { flex: 1 }]}>افتحه كتطبيق من شاشتك</Text>

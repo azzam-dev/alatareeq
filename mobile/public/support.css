@@ -12,7 +12,9 @@ p { margin: 4px 0 0; }
 .bad { color: var(--bad); font-size: 14px; min-height: 22px; margin-top: 12px; }
 .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 label { display: block; margin-top: 16px; color: var(--sub); font-size: 14px; }
-input { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; direction: ltr; text-align: right; }
+input, textarea { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; }
+input { direction: ltr; text-align: right; }
+textarea { margin-top: 16px; resize: vertical; }
 input.code { letter-spacing: 4px; }
 button { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
@@ -24,6 +26,13 @@ button:disabled { opacity: .5; cursor: default; }
 .seg { display: flex; gap: 3px; margin: 14px 0 16px; padding: 3px; border-radius: 10px; background: var(--soft); }
 .seg button { flex: 1; padding: 8px 0; border-radius: 8px; color: var(--sub); font-size: 15px; }
 .seg [aria-pressed=true] { background: var(--on); color: var(--ink); font-weight: 700; }
+/* تحت `seg`: خانات أهدى */
+.tabs { display: flex; gap: 20px; }
+.tabs button { padding: 4px 0; color: var(--sub); font-size: 15px; border-bottom: 2px solid transparent; }
+.tabs [aria-pressed=true] { color: var(--ink); font-weight: 700; border-color: var(--brand); }
+.what { min-width: 0; flex: 1; }
+.one { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.mine { color: var(--brand); font-weight: 700; }
 .list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
 .list > li { padding: 13px 0; border-bottom: 1px solid var(--line); }
 .item { width: 100%; text-align: right; }

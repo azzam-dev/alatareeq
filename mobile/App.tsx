@@ -27,11 +27,12 @@ import { PlanScreen } from './src/ui/PlanScreen';
 import { deadlineNotification } from './src/ui/format';
 import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/ReminderEditor';
 import { SettingsScreen } from './src/ui/SettingsScreen';
+import { SupportScreen } from './src/ui/SupportScreen';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'legal' | 'trip' | 'plan';
+type Screen = Tab | 'settings' | 'support' | 'legal' | 'trip' | 'plan';
 
 // تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
 if (Platform.OS !== 'web') I18nManager.allowRTL(false);
@@ -65,6 +66,7 @@ function Root() {
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
+  const [supportFrom, setSupportFrom] = useState<Screen>('settings');
   const [tripFrom, setTripFrom] = useState<'tab' | 'settings'>('settings');
   // أكثر من واحد لو الجملة فيها كذا غرض بدون محل: محرر لكل واحد
   const [drafts, setDrafts] = useState<Draft[]>([]);
@@ -77,11 +79,11 @@ function Root() {
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
   const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
-  const overTab = screen === 'settings' || screen === 'legal' || screen === 'trip';
+  const overTab = screen === 'settings' || screen === 'support' || screen === 'legal' || screen === 'trip';
   useBack(() => openTab('notes'), onboarded && (screen === 'done' || (overTab && lastTab === 'done')));
-  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || screen === 'legal' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || screen === 'legal' || screen === 'support' || (screen === 'trip' && tripFrom === 'settings')));
   useBack(leaveTrip, onboarded && screen === 'trip');
-  useBack(() => setScreen('settings'), onboarded && screen === 'legal');
+  useBack(() => setScreen('settings'), onboarded && (screen === 'legal' || (screen === 'support' && supportFrom === 'settings')));
   useBack(() => openTab('notes'), onboarded && screen === 'plan');
 
   useEffect(() => {
@@ -146,12 +148,13 @@ function Root() {
         </View>
       )}
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && <NotesScreen onAdd={() => setAdding(true)} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} />}
+        {screen === 'notes' && <NotesScreen onAdd={() => setAdding(true)} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} onSupport={() => { setSupportFrom('notes'); setScreen('support'); }} />}
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
-          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
+        {screen === 'support' && <SupportScreen onBack={() => setScreen(supportFrom)} />}
         {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
         {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
         {learnNotice ? (

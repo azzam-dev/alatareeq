@@ -2,18 +2,17 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { learningText, NO_LEARNING, settleIfOver } from '../../../src/core/alertLearning';
-import type { ReportStatus } from '../../../src/core/closedReports';
 import { targetLabel } from '../../../src/core/compose';
 import type { Settings } from '../../../src/core/types';
-import { savedName } from '../../../src/core/readableName';
 import { CAN_NOTIFY, confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
 import { engine, useEngine } from '../services/engine';
 import { planner } from '../services/planner';
 import { brandPlaces } from '../services/brandPlaces';
 import { tilePlaces } from '../services/places';
 import { alwaysAllowed, askAlways, LOCKED_ALERTS, type AlwaysState } from '../services/driveLocation';
-import { askAnswers, forgetMine, undoClosed, useMyClosed } from '../services/closedPlaces';
+import { forgetMine } from '../services/closedPlaces';
 import { forgetDevice } from '../services/deviceId';
+import { forgetSupport, useNewAnswer } from '../services/supportChat';
 import { useHomeScreen } from '../services/homeScreen';
 import { CONTACT_EMAIL, openLink } from '../links';
 import { store, useStore } from '../state/store';
@@ -21,7 +20,7 @@ import { TestSection, VERSION_TEXT } from '../testing/screens';
 import { TEST_TOOLS } from '../testing/tools';
 import { formatClock } from './format';
 import { HomeBtn } from './HomeBtn';
-import { Btn, LinkBtn, OpenRow, Rows, ScreenHeader, Stepper, ToggleRow } from './parts';
+import { Btn, DangerLink, LinkBtn, OpenRow, Rows, ScreenHeader, Stepper, ToggleRow } from './parts';
 import { Text } from './Text';
 import { C, S } from './theme';
 import app from '../../app.json';
@@ -40,7 +39,8 @@ const hourOf = (hhmm: string) => Number(hhmm.split(':')[0]) || 0;
 const hhmm = (h: number) => `${String((h + 24) % 24).padStart(2, '0')}:00`;
 const clock = (hhmmText: string) => formatClock(new Date(2026, 0, 1, hourOf(hhmmText)).getTime());
 
-export function SettingsScreen({ onBack, onLegal, onTrip }: { onBack: () => void; onLegal: () => void; onTrip: () => void }) {
+export function SettingsScreen({ onBack, onLegal, onTrip, onSupport }: { onBack: () => void; onLegal: () => void; onTrip: () => void; onSupport: () => void }) {
+  const answered = useNewAnswer();
   const s = useStore((st) => st.settings);
   const dark = useStore((st) => st.dark);
   const learned = useLearned();
@@ -93,6 +93,7 @@ export function SettingsScreen({ onBack, onLegal, onTrip }: { onBack: () => void
     engine.forget();
     planner.clear();
     forgetMine();
+    forgetSupport();
     forgetDevice();
     brandPlaces.forget();
     tilePlaces.forget();
@@ -147,7 +148,11 @@ export function SettingsScreen({ onBack, onLegal, onTrip }: { onBack: () => void
       </Rows>
 
       <Preferences />
-      <ClosedPlaces />
+
+      <Text style={[S.h2, GROUP]}>الدعم</Text>
+      <Rows>
+        <OpenRow title="اسأل أو بلّغ أو اقترح" say={answered ? 'رد جديد' : undefined} onPress={onSupport} />
+      </Rows>
 
       <Text style={[S.h2, GROUP]}>بياناتك</Text>
       <Rows>
@@ -196,53 +201,6 @@ function QuietHours() {
     </View>
   );
 }
-
-/** الحذف كلام أحمر هادي مو زر أحمر كبير: ما يستخدمه إلا نادر، وله تأكيد */
-function DangerLink({ title, onPress }: { title: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [{ alignSelf: 'center', padding: 8 }, pressed && { opacity: 0.6 }]}>
-      <Text style={{ color: C.bad, fontSize: 15, fontWeight: '700', writingDirection: 'rtl' }}>{title}</Text>
-    </Pressable>
-  );
-}
-
-/** بلاغات «مقفل نهائيًا» ورد الدعم عليها (`services/closedPlaces.ts`)، ويسحبها لو غلط */
-function ClosedPlaces() {
-  const mine = useMyClosed();
-  const list = useMemo(() => Object.entries(mine).sort((a, b) => b[1].at - a[1].at), [mine]);
-  useEffect(() => { void askAnswers(); }, []);
-  if (!list.length) return null;
-  return (
-    <>
-      <View style={[GROUP, { gap: 2 }]}>
-        <Text style={S.h2}>بلاغاتك</Text>
-        <Text style={S.sub}>المحل يبقى لين يتأكد الدعم.</Text>
-      </View>
-      <View style={[S.list, { paddingVertical: 14, gap: 12 }]}>
-        {list.map(([id, r]) => {
-          const name = savedName(r.title ?? r.name);
-          const [say, color] = !r.sent ? ['ما انرسل بعد', C.sub] : ANSWER[r.status]();
-          return (
-            <View key={id} style={[S.row, { gap: 12 }]}>
-              <Text style={[S.text, { flex: 1 }]}>{name}</Text>
-              <Text style={[S.sub, { color, fontWeight: '600' }]}>{say}</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel={r.status === 'wait' ? `اسحب بلاغ ${name}` : `شيل ${name} من القائمة`} hitSlop={10} onPress={() => undoClosed(id)}>
-                <Text style={{ color: C.sub, fontSize: 18, fontWeight: '700' }}>✕</Text>
-              </Pressable>
-            </View>
-          );
-        })}
-      </View>
-    </>
-  );
-}
-
-/** رد الدعم بكلمة. دوال عشان اللون يتبع الوضع الداكن */
-const ANSWER: Record<ReportStatus, () => [string, string]> = {
-  wait: () => ['عند الدعم', C.warn],
-  closed: () => ['مقفل، انشال', C.brand],
-  open: () => ['فاتح، باقي', C.brand],
-};
 
 /** «الغرض ← المحل» اللي اختاره المستخدم بنفسه في المحرر (`src/core/learned.ts`). ما يبان إلا لو فيه شي */
 function Preferences() {

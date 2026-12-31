@@ -68,6 +68,15 @@ export function LinkBtn({ title, onPress }: { title: string; onPress: () => void
   );
 }
 
+/** الحذف كلام أحمر هادي مو زر أحمر كبير: ما يستخدمه إلا نادر، وله تأكيد */
+export function DangerLink({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [{ alignSelf: 'center', padding: 8 }, pressed && { opacity: 0.6 }]}>
+      <Text style={{ color: C.bad, fontSize: 15, fontWeight: '700', writingDirection: 'rtl' }}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
@@ -216,11 +225,11 @@ export function Fold({ title, start = false, children }: { title: string; start?
 }
 
 /** سطر يفتح شاشة ثانية */
-export function OpenRow({ title, onPress }: { title: string; onPress: () => void }) {
+export function OpenRow({ title, say = 'افتح', onPress }: { title: string; say?: string; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [S.row, { justifyContent: 'space-between' }, pressed && { opacity: 0.6 }]}>
       <Text style={S.text}>{title}</Text>
-      <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>افتح</Text>
+      <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>{say}</Text>
     </Pressable>
   );
 }
