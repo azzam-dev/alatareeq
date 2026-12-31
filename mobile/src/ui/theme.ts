@@ -51,8 +51,18 @@ const LIGHT = {
   shade: 'rgba(43,39,53,0.35)',
   shadeBox: 'rgba(43,39,53,0.45)',
   cardShadow: '0 4px 12px rgba(43,39,53,0.18)',
-  /** لوحة الترحيب */
+  /** شاشة الدخول (`Board`): وراها `board`، والشارع واللوحة اللي ينصب فيها `road`، والكلام فوقه */
   board: '#65588A',
+  road: '#FFFFFF',
+  onRoad: '#2B2735',
+  onRoadSub: '#675F73',
+  onRoadLink: '#65588A',
+  go: '#65588A',
+  goText: '#FFFFFF',
+  /** زر Google: ألوانه من دليل Google، ما تتغير مع الهوية */
+  google: '#FFFFFF',
+  googleLine: '#747775',
+  googleText: '#1F1F1F',
   /** شفافية الزر المقفل */
   off: 0.45,
 };
@@ -94,7 +104,16 @@ const DARK: typeof LIGHT = {
   shade: 'rgba(8,6,12,0.6)',
   shadeBox: 'rgba(8,6,12,0.65)',
   cardShadow: '0 4px 16px rgba(0,0,0,0.5)',
-  board: '#4F4377',
+  board: '#1D1A1F',
+  road: '#5A4D82',
+  onRoad: '#FAF7F5',
+  onRoadSub: '#E9E4F2',
+  onRoadLink: '#FFFFFF',
+  go: '#FFFFFF',
+  goText: '#463B68',
+  google: '#131314',
+  googleLine: '#8E918F',
+  googleText: '#E3E3E3',
   off: 0.6,
 };
 

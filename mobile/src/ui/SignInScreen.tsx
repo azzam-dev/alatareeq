@@ -1,23 +1,23 @@
 import { StatusBar } from 'expo-status-bar';
 import { useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
+import { Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { openLink, PRIVACY_URL, TERMS_URL } from '../links';
 import { account, useAccount } from '../services/account';
 import { useBack } from '../services/back';
 import { BY_EMAIL, BY_GOOGLE, MUST_SIGN_IN } from '../services/signInWays';
 import { useStore } from '../state/store';
-import { board, Board, Go, Later, Pitch } from './Board';
+import { Board, Later, SAY } from './Board';
 import { Btn, LinkBtn, ScreenHeader, useCalm } from './parts';
+import { Logo } from './Road';
 import { Text, TextInput } from './Text';
 import { C, isDark, ROW, S, sheet } from './theme';
 
-const GOOGLE = 'سجّل بحساب Google';
-const EMAIL = 'سجّل بالإيميل';
+const EMAIL = 'ادخل بالإيميل';
 
 /**
- * أول شاشة في التطبيق (صاحب المشروع ٣١ ديسمبر: «ابيه يكون على شكل برنامج من تسجيل دخول وغيره»، ثم «خلى التسجيل اجباري، واللي بدون حساب فقط يشوف»).
- * خطوة وحدة قدامه: الطرق، ثم إيميله، ثم الرمز. زر Google تبيه Google بشعارها الرسمي من ملفها (`branding-guidelines`)، ينضاف قبل الموقع الرسمي.
+ * أول شاشة في التطبيق (صاحب المشروع ٣١ ديسمبر: «ابيه يكون على شكل برنامج من تسجيل دخول وغيره»، ثم «خلى التسجيل اجباري، واللي بدون حساب فقط يشوف»،
+ * و١ يناير: «شاشة دخول محترمه بها اللوقو»). شكلها في `Board`. خطوة وحدة قدامه: الطرق، ثم إيميله، ثم الرمز.
  */
 export function SignInScreen() {
   const { busy, problem, mail } = useAccount();
@@ -34,19 +34,28 @@ export function SignInScreen() {
   if (step === 'code') return <CodeStep email={email.trim()} onBack={() => setStep('mail')} />;
   return (
     <Board
+      title="عالطريق"
+      say={mine && !problem ? 'أغراضك باقية. ادخل وتلقاها في حسابك.' : SAY}
       foot={
         <>
-          {problem && <Text style={styles.problem} accessibilityRole="alert">{problem}</Text>}
-          {BY_GOOGLE && <Go title={going ? 'لحظة…' : GOOGLE} busy={going} onPress={calm(account.google)} />}
-          {BY_EMAIL && <Go title={EMAIL} plain={BY_GOOGLE} busy={going} onPress={calm(() => setStep('mail'))} />}
-          <Later title={MUST_SIGN_IN ? 'بشوفه بدون حساب' : 'دخول بدون حساب'} onPress={calm(account.withoutAccount)} />
-          <Agree color={C.on} />
+          {problem && <Text style={[styles.problem, { color: C.onRoad }]} accessibilityRole="alert">{problem}</Text>}
+          {BY_GOOGLE && <GoogleBtn busy={going} onPress={calm(account.google)} />}
+          {BY_EMAIL && <Later title={EMAIL} onPress={calm(() => setStep('mail'))} />}
+          <Later title={MUST_SIGN_IN ? 'تصفّح بدون حساب' : 'دخول بدون حساب'} onPress={calm(account.withoutAccount)} />
         </>
       }
-    >
-      <Pitch />
-      {mine && !problem && <Text style={[board.say, { color: C.sand }]}>أغراضك باقية. سجّل وتلقاها في حسابك.</Text>}
-    </Board>
+      legal={<Agree color={C.onRoadSub} />}
+    />
+  );
+}
+
+/** ألوانه وشعاره من دليل Google (`branding-guidelines`): الحرف بألوانه، على أبيض أو أسود بس */
+function GoogleBtn({ busy, onPress }: { busy: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => [styles.google, (pressed || busy) && { opacity: 0.8 }]}>
+      <Image source={require('../../assets/google-g.png')} style={{ width: 20, height: 20 }} alt="" />
+      <Text style={styles.googleText}>{busy ? 'لحظة…' : 'ادخل بحساب Google'}</Text>
+    </Pressable>
   );
 }
 
@@ -59,11 +68,12 @@ export function JoinSheet({ onClose }: { onClose: () => void }) {
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="إغلاق" />
       <View style={styles.sheet} accessibilityViewIsModal>
-        <View style={{ gap: 4, marginBottom: 8 }}>
-          <Text style={[S.h2, { fontSize: 21, lineHeight: 30, textAlign: 'center' }]}>سجّل عشان تضيف أغراضك</Text>
+        <View style={{ alignItems: 'center', gap: 4, marginBottom: 8 }}>
+          <Logo size={60} />
+          <Text style={[S.h2, { fontSize: 21, lineHeight: 30, textAlign: 'center', marginTop: 10 }]}>ادخل عشان تضيف أغراضك</Text>
           <Text style={[S.sub, { textAlign: 'center' }]}>وتلقاها في أي جوال تدخل منه.</Text>
         </View>
-        {BY_GOOGLE && <Btn title={busy === 'in' ? 'لحظة…' : GOOGLE} kind="primary" onPress={calm(account.google)} />}
+        {BY_GOOGLE && <GoogleBtn busy={busy === 'in'} onPress={calm(account.google)} />}
         {BY_EMAIL && <Btn title={EMAIL} kind={BY_GOOGLE ? 'normal' : 'primary'} onPress={calm(() => account.openSignIn(true))} />}
         <Btn title="مو الحين" kind="ghost" onPress={calm(onClose)} />
         <Agree color={C.sub} />
@@ -81,7 +91,7 @@ function Agree({ color }: { color: string }) {
   );
   return (
     <View style={styles.legal}>
-      <Text style={small}>بتسجيلك توافق على</Text>
+      <Text style={small}>بدخولك توافق على</Text>
       {link('القوانين', TERMS_URL)}
       <Text style={small}>و</Text>
       {link('سياسة الخصوصية', PRIVACY_URL)}
@@ -176,10 +186,13 @@ function Step({ title, onBack, foot, children }: { title: string; onBack: () => 
 
 const styles = sheet(() => ({
   problem: { color: C.on, fontSize: 16, lineHeight: 26, fontWeight: '600', textAlign: 'center', writingDirection: 'rtl', marginBottom: 10 },
+  google: { flexDirection: ROW, gap: 12, minHeight: 54, borderRadius: 14, borderWidth: 1, backgroundColor: C.google, borderColor: C.googleLine, alignItems: 'center', justifyContent: 'center' },
+  googleText: { color: C.googleText, fontSize: 17, fontWeight: '600' },
   legal: { flexDirection: ROW, flexWrap: 'wrap', justifyContent: 'center', gap: 4, marginTop: 10 },
   small: { fontSize: 13, lineHeight: 22, writingDirection: 'rtl' },
   backdrop: { flex: 1, backgroundColor: C.shade },
-  sheet: { backgroundColor: C.sheet, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 28, gap: 10 },
+  // على الكمبيوتر ما تتمدد
+  sheet: { width: '100%', maxWidth: 480, alignSelf: 'center', backgroundColor: C.sheet, borderTopLeftRadius: 22, borderTopRightRadius: 22, paddingHorizontal: 16, paddingTop: 24, paddingBottom: 28, gap: 10 },
   email: { fontSize: 18, minHeight: 54, writingDirection: 'ltr' },
   boxes: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   box: { width: 48, height: 58, borderRadius: 12, borderWidth: 1, borderColor: C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' },

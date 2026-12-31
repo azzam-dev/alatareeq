@@ -5,7 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useBack } from '../services/back';
 import { LOCKED_ALERTS } from '../services/driveLocation';
 import { AlertCard } from './AlertCard';
-import { board, Board, Go, Later } from './Board';
+import { Board, Go, Later } from './Board';
 import { Icon } from './Icon';
 import { Btn } from './parts';
 import { Text } from './Text';
@@ -14,10 +14,7 @@ import { C, isDark, ROW, S, sheet } from './theme';
 /** أول مرة يدخل (صاحب المشروع ٣١ ديسمبر: «تور بسيط يشرح له الاساسيات، كخيار اول مره ان كانه يبيه او لا»). بعدها من الإعدادات */
 export function TourAsk({ onYes, onNo }: { onYes: () => void; onNo: () => void }) {
   return (
-    <Board foot={<><Go title="ورّني" onPress={onYes} /><Later title="لا، ابدأ على طول" onPress={onNo} /></>}>
-      <Text style={board.head}>تبي جولة سريعة؟</Text>
-      <Text style={board.say}>أربع خطوات قصيرة توريك كيف تستخدمه.</Text>
-    </Board>
+    <Board title="تبي جولة سريعة؟" say="أربع خطوات قصيرة توريك كيف تستخدمه." foot={<><Go title="ورّني" onPress={onYes} /><Later title="لا، ابدأ على طول" onPress={onNo} /></>} />
   );
 }
 

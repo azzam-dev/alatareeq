@@ -1,85 +1,87 @@
 import { StatusBar } from 'expo-status-bar';
-import type { ReactNode } from 'react';
-import { Pressable, ScrollView, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useState, type ReactNode } from 'react';
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Road } from './Road';
 import { Text } from './Text';
-import { C, ROW, sheet } from './theme';
+import { C, sheet } from './theme';
 
-/** لوحة الطريق اللي يفتح عليها التطبيق: شاشة الدخول (`SignInScreen`) والترحيب (`Onboarding`) */
-export function Board({ onBack, foot, children }: { onBack?: () => void; foot: ReactNode; children: ReactNode }) {
+/** كمبيوتر أو جوال بالعرض: الشارع نص الشاشة والكلام جنبه، بدل ما يتمدد */
+const isWide = (w: number, h: number) => w >= 640 && w > h;
+export const SAY = 'يذكّرك بأغراضك وأنت تسوق';
+
+/**
+ * اللي يفتح عليها التطبيق: الدخول (`SignInScreen`) والصلاحيات (`Onboarding`) وسؤال الجولة. الشعار هو الشاشة: شارعه ينزل من فوق ويصير هو اللوحة
+ * اللي فيها الكلام (اختيار صاحب المشروع ١ يناير ٢٠٢٧: «المدموج احلى»، بدل لوحة «خبز ٤٠٠ م»: «ماهي شاشة برنامج محترم ليه حاط خبز»).
+ */
+export function Board({ title, say, onBack, foot, legal, children }: { title: string; say?: string; onBack?: () => void; foot: ReactNode; legal?: ReactNode; children?: ReactNode }) {
+  const win = useWindowDimensions();
+  const inset = useSafeAreaInsets();
+  const wide = isWide(win.width, win.height);
+  // أول رسمة تقدير، ثم المكان نفسه بالضبط
+  const [art, setArt] = useState<{ width: number; height: number } | null>(null);
+  const { width, height } = art ?? (wide ? { width: win.width * 0.57, height: win.height } : { width: win.width, height: Math.max(150, win.height - 316) });
+  const words = (
+    <View style={[board.panel, wide ? board.panelWide : { paddingBottom: 24 + inset.bottom }]}>
+      <View style={board.form}>
+        <Text style={[board.title, wide && { fontSize: 46, lineHeight: 68 }]} accessibilityRole="header">{title}</Text>
+        {say && <Text style={board.say}>{say}</Text>}
+        {children}
+        <View style={{ marginTop: 22 }}>{foot}</View>
+      </View>
+      {legal}
+    </View>
+  );
+  const picture = (
+    <View style={wide ? { flex: 1.35 } : board.art} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setArt({ width: w, height: h }); }}>
+      {wide
+        ? <Road width={width} height={height} scale={Math.min(width / 380, height / 414)} color={C.road} />
+        : <Road width={width} height={height} scale={Math.min(width / 424, height / 460)} mid={height * 0.475} color={C.road} join={C.board} />}
+      {onBack && (
+        <Pressable accessibilityRole="button" onPress={onBack} hitSlop={14} style={[board.back, { top: inset.top + 18 }]}><Text style={board.backText}>رجوع</Text></Pressable>
+      )}
+    </View>
+  );
   return (
-    <SafeAreaView style={board.page}>
+    <View style={[board.page, wide && { flexDirection: 'row' }]}>
       <StatusBar style="light" />
-      <View style={board.frame}>
-        <View style={board.top}>
-          <Text style={board.name}>عالطريق</Text>
-          {onBack && (
-            <Pressable accessibilityRole="button" onPress={onBack} hitSlop={14}><Text style={board.name}>رجوع</Text></Pressable>
-          )}
-        </View>
-        <ScrollView contentContainerStyle={board.body}>{children}</ScrollView>
-        {foot}
-      </View>
-    </SafeAreaView>
+      {wide ? <>{picture}<ScrollView style={board.side} contentContainerStyle={{ flexGrow: 1 }}>{words}</ScrollView></> : <ScrollView contentContainerStyle={{ flexGrow: 1 }} bounces={false}>{picture}{words}</ScrollView>}
+    </View>
   );
 }
 
-/** أغراضك على لوحة طريق: الاسم يمين والمسافة يسار، مثل لوحات المدن */
-const SIGN: [string, string][] = [['خبز', '400 م'], ['بنادول', '1.2 كم'], ['بنزين', '3 كم']];
-
-/** الفكرة كلها: ثلاث أغراض بمسافاتها، وجملة */
-export function Pitch() {
+export function Go({ title, onPress, busy }: { title: string; onPress: () => void; busy?: boolean }) {
   return (
-    <>
-      <View style={{ gap: 6 }}>
-        {SIGN.map(([item, far]) => (
-          <View key={item} style={board.line}>
-            <Text style={board.item}>{item}</Text>
-            <Text style={[board.item, { color: C.sand }]}>{far}</Text>
-          </View>
-        ))}
-      </View>
-      <View style={board.rule} />
-      <Text style={board.say}>اكتب أغراضك وانساها. وأنت تسوق، إذا قرّبت من محلها قلنا لك.</Text>
-    </>
-  );
-}
-
-/** `plain`: إطار بس، للخيار الثاني تحت الأول */
-export function Go({ title, onPress, busy, plain }: { title: string; onPress: () => void; busy?: boolean; plain?: boolean }) {
-  return (
-    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => [board.go, plain && board.goPlain, (pressed || busy) && { opacity: 0.8 }]}>
-      <Text style={[board.goText, plain && { color: C.on }]}>{title}</Text>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => [board.go, (pressed || busy) && { opacity: 0.8 }]}>
+      <Text style={board.goText}>{title}</Text>
     </Pressable>
   );
 }
 
 export function Later({ title, onPress }: { title: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [board.later, pressed && { opacity: 0.6 }]}>
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [board.later, pressed && { opacity: 0.6 }]}>
       <Text style={board.laterText}>{title}</Text>
     </Pressable>
   );
 }
 
-const rtl = { textAlign: 'right', writingDirection: 'rtl', color: C.on } as const;
+const rtl = { textAlign: 'right', writingDirection: 'rtl' } as const;
 
 export const board = sheet(() => ({
   page: { flex: 1, backgroundColor: C.board },
-  // الإطار الأبيض اللي داخل اللوحة
-  frame: { flex: 1, margin: 10, padding: 20, borderWidth: 3, borderColor: C.on, borderRadius: 22 },
-  top: { flexDirection: ROW, justifyContent: 'space-between', alignItems: 'center' },
-  name: { ...rtl, fontSize: 17, fontWeight: '600', lineHeight: 26 },
-  body: { flexGrow: 1, justifyContent: 'center', gap: 8, paddingVertical: 20 },
-  line: { flexDirection: ROW, justifyContent: 'space-between', alignItems: 'baseline' },
-  item: { ...rtl, fontSize: 44, fontWeight: '700', lineHeight: 66 },
-  rule: { height: 2, backgroundColor: C.on, opacity: 0.35, marginVertical: 14 },
-  head: { ...rtl, fontSize: 32, fontWeight: '700', lineHeight: 48 },
-  strong: { ...rtl, fontSize: 22, fontWeight: '700', lineHeight: 34 },
-  say: { ...rtl, fontSize: 18, lineHeight: 30 },
-  go: { minHeight: 54, borderRadius: 10, backgroundColor: C.on, alignItems: 'center', justifyContent: 'center' },
-  goPlain: { backgroundColor: 'transparent', borderWidth: 2, borderColor: C.on, marginTop: 10 },
-  goText: { color: C.board, fontSize: 18, fontWeight: '700' },
-  later: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginBottom: -8 },
-  laterText: { color: C.on, fontSize: 16, fontWeight: '600' },
+  art: { flexGrow: 1, minHeight: 150 },
+  back: { position: 'absolute', right: 22 },
+  backText: { color: C.on, fontSize: 17, fontWeight: '600', lineHeight: 26 },
+  panel: { backgroundColor: C.road, paddingHorizontal: 24, paddingTop: 14 },
+  side: { flex: 1, backgroundColor: C.road },
+  panelWide: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingVertical: 32 },
+  form: { width: '100%', maxWidth: 400, alignSelf: 'center' },
+  title: { ...rtl, color: C.onRoad, fontSize: 34, fontWeight: '700', lineHeight: 52 },
+  strong: { ...rtl, color: C.onRoad, fontSize: 18, fontWeight: '700', lineHeight: 28, marginTop: 14 },
+  say: { ...rtl, color: C.onRoadSub, fontSize: 17, lineHeight: 28 },
+  go: { minHeight: 54, borderRadius: 14, backgroundColor: C.go, alignItems: 'center', justifyContent: 'center' },
+  goText: { color: C.goText, fontSize: 17, fontWeight: '700' },
+  later: { minHeight: 52, alignItems: 'center', justifyContent: 'center' },
+  laterText: { color: C.onRoadLink, fontSize: 16, fontWeight: '600' },
 }));
