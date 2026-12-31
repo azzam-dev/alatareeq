@@ -85,7 +85,7 @@ timeout شيك الحالة بـ `get_project`. أماكن Google في جدول 
 (ما فيه Supabase CLI على الجهاز؛ النشر من أداة Supabase). ملفات الترحيل في `supabase/migrations/` نسخة من اللي انطبق، مو تُطبّق لحالها.
 
 **الموقع (Vercel):** نسخة الجوال نفسها تنبني كموقع من GitHub: كل push على `main` يحدّث الموقع الرسمي، وأي فرع ثاني له رابط معاينة
-(`tajriba`: https://alatareeq-948m-git-tajriba-me-5abe.vercel.app). حالة البناء والرابط: `gh api repos/azzam-dev/alatareeq/commits/<sha>/statuses`
+(`tajriba`: https://ala-tareeq-tajriba.vercel.app، و`main`: https://ala-tareeq.vercel.app). حالة البناء والرابط: `gh api repos/azzam-dev/alatareeq/commits/<sha>/statuses`
 (أداة Vercel هنا ما تشوف المشروع). الإعدادات في `mobile/vercel.json`، ومتغيرات
 Supabase العامة في `mobile/.env.production` (داخل git عمدًا، **لا تحط فيه مفتاح سري**). مشروع Vercel لازم Root Directory = `mobile` مع
 «Include files outside the root directory»، وإلا يبني الويب القديم أو يفشل على `../src/core`. تجربة البناء محليًا: `npx expo export -p web` داخل `mobile/`.

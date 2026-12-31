@@ -1,3 +1,4 @@
+import { settled } from './back';
 import { BY_GOOGLE, GOOGLE_CLIENT } from './signInWays';
 
 /**
@@ -28,6 +29,7 @@ export async function goToGoogle(): Promise<void> {
     client_id: GOOGLE_CLIENT, redirect_uri: back(), response_type: 'id_token', scope: 'openid email',
     state: started.state, nonce: await fingerprint(started.nonce), prompt: 'select_account', hl: 'ar',
   });
+  await settled();
   window.location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`);
 }
 

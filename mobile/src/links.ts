@@ -1,7 +1,7 @@
 import { Linking, Platform } from 'react-native';
 
 /** صفحات الموقع الرسمي اللي يطلبها الآب ستور. نفس العنوان في صفحة التطبيق هناك (`store/app-store.md`) */
-const page = (file: string) => (Platform.OS === 'web' ? file : `https://alatareeq-948m.vercel.app${file}`);
+const page = (file: string) => (Platform.OS === 'web' ? file : `https://ala-tareeq.vercel.app${file}`);
 export const PRIVACY_URL = page('/privacy.html');
 export const TERMS_URL = page('/terms.html');
 /** شروط Google تطلب رابطين: شروط خرائطه وسياسته (3.2.2). ورخصة OpenStreetMap تطلب رابطها */

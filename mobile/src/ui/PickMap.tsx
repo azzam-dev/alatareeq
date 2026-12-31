@@ -26,7 +26,7 @@ export function PickMap({ data, fitKey, onEvent }: PickMapProps) {
 
   return (
     <WebView
-      ref={ref} originWhitelist={['*']} source={{ html, baseUrl: 'https://alatareeq-948m.vercel.app/' }}
+      ref={ref} originWhitelist={['*']} source={{ html, baseUrl: 'https://ala-tareeq.vercel.app/' }}
       onLoadEnd={() => setReady(true)}
       onMessage={(e) => { try { onEvent(JSON.parse(e.nativeEvent.data) as PickMapEvent); } catch { /* تجاهل */ } }}
       style={[{ flex: 1 }, mapBack()]}

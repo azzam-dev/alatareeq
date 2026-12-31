@@ -66,6 +66,11 @@ if (on) {
   if (depth) later();
 }
 
+/** قبل ما نطلع لموقع ثاني من نافذة تقفل: رجوعنا في السجل يلغي الطلعة، فننتظره يخلص */
+export async function settled(): Promise<void> {
+  do await new Promise((r) => setTimeout(r, SETTLE_MS * 2)); while (timer || moving);
+}
+
 /** `open`: فيه شي مفتوح يقفله الرجوع بـ`close` */
 export function useBack(close: () => void, open = true) {
   const fn = useRef(close);
