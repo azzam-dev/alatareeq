@@ -154,7 +154,7 @@ function Root() {
         {screen === 'settings' && (
           <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
-        {screen === 'support' && <SupportScreen onBack={() => setScreen(supportFrom)} />}
+        {screen === 'support' && <SupportScreen chat={supportFrom === 'notes'} onBack={() => setScreen(supportFrom)} />}
         {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
         {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
         {learnNotice ? (
@@ -191,20 +191,23 @@ function Root() {
         </View>
       )}
 
-      <SafeAreaView edges={['bottom']} style={styles.bar}>
-        <View style={{ flexDirection: ROW, alignItems: 'center' }}>
-          <TabButton label="مذكرة" icon="list" on={screen === 'notes'} onPress={() => openTab('notes')} />
-          <View style={styles.plusSlot}>
-            <Pressable
-              accessibilityRole="button" accessibilityLabel="أضف تذكير" onPress={() => setAdding(true)}
-              style={({ pressed }) => [styles.plus, pressed && { transform: [{ scale: 0.94 }] }]}
-            >
-              <Icon name="plus" size={26} color={C.on} />
-            </Pressable>
+      {/* «الدعم» بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
+      {screen === 'support' ? <SafeAreaView edges={['bottom']} /> : (
+        <SafeAreaView edges={['bottom']} style={styles.bar}>
+          <View style={{ flexDirection: ROW, alignItems: 'center' }}>
+            <TabButton label="مذكرة" icon="list" on={screen === 'notes'} onPress={() => openTab('notes')} />
+            <View style={styles.plusSlot}>
+              <Pressable
+                accessibilityRole="button" accessibilityLabel="أضف تذكير" onPress={() => setAdding(true)}
+                style={({ pressed }) => [styles.plus, pressed && { transform: [{ scale: 0.94 }] }]}
+              >
+                <Icon name="plus" size={26} color={C.on} />
+              </Pressable>
+            </View>
+            <TabButton label="تمت" icon="check" on={screen === 'done'} onPress={() => openTab('done')} />
           </View>
-          <TabButton label="تمت" icon="check" on={screen === 'done'} onPress={() => openTab('done')} />
-        </View>
-      </SafeAreaView>
+        </SafeAreaView>
+      )}
 
       {adding && (
         <AddSheet

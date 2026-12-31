@@ -17,9 +17,16 @@ const SAVED = 'alatareeq:support:mine';
 const DROP = 'alatareeq:support:drop';
 const REFRESH_MS = 10 * 60_000;
 
-interface Mine { key: string | null; tickets: Ticket[]; seen: Record<string, number> }
+interface Mine {
+  key: string | null;
+  tickets: Ticket[];
+  seen: Record<string, number>;
+  /** كم ساعة السيرفر قدّام ساعة الجوال: وقت الرسايل من السيرفر، وساعة الجوال ممكن غلط، فيتلخبط ترتيب المحادثة */
+  skew: number;
+}
 
-let mine: Mine = { key: null, tickets: [], seen: {} };
+const NONE: Mine = { key: null, tickets: [], seen: {}, skew: 0 };
+let mine = NONE;
 let askedAt = 0;
 const listeners = new Set<() => void>();
 
@@ -62,7 +69,7 @@ export interface Outgoing { id: string; ticket?: string; kind: TicketKind; body:
 export const outgoing = (kind: TicketKind, ticket?: string): Outgoing => ({ id: uuid(), kind, ticket, body: '' });
 
 /** يرجّع رقم المحادثة، أو `problem` يقول له وش صار */
-export async function sendSupport(m: Outgoing): Promise<{ ticket: string } | { problem: string }> {
+export async function sendSupport(m: Outgoing): Promise<{ ticket: string } | { problem: string; /** ما تنفع إعادتها بنفس الرقم */ gone?: boolean }> {
   if (!mine.key) {
     const got = await call({ action: 'key' });
     if (typeof got?.json.key !== 'string') return { problem: OFFLINE };
@@ -70,9 +77,12 @@ export async function sendSupport(m: Outgoing): Promise<{ ticket: string } | { p
   }
   const r = await call({ action: 'send', key: mine.key, id: m.id, ticket: m.ticket, kind: m.kind, body: m.body, about: m.kind === 'problem' ? about() : undefined });
   if (r?.status === 429) return { problem: 'رسايل كثيرة اليوم. جرّب بكرة.' };
-  if (r?.status === 404) return { problem: 'هالمحادثة انحذفت. اكتب وحدة جديدة.' };
+  if (r?.status === 404) { await askSupport(0); return { problem: 'المحادثة الأولى انحذفت. أرسلها مرة ثانية.', gone: true }; }
   if (r?.status !== 200 || typeof r.json.ticket !== 'string') return { problem: OFFLINE };
+  const sentAt = Date.now();
   await askSupport(0);
+  const now = mine.tickets.find((t) => t.id === r.json.ticket)?.messages.reduce((n, x) => (x.support ? n : Math.max(n, x.at)), 0);
+  if (now) set({ skew: now - sentAt });
   return { ticket: r.json.ticket };
 }
 
@@ -93,18 +103,17 @@ function about(): string {
   }
 }
 
-/** شاف ردود هالمحادثة */
-export function seeTicket(id: string) {
-  const t = mine.tickets.find((x) => x.id === id);
-  if (t && isNew(t, mine.seen)) set({ seen: { ...mine.seen, [id]: lastAnswer(t) } });
+/** شاف كل الردود: كلها بمحادثة وحدة */
+export function seeAll() {
+  const fresh = mine.tickets.filter((t) => isNew(t, mine.seen));
+  if (fresh.length) set({ seen: { ...mine.seen, ...Object.fromEntries(fresh.map((t) => [t.id, lastAnswer(t)])) } });
 }
 
-/** `false`: ما وصلنا السيرفر، فتبقى */
-export async function dropTicket(id: string): Promise<boolean> {
-  const r = await call({ action: 'drop', key: mine.key, ticket: id });
+/** كل رسايله وردودها، من هنا ومن السيرفر. `false`: ما وصلنا السيرفر، فتبقى */
+export async function dropAll(): Promise<boolean> {
+  const r = await call({ action: 'drop', key: mine.key });
   if (r?.status !== 200) return false;
-  const { [id]: _gone, ...seen } = mine.seen;
-  set({ tickets: mine.tickets.filter((t) => t.id !== id), seen });
+  set({ tickets: [], seen: {} });
   return true;
 }
 
@@ -123,7 +132,7 @@ async function dropOld() {
 /** «احذف كل بياناتي»: من الجوال على طول، ومن السيرفر الحين أو أول ما يرجع النت */
 export function forgetSupport() {
   const { key } = mine;
-  mine = { key: null, tickets: [], seen: {} };
+  mine = NONE;
   listeners.forEach((l) => l());
   void (async () => {
     await AsyncStorage.removeItem(SAVED).catch(() => undefined);
@@ -137,14 +146,14 @@ export function forgetSupport() {
 void (async () => {
   try {
     const s = JSON.parse((await AsyncStorage.getItem(SAVED)) ?? 'null') as Partial<Mine> | null;
-    if (s && !mine.key) set({ key: s.key ?? null, tickets: readTickets(s.tickets), seen: s.seen ?? {} }, false);
+    if (s && !mine.key) set({ key: s.key ?? null, tickets: readTickets(s.tickets), seen: s.seen ?? {}, skew: Number(s.skew) || 0 }, false);
   } catch { /* خربان: نبدأ فاضي */ }
   void askSupport();
   void dropOld();
 })();
 AppState.addEventListener('change', (st) => { if (st === 'active') void askSupport(); });
 
-export interface SupportState { tickets: Ticket[]; seen: Record<string, number> }
+export type SupportState = Pick<Mine, 'tickets' | 'seen' | 'skew'>;
 
 export function useSupport(): SupportState {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => mine);
