@@ -1,44 +1,107 @@
 /* صفحة الدعم. نفس ألوان `mobile/src/ui/theme.ts` */
-:root { color-scheme: light dark; --bg: #F6F3F1; --card: #FFFEFD; --ink: #2B2735; --sub: #675F73; --line: #DDD5D9; --soft: #EDE8EB; --on: #FFFEFD; --brand: #65588A; --fill: #65588A; --bad: #AE3B36; }
-@media (prefers-color-scheme: dark) { :root { --bg: #1D1A1F; --card: #29252D; --ink: #FAF7F5; --sub: #D4CDD7; --line: #4A4350; --soft: #29252D; --on: #484055; --brand: #D3C8F2; --fill: #675A8F; --bad: #FCC3BC; } }
+:root { color-scheme: light dark; --bg: #F6F3F1; --card: #FFFEFD; --ink: #2B2735; --sub: #675F73; --line: #DDD5D9; --soft: #EDE8EB; --on: #FFFEFD; --brand: #65588A; --fill: #65588A; --bad: #AE3B36; --red: #AE3B36; --tint: #ECE7F2; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1D1A1F; --card: #29252D; --ink: #FAF7F5; --sub: #D4CDD7; --line: #4A4350; --soft: #29252D; --on: #484055; --brand: #D3C8F2; --fill: #675A8F; --bad: #FCC3BC; --red: #B03F3A; --tint: #363044; } }
 @font-face { font-family: Plex; font-weight: 400; src: url(/fonts/plex-400.ttf); font-display: swap; }
 @font-face { font-family: Plex; font-weight: 700; src: url(/fonts/plex-700.ttf); font-display: swap; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Plex, -apple-system, system-ui, Tahoma, sans-serif; }
 main { max-width: 460px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
-h1 { font-size: 26px; line-height: 1.45; margin: 0; min-width: 0; overflow-wrap: break-word; }
-p { margin: 4px 0 0; }
+h1 { font-size: 24px; line-height: 1.45; margin: 0; }
+h2 { font-size: 22px; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+p { margin: 0; }
 .sub { color: var(--sub); font-size: 14px; }
-.bad { color: var(--bad); font-size: 14px; min-height: 22px; margin-top: 12px; }
-.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.bad { color: var(--bad); font-size: 14px; }
+form .bad { min-height: 22px; margin-top: 12px; }
 label { display: block; margin-top: 16px; color: var(--sub); font-size: 14px; }
 input, textarea { display: block; width: 100%; margin-top: 6px; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink); font: inherit; }
 input { direction: ltr; text-align: right; }
-textarea { margin-top: 16px; resize: vertical; }
 input.code { letter-spacing: 4px; }
 button { font: inherit; color: var(--ink); background: none; border: 0; padding: 0; cursor: pointer; }
 button:disabled { opacity: .5; cursor: default; }
 :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.btn { flex: 1; width: 100%; min-height: 48px; margin-top: 16px; border: 1.5px solid var(--line); border-radius: 10px; font-weight: 700; }
+.btn { width: 100%; min-height: 50px; border: 1.5px solid var(--line); border-radius: 12px; background: var(--card); font-weight: 700; }
+form .btn { margin-top: 16px; }
 .main { background: var(--fill); border-color: var(--fill); color: #fff; }
-.row > .link, .row > .row { flex: none; }
-.link { color: var(--brand); font-size: 14px; font-weight: 700; padding: 8px 0; text-decoration: none; }
-.seg { display: flex; gap: 3px; margin: 14px 0 16px; padding: 3px; border-radius: 10px; background: var(--soft); }
-.seg button { flex: 1; padding: 8px 0; border-radius: 8px; color: var(--sub); font-size: 15px; }
-.seg [aria-pressed=true] { background: var(--on); color: var(--ink); font-weight: 700; }
-/* تحت `seg`: خانات أهدى */
-.tabs { display: flex; gap: 20px; }
-.tabs button { padding: 4px 0; color: var(--sub); font-size: 15px; border-bottom: 2px solid transparent; }
-.tabs [aria-pressed=true] { color: var(--ink); font-weight: 700; border-color: var(--brand); }
-.what { min-width: 0; flex: 1; }
-.one { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.mine { color: var(--brand); font-weight: 700; }
-.list { margin: 14px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
-.list > li { padding: 13px 0; border-bottom: 1px solid var(--line); }
-.item { width: 100%; text-align: right; }
-.note { overflow-wrap: break-word; white-space: pre-wrap; }
-.empty { margin-top: 24px; font-size: 20px; font-weight: 700; }
-.later { display: block; margin: 6px auto 0; }
-.back { font-size: 24px; line-height: 1; padding: 6px 0 6px 10px; }
+.red { background: var(--red); border-color: var(--red); color: #fff; }
+.link { color: var(--brand); font-weight: 700; text-decoration: none; }
+form .link { padding: 8px 0; font-size: 14px; }
+.quiet { color: var(--sub); font-size: 15px; padding: 8px 0; }
 .qr { display: block; width: 200px; height: 200px; margin: 16px auto 0; padding: 10px; border-radius: 10px; background: #fff; }
 .key { margin-top: 10px; direction: ltr; text-align: center; overflow-wrap: anywhere; user-select: all; }
+.empty { margin: 40px 0; text-align: center; color: var(--sub); font-size: 17px; }
+
+/* القوائم: صفوف بإطار واحد وخط بينها */
+.panel { border: 1px solid var(--line); border-radius: 14px; background: var(--card); overflow: hidden; }
+.panel > * + * { border-top: 1px solid var(--line); }
+.line { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 70px; padding: 10px 18px; text-align: right; }
+.line::after { content: ''; flex: none; width: 9px; height: 9px; border: solid var(--sub); border-width: 0 0 2px 2px; transform: rotate(45deg); }
+.line:focus-visible { outline-offset: -3px; }
+.what { flex: 1; min-width: 0; }
+.one { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-weight: 700; }
+.sub.one { font-weight: 400; }
+.kind { min-height: 62px; font-size: 17.5px; color: var(--sub); }
+.kind.has { color: var(--ink); font-weight: 700; }
+.n { flex: none; min-width: 24px; padding: 0 7px; border-radius: 12px; background: var(--fill); color: #fff; font-size: 13px; line-height: 24px; font-weight: 700; text-align: center; }
+nav { position: relative; }
+nav h1 { margin-bottom: 14px; }
+nav .quiet { position: absolute; top: 0; left: 0; }
+.seg { display: flex; gap: 3px; padding: 3px; border-radius: 12px; background: var(--soft); }
+.seg button { flex: 1; min-height: 38px; border-radius: 9px; color: var(--sub); font-size: 15px; }
+.seg [aria-pressed=true] { background: var(--on); color: var(--ink); font-weight: 700; }
+header { display: flex; align-items: center; gap: 12px; }
+.back { flex: none; width: 40px; height: 40px; margin-right: -8px; font-size: 24px; line-height: 1; }
+.listhead { margin-bottom: 14px; }
+.listhead .seg { margin-top: 14px; }
+
+/* الجوال: شاشة وحدة. الكمبيوتر: الأنواع ثابتة يمين */
+.shell { max-width: none; margin: 0; padding: 0; }
+.nav, section { padding: calc(18px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+section.chat, section.store { display: flex; flex-direction: column; box-sizing: border-box; min-height: 100vh; min-height: 100dvh; padding-bottom: 0; }
+.shell.home section, .shell:not(.home) .nav { display: none; }
+.chat header { position: sticky; top: 0; z-index: 1; margin: -10px -16px 0; padding: 10px 16px; background: var(--bg); }
+.said { flex: 1; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 10px 0 16px; }
+.day { align-self: center; margin: 8px 0 2px; color: var(--sub); font-size: 14px; }
+.bubble { max-width: 84%; padding: 8px 14px 6px; border: 1px solid var(--line); border-radius: 18px 18px 5px 18px; background: var(--card); }
+.bubble.me { align-self: flex-end; border-color: var(--fill); border-radius: 18px 18px 18px 5px; background: var(--fill); color: #fff; }
+.bubble p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bubble time { font-size: 12px; color: var(--sub); }
+.bubble.me time { color: #fff; opacity: .8; }
+.foot { position: sticky; bottom: 0; margin: 0 -16px; padding: 12px 14px calc(14px + env(safe-area-inset-bottom)); background: var(--bg); }
+.chat .foot { border-top: 1px solid var(--line); }
+.foot .bad:not(:empty) { margin-bottom: 8px; }
+.say { display: flex; align-items: flex-end; gap: 8px; }
+.say textarea { flex: 1; min-height: 46px; margin: 0; padding: 9px 16px; border-radius: 23px; resize: none; }
+.send { flex: none; min-width: 78px; height: 46px; padding: 0 16px; border-radius: 23px; background: var(--tint); color: var(--brand); font-weight: 700; }
+.send.ready { background: var(--fill); color: #fff; }
+.store .panel { margin-top: 14px; }
+.store .foot { margin-top: auto; }
+.fact { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 52px; padding: 10px 18px; }
+.fact .sub { flex: none; font-size: 15px; }
+.value { font-weight: 700; text-align: left; overflow-wrap: anywhere; white-space: pre-wrap; }
+.choices { display: flex; gap: 12px; text-align: center; }
+.choices > div { flex: 1; }
+.choices p { margin-top: 6px; }
+[hidden] { display: none !important; }
+
+@media (min-width: 800px) {
+  .shell { display: grid; grid-template-columns: 270px 1fr; height: 100vh; }
+  .shell .nav { display: block !important; padding: 22px 14px; border-left: 1px solid var(--line); background: var(--card); overflow-y: auto; }
+  .nav nav { display: flex; flex-direction: column; min-height: 100%; }
+  nav h1 { padding: 0 16px; }
+  nav .quiet { position: static; align-self: flex-start; margin-top: auto; padding: 8px 16px; }
+  .nav .panel { border: 0; border-radius: 0; background: none; }
+  .nav .panel > * { min-height: 50px; padding: 0 16px; border: 0; border-radius: 10px; font-size: 16px; }
+  .nav .line::after { content: none; }
+  .nav [aria-current] { background: var(--tint); color: var(--brand); font-weight: 700; }
+  .shell section { display: block !important; box-sizing: border-box; height: 100vh; min-height: 0; padding: 24px 40px; overflow-y: auto; }
+  .shell section.chat { display: flex !important; padding: 0 24px; }
+  .shell section > .panel, .listhead, .store > * { max-width: 760px; }
+  .listhead { display: flex; align-items: center; justify-content: space-between; }
+  .listhead .seg { width: 260px; margin: 0; }
+  .listhead .back { display: none; }
+  .chat header { min-height: 78px; margin: 0 -24px; padding: 0 24px; border-bottom: 1px solid var(--line); }
+  .chat h2, .store h2 { font-size: 19px; }
+  .chat .foot { margin: 0 -24px; padding: 12px 24px 16px; }
+  .store .foot { position: static; margin: 24px 0 0; padding: 0; }
+  .choices { max-width: 400px; }
+}
