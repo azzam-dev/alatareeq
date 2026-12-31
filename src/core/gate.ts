@@ -118,6 +118,9 @@ export function countAlert(trip: Trip, me: Point, place: Point, t: number): Aler
   return s;
 }
 
+/** تنبيه مستعجل من العائلة: ما ينحسب من حد المشوار، فمكانه لحاله والرد عليه ما يرجّع شي (`uncount`) */
+export const freeSpot = (me: Point, place: Point, t: number): AlertSpot => ({ me, at: t, place: { lat: place.lat, lon: place.lon }, alerts: Infinity, items: {} });
+
 /** تنبيه ما عاد ينحسب من حد المشوار. مكان طلع منه انحسب واحد، فما يرجع شي إلا مع آخر تنبيه فيه */
 function uncount(trip: Trip, spot: AlertSpot | undefined): void {
   if (spot) spot.alerts = Math.max(0, spot.alerts - 1);

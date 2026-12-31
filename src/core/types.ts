@@ -69,6 +69,25 @@ export interface Reminder {
   lastNotifiedAt?: number;
   remindOnReturn?: boolean;
   raw?: string;
+  /** غرض من مذكرة العائلة (`family.ts`). ما يدخل `reminders` ولا حساب صاحب الجوال */
+  family?: FamilyTag;
+}
+
+/** اللي ينعرف عن غرض العائلة، وبس: مين كتبه، ومين رايح له، ومين جابه وبأي يوم. بدون مكان ولا ساعة */
+export interface FamilyTag {
+  /** غايب = صاحبه طلع من العائلة */
+  by?: string;
+  /** أنا كتبته */
+  mine: boolean;
+  /** ضغط «اذهب»: `me` عليّ، و`other` مقفل على غيري */
+  held?: 'me' | 'other';
+  holder?: string;
+  /** «2026-12-31» */
+  doneOn?: string;
+  doneBy?: string;
+  doneMe?: boolean;
+  /** مستعجل لين هالوقت */
+  urgentUntil?: number;
 }
 
 export interface Place {
