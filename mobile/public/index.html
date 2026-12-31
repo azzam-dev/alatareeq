@@ -3,8 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
-    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no, viewport-fit=cover" />
     <title>%WEB_TITLE%</title>
+    <meta name="description" content="اكتب أغراضك وانساها، وننبهك لما تقرّب من محلها." />
+    <!-- ينفتح كأنه تطبيق من الشاشة الرئيسية (الإضافة: `src/services/homeScreen.ts`، وبدون نت: `sw.js`) -->
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="عالطريق" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
     <style id="expo-reset">
       /* These styles make the body full-height */
@@ -23,6 +31,13 @@
         flex: 1;
       }
     </style>
+    <style>
+      /* مثل التطبيق: بدون سحب الصفحة ولا وميض رمادي على الضغطة. الخلفية = `LIGHT.bg` في `src/ui/theme.ts` */
+      html { background: #F6F3F1; }
+      body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+      /* أول ما يفتح، لين يوصل التطبيق ويرسم مكانه */
+      .boot { margin: auto; width: 88px; height: 88px; border-radius: 20px; }
+    </style>
     <!-- الوضع الداكن: الخلفية قبل ما يوصل التطبيق، عشان ما تومض الصفحة بيضاء بالليل. اللون = `DARK.bg` في `src/ui/theme.ts` -->
     <script>
       try {
@@ -37,9 +52,9 @@
   <body>
     <!-- Use static rendering with Expo Router to support running without JavaScript. -->
     <noscript>
-      You need to enable JavaScript to run this app.
+      عالطريق يحتاج JavaScript. فعّله من إعدادات المتصفح.
     </noscript>
     <!-- The root element for your Expo app. -->
-    <div id="root"></div>
+    <div id="root"><img class="boot" src="/icons/icon-192.png" alt="" /></div>
   </body>
 </html>

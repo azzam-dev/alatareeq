@@ -2,8 +2,8 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
 import { targetLabel } from '../../../src/core/compose';
 import type { CategoryId, Place, Reminder, Settings } from '../../../src/core/types';
-import { deviceId } from './deviceId';
-import { fetchWithin } from './net';
+import { deviceId } from '../services/deviceId';
+import { fetchWithin } from '../services/net';
 
 /**
  * مؤقت للاختبار: يسجّل المشوار كامل، وشاشة «تفاصيل المشوار» تعرضه (الحالي وآخر ١٠)، ويرتفع لحاله لجدول `trip_logs`

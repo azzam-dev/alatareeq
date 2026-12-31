@@ -117,7 +117,11 @@ function serial(fn: () => Promise<unknown>): Promise<void> {
 export function notify(a: SystemAlert, delaySeconds = 0): Promise<void> {
   return serial(() => Notifications.scheduleNotificationAsync({
     identifier: a.identifier ?? a.alertId,
-    content: { title: a.title, body: a.body, categoryIdentifier: a.category, sound: true, data: { alertId: a.alertId, forceShow: !!a.forceShow } },
+    content: {
+      title: a.title, body: a.body, categoryIdentifier: a.category, sound: true, data: { alertId: a.alertId, forceShow: !!a.forceShow },
+      // المحل قدامك الحين: «تركيز القيادة» في iPhone يخفي الإشعار العادي
+      interruptionLevel: 'timeSensitive',
+    },
     trigger: delaySeconds > 0 ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: delaySeconds } : null,
   }));
 }
@@ -185,6 +189,8 @@ export function testVoice() {
 }
 
 export function announce(s: Settings, spoken: string | null) {
+  // الشاشة مقفلة: الإشعار له صوته واهتزازه. والكلام ينتظر لين ينفتح التطبيق، فيطلع عن محل فات
+  if (Platform.OS !== 'web' && AppState.currentState !== 'active') return;
   try {
     if (s.sound) Vibration.vibrate([0, 180, 80, 180]);
     if (s.speak && spoken) speak(spoken);
@@ -208,11 +214,21 @@ function openWebUrl(url: string) {
   Linking.openURL(url).catch(() => undefined);
 }
 
+/** زر «اذهب» في الإشعار يوصل والتطبيق توه ينفتح، والآيفون يرفض يفتح تطبيق ثاني لين يصير قدامك */
+function whenActive(fn: () => void) {
+  if (AppState.currentState === 'active') { fn(); return; }
+  const sub = AppState.addEventListener('change', (st) => {
+    if (st !== 'active') return;
+    sub.remove();
+    fn();
+  });
+}
+
 /** يفتح خرائط Google على المكان ويبدأ الملاحة (تطبيق Google Maps لو موجود، وإلا المتصفح) */
 export function openInGoogleMaps(p: LatLon) {
   const url = `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(6)},${p.lon.toFixed(6)}&travelmode=driving`;
   if (Platform.OS === 'web') { openWebUrl(url); return; }
-  Linking.openURL(url).catch(() => undefined);
+  whenActive(() => { Linking.openURL(url).catch(() => undefined); });
 }
 
 /** يفتح رابط مشوار كامل بنقاط توقفه (`googleMapsUrl` في `src/core/tripPlan.ts`) */

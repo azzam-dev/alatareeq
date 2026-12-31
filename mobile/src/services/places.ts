@@ -10,7 +10,7 @@ import type { CategoryId, Place, SpecificPlace } from '../../../src/core/types';
 import { brandPlaces } from './brandPlaces';
 import { googlePaused, pauseGoogle } from './googleQuota';
 import { fetchWithin } from './net';
-import { tripLog } from './tripLog';
+import { tripLog } from '../testing/tools';
 
 /**
  * مصدر الأماكن: مربعات Google Places من السيرفر (`nearby-places-google`)، وأنت تسوق وفي المشوار التجريبي. قرار صاحب المشروع

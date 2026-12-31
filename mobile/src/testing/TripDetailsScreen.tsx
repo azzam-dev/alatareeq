@@ -5,13 +5,14 @@ import { distanceM } from '../../../src/core/geo';
 import type { Settings } from '../../../src/core/types';
 import { DOT, dots } from '../../../src/core/readableName';
 import { useEngine, type EngineStatus } from '../services/engine';
-import { candText, emojiOf, fetchTileRows, liveMap, summarize, type TileRow } from '../services/tripDetails';
-import { useTripLogs, useTripLogOn, type TripLog } from '../services/tripLog';
+import { candText, fetchTileRows, liveMap, summarize, type TileRow } from './tripDetails';
+import { useTripLogs, useTripLogOn, type TripLog } from './tripLog';
 import { useStore } from '../state/store';
-import { formatClock, formatWhen, MODE_TEXT } from './format';
-import { Chip, ScreenHeader } from './parts';
-import { Text } from './Text';
-import { C, S } from './theme';
+import { emojiOf } from '../ui/emoji';
+import { formatClock, formatWhen, MODE_TEXT } from '../ui/format';
+import { Chip, ScreenHeader } from '../ui/parts';
+import { Text } from '../ui/Text';
+import { C, S } from '../ui/theme';
 import { TripMap } from './TripMap';
 
 /** المشوار الحالي والمراقبة شغالة بس ما فيه سجل له (التسجيل تشغّل وسط المشوار) */

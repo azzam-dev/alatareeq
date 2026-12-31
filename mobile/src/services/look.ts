@@ -1,7 +1,8 @@
 import { Appearance, Platform, Settings } from 'react-native';
 
 const KEY = 'alatareeqDark';
-let native: 'dark' | 'light' = 'light';
+/** فاضي أول ما يفتح: الجوال نفسه ممكن يكون داكن والتطبيق فاتح، فنقول له من أول مرة */
+let native: 'dark' | 'light' | null = null;
 
 /**
  * الوضع الداكن محفوظ مع بيانات التطبيق (`store.dark`)، بس قراءتها تاخذ لحظة وتطلع فيها الشاشة فاتحة. فنحفظ نسخة تنقرا على طول من أول رسمة:

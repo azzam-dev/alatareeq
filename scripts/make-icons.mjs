@@ -1,10 +1,13 @@
-// يرسم أيقونات PNG للتطبيق (بدون مكتبات) بنفس تصميم public/icons/icon.svg
-import { writeFileSync } from 'node:fs';
+// يرسم أيقونات PNG (بدون مكتبات) بتصميم public/icons/icon.svg: الويب القديم بالأخضر، وتطبيق الجوال (`mobile/`) بألوانه وفتحة الدركسون رملية
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { deflateSync } from 'node:zlib';
 
 const GREEN = [10, 95, 65];
 const EDGE = [233, 243, 238];
 const WHITE = [255, 255, 255];
+// `brandFill` و`sand` في mobile/src/ui/theme.ts
+const LAVENDER = [101, 88, 138];
+const SAND = [240, 196, 160];
 
 const crcTable = Array.from({ length: 256 }, (_, n) => {
   let c = n;
@@ -22,15 +25,16 @@ const chunk = (type, data) => {
   const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(td));
   return Buffer.concat([len, td, crc]);
 };
-function png(size, rgba) {
-  const raw = Buffer.alloc((size * 4 + 1) * size);
+/** `solid`: بدون قناة شفافية (الآب ستور يرفضها) */
+function png(size, rgba, solid) {
+  const n = solid ? 3 : 4;
+  const raw = Buffer.alloc((size * n + 1) * size);
   for (let y = 0; y < size; y++) {
-    raw[y * (size * 4 + 1)] = 0;
-    rgba.copy(raw, y * (size * 4 + 1) + 1, y * size * 4, (y + 1) * size * 4);
+    for (let x = 0; x < size; x++) rgba.copy(raw, y * (size * n + 1) + 1 + x * n, (y * size + x) * 4, (y * size + x) * 4 + n);
   }
   const ihdr = Buffer.alloc(13);
   ihdr.writeUInt32BE(size, 0); ihdr.writeUInt32BE(size, 4);
-  ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  ihdr[8] = 8; ihdr[9] = solid ? 2 : 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk('IHDR', ihdr), chunk('IDAT', deflateSync(raw, { level: 9 })), chunk('IEND', Buffer.alloc(0))]);
 }
 
@@ -45,7 +49,7 @@ const sdSegment = (x, y, ax, ay, bx, by) => {
 };
 
 /** يرجع لون البكسل في إحداثيات 512 */
-function shade(x, y, { rounded, scale }) {
+function shade(x, y, { rounded, scale, bg: ground = GREEN, edge: rim = EDGE, frame = rounded, hub, clear }) {
   // نصغر المحتوى حول المركز للأيقونة القابلة للقص
   const u = 256 + (x - 256) / scale, v = 256 + (y - 256) / scale;
   const bg = rounded ? sdRoundRect(x, y, 256, 256, 256, 256, 112) <= 0 : true;
@@ -58,11 +62,12 @@ function shade(x, y, { rounded, scale }) {
     sdSegment(u, v, 218, 244, 112, 216) <= sw ||
     sdSegment(u, v, 294, 244, 400, 216) <= sw;
   if (white) return WHITE;
-  const edge = rounded && Math.abs(sdRoundRect(x, y, 256, 256, 228, 228, 90)) <= 7;
-  return edge ? EDGE : GREEN;
+  if (hub && Math.hypot(u - 256, v - 256) < 24) return hub;
+  const edge = frame && Math.abs(sdRoundRect(x, y, 256, 256, 228, 228, 90)) <= 7;
+  return edge ? rim : clear ? null : ground;
 }
 
-function render(size, opts) {
+function render(size, opts, solid) {
   const buf = Buffer.alloc(size * size * 4);
   const ss = 4;
   for (let py = 0; py < size; py++) {
@@ -82,7 +87,7 @@ function render(size, opts) {
       buf[i + 3] = Math.round((a / n) * 255);
     }
   }
-  return png(size, buf);
+  return png(size, buf, solid);
 }
 
 const out = 'public/icons';
@@ -90,4 +95,20 @@ writeFileSync(`${out}/icon-192.png`, render(192, { rounded: true, scale: 1 }));
 writeFileSync(`${out}/icon-512.png`, render(512, { rounded: true, scale: 1 }));
 writeFileSync(`${out}/icon-maskable-512.png`, render(512, { rounded: false, scale: 0.78 }));
 writeFileSync(`${out}/apple-touch-icon.png`, render(180, { rounded: false, scale: 0.9 }));
+
+// تطبيق الجوال وموقعه. أيقونة الآب ستور بدون شفافية وبدون زوايا مقصوصة: الآيفون يقصها
+const app = { bg: LAVENDER, edge: WHITE, hub: SAND };
+const site = 'mobile/public/icons';
+mkdirSync(site, { recursive: true });
+writeFileSync(`${site}/icon-192.png`, render(192, { ...app, rounded: true, scale: 1 }));
+writeFileSync(`${site}/icon-512.png`, render(512, { ...app, rounded: true, scale: 1 }));
+writeFileSync(`${site}/icon-maskable-512.png`, render(512, { ...app, rounded: false, scale: 0.78 }));
+writeFileSync(`${site}/apple-touch-icon.png`, render(180, { ...app, rounded: false, frame: true, scale: 1 }));
+const art = 'mobile/assets';
+writeFileSync(`${art}/icon.png`, render(1024, { ...app, rounded: false, frame: true, scale: 1 }, true));
+writeFileSync(`${art}/favicon.png`, render(48, { ...app, rounded: true, frame: false, scale: 1.25 }));
+writeFileSync(`${art}/splash-icon.png`, render(560, { ...app, rounded: true, scale: 1 }));
+writeFileSync(`${art}/android-icon-background.png`, render(512, { ...app, rounded: false, frame: false, scale: 0 }));
+writeFileSync(`${art}/android-icon-foreground.png`, render(512, { ...app, rounded: false, scale: 0.62, clear: true }));
+writeFileSync(`${art}/android-icon-monochrome.png`, render(432, { rounded: false, scale: 0.62, clear: true }));
 console.log('icons written');

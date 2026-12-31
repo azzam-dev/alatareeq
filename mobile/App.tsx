@@ -1,7 +1,7 @@
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, View } from 'react-native';
+import { ActivityIndicator, I18nManager, Platform, Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { targetLabel } from '../src/core/compose';
 import { deadlineAlerts } from '../src/core/deadline';
@@ -11,8 +11,9 @@ import { useBack } from './src/services/back';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
 import { applyLook } from './src/services/look';
-import { setTripLogOn } from './src/services/tripLog';
 import { store, useStore } from './src/state/store';
+import { startRecording, TripDetailsScreen } from './src/testing/screens';
+import { TEST_TOOLS } from './src/testing/tools';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
 import { CrashGuard } from './src/ui/CrashGuard';
@@ -25,12 +26,15 @@ import { PlanScreen } from './src/ui/PlanScreen';
 import { deadlineNotification } from './src/ui/format';
 import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/ReminderEditor';
 import { SettingsScreen } from './src/ui/SettingsScreen';
-import { TripDetailsScreen } from './src/ui/TripDetailsScreen';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
 type Screen = Tab | 'settings' | 'trip' | 'plan';
+
+// تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
+if (Platform.OS !== 'web') I18nManager.allowRTL(false);
+const LTR = Platform.OS === 'web' ? null : ({ flex: 1, direction: 'ltr' } as const);
 
 export function App() {
   const [loaded, failed] = useFonts(FONTS);
@@ -41,7 +45,7 @@ export function App() {
   useEffect(() => applyLook(dark, C.bg), [dark]);
   if (!loaded && !failed) return <View style={S.screen} />;
   return (
-    <SafeAreaProvider>
+    <SafeAreaProvider style={LTR}>
       <StatusBar style={dark ? 'light' : 'dark'} />
       <CrashGuard>
         <Root />
@@ -128,8 +132,8 @@ function Root() {
   const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
 
   const openSettings = () => setScreen('settings');
-  // مؤقت للاختبار: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
-  const openMap = () => { setTripLogOn(true); setTripFrom('tab'); setScreen('trip'); };
+  // نسخة التجربة بس: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
+  const openMap = TEST_TOOLS ? () => { startRecording(); setTripFrom('tab'); setScreen('trip'); } : undefined;
 
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>

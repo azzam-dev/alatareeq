@@ -4,9 +4,10 @@ import { Pressable, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { CAN_NOTIFY, requestNotifications } from '../services/device';
 import { engine } from '../services/engine';
+import { LOCKED_ALERTS } from '../services/driveLocation';
 import { store } from '../state/store';
+import { DEMO as TRY } from '../testing/screens';
 import { AlertCard } from './AlertCard';
-import { addSamples } from './samples';
 import { Text } from './Text';
 import { C, ROW, sheet } from './theme';
 
@@ -23,7 +24,7 @@ export function Onboarding() {
   const [step, setStep] = useState(0);
 
   const finish = (samples: boolean) => {
-    if (samples && store.get().reminders.length === 0) addSamples();
+    if (samples && store.get().reminders.length === 0) TRY?.start();
     store.set((s) => ({ ...s, onboarded: true }));
   };
 
@@ -65,7 +66,7 @@ export function Onboarding() {
               <Text style={styles.head}>{CAN_NOTIFY ? 'نحتاج منك شيئين' : 'نحتاج منك شي واحد'}</Text>
               <View style={styles.rule} />
               <Text style={styles.strong}>موقعك</Text>
-              <Text style={styles.say}>عشان نعرف وش قدامك، والتطبيق مفتوح بس.</Text>
+              <Text style={styles.say}>{LOCKED_ALERTS ? 'عشان نعرف وش قدامك وأنت تسوق، حتى والشاشة مقفلة.' : 'عشان نعرف وش قدامك، والتطبيق مفتوح بس.'}</Text>
               {CAN_NOTIFY && (
                 <>
                   <View style={styles.rule} />
@@ -78,8 +79,8 @@ export function Onboarding() {
 
           {step === 2 && (
             <>
-              <Text style={styles.head}>جرّبه وأنت جالس</Text>
-              <Text style={styles.say}>فيه مشوار تجريبي في الإعدادات، يمشّيك على شارع العليا. لو قرّبت من محل يطلع لك كذا:</Text>
+              <Text style={styles.head}>{TRY?.head ?? 'كذا ينبهك'}</Text>
+              <Text style={styles.say}>{TRY?.say ?? 'لو قرّبت من محل فيه غرضك:'}</Text>
               <View style={{ marginTop: 10, pointerEvents: 'none' }}><AlertCard alert={DEMO} /></View>
             </>
           )}
@@ -94,8 +95,8 @@ export function Onboarding() {
         )}
         {step === 2 && (
           <>
-            <Go title="أضف أمثلة وابدأ" onPress={() => finish(true)} />
-            <Later title="أبدأ بتذاكيري" onPress={() => finish(false)} />
+            <Go title={TRY?.go ?? 'ابدأ'} onPress={() => finish(true)} />
+            {TRY && <Later title={TRY.later} onPress={() => finish(false)} />}
           </>
         )}
       </View>

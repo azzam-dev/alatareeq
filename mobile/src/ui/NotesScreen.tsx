@@ -7,13 +7,15 @@ import type { Priority, Reminder } from '../../../src/core/types';
 import { dots } from '../../../src/core/readableName';
 import { useBack } from '../services/back';
 import { engine, isMoving, useEngine } from '../services/engine';
+import { dismissHome, useHomeScreen } from '../services/homeScreen';
 import { useWebDrive } from '../services/webDrive';
 import { store, useStore } from '../state/store';
+import { BlankSamples, trialStatus } from '../testing/screens';
 import { formatWhen, isOverdue, MODE_TEXT, placeWithBranch, PRIORITY_LABEL, reminderMeta } from './format';
+import { HomeBtn } from './HomeBtn';
 import { Icon } from './Icon';
 import { ConfirmBox, IconBtn, ScreenHeader, SectionHead } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
-import { addSamples } from './samples';
 import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
 import { TripModeCard } from './TripModeCard';
@@ -36,13 +38,14 @@ const priorityColor = (p: Priority) => ({ high: C.high, normal: C.normal, low: C
  * «احذف الكل» بضغطة: «حدد الكل» أول، ثم «احذف»، ثم تأكيد فيه العدد والأسماء.
  */
 export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
-  onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void; onPlan: () => void;
+  onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void;
 }) {
   const reminders = useStore((s) => s.reminders);
   const planning = useStore((s) => s.tripMode) === 'plan';
   const saveFailed = useStore((s) => s.saveFailed);
   const status = useEngine();
   const web = useWebDrive();
+  const home = useHomeScreen();
   // ملاحظات قبل ما تمشي بس
   const parked = !planning && status.source === 'gps' && !isMoving(status);
   // ما ينحفظ: كل ما تفتح «مذكرة» تبدأ بـ«الكل»
@@ -53,7 +56,7 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
   const empty = !reminders.some((r) => r.status === 'active');
 
   const watching = status.source === 'test' || (!planning && status.source !== 'none');
-  const statusText = status.source === 'test' ? `مشوار تجريبي · ${MODE_TEXT[status.mode]}`
+  const statusText = status.source === 'test' ? trialStatus(status.mode)
     : planning ? 'رايح لوجهة، والتنبيهات موقفة'
     : status.source === 'gps' ? (status.waitingFix ? 'ننتظر موقعك' : MODE_TEXT[status.mode])
       : 'المراقبة متوقفة';
@@ -99,8 +102,15 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan }: {
             sub={<Text style={[S.sub, watching && { color: C.brand, fontWeight: '600' }]}>● {statusText}</Text>}
           />
           <TripModeCard onPlan={onPlan} />
-          {saveFailed && <Text style={S.note}>ذاكرة المتصفح مليانة، وآخر تغيير ما انحفظ.</Text>}
+          {saveFailed && <Text style={S.note}>الذاكرة مليانة، وآخر تغيير ما انحفظ.</Text>}
           {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
+          {home.state && home.state !== 'app' && !home.seen && (
+            <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
+              <Text style={[S.text, { flex: 1 }]}>افتحه كتطبيق من شاشتك</Text>
+              <HomeBtn />
+              <IconBtn icon="close" label="إخفاء" onPress={dismissHome} />
+            </View>
+          )}
           {off && geo && (
             <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
               <Text style={[S.text, { flexShrink: 1 }]}>{geo === 'ask' ? 'ننبهك لما تسمح بموقعك.' : 'موقعك مقفل، فما ننبهك.'}</Text>
@@ -231,12 +241,7 @@ function BlankPage({ onAdd }: { onAdd: () => void }) {
         </Pressable>
         {[1, 2, 3].map((i) => <View key={i} style={styles.blank} />)}
       </View>
-      <View style={[S.row, { gap: 6 }]}>
-        <Text style={S.sub}>ما في بالك شي؟</Text>
-        <Pressable accessibilityRole="button" onPress={addSamples} hitSlop={10}>
-          <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>جرّب بأمثلة</Text>
-        </Pressable>
-      </View>
+      <BlankSamples />
     </View>
   );
 }

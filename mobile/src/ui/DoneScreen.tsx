@@ -19,7 +19,7 @@ type SortBy = 'date' | DoneSort;
  * («خبز، صامولي · بنده»)، وتنفرز بالفئة أو بالمكان؛ و«انتهى موعدها وما جبتها» بزر «رجّعها» بالأحدث دائمًا.
  * الحذف كله ورا 🗑 فوق يسار (طلب صاحب المشروع): بعد ما يضغطه بس تصير الدوائر للاختيار، ومكانه زر يحذف المحدد، أو الكل لو ما حدد شي.
  */
-export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) => void; onSettings: () => void; onMap: () => void }) {
+export function DoneScreen({ onEdit, onSettings, onMap }: { onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void }) {
   const reminders = useStore((s) => s.reminders);
   const [showOlder, setShowOlder] = useState(false);
   // ما ينحفظ: كل ما تفتح «تمت» يبدأ بالتاريخ

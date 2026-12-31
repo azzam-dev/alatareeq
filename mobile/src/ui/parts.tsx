@@ -149,7 +149,7 @@ export function ScreenHeader({ title, sub, help, extra, onSettings, onBack, onMa
         </View>
         <View style={[S.row, { gap: 4, marginLeft: -8 }]}>
           {extra}
-          {onMap && <IconBtn icon="pin" label="الخريطة الحية" onPress={onMap} />}
+          {onMap && <IconBtn icon="pin" label="الخريطة" onPress={onMap} />}
           {onSettings && <IconBtn icon="sliders" label="الإعدادات" onPress={onSettings} />}
         </View>
       </View>
@@ -194,6 +194,23 @@ export function ToggleRow({ label, hint, value, onChange }: { label: string; hin
         <Switch value={value} onValueChange={onChange} trackColor={{ true: C.brandFill, false: C.line }} {...WEB_SWITCH} />
       </View>
       {open && hint && <Text style={S.sub}>{hint}</Text>}
+    </View>
+  );
+}
+
+/** شي ما يحتاجه كل مرة: سطر واحد ينفتح بضغطة */
+export function Fold({ title, start = false, children }: { title: string; start?: boolean; children: ReactNode }) {
+  const [open, setOpen] = useState(start);
+  return (
+    <View style={{ gap: 10 }}>
+      <Pressable
+        accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)} hitSlop={8}
+        style={[S.row, { justifyContent: 'space-between' }]}
+      >
+        <Text style={S.text}>{title}</Text>
+        <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>{open ? 'إخفاء' : 'عرض'}</Text>
+      </Pressable>
+      {open && children}
     </View>
   );
 }

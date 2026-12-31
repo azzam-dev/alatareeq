@@ -1,3 +1,4 @@
+import { LEAFLET } from './leaflet';
 import type { MapPlace, MapView } from '../../../src/core/mapPlaces';
 import { mapDarkCss } from './mapDark';
 import { C } from './theme';
@@ -35,8 +36,7 @@ export type PickMapEvent =
 export const pickMapHtml = () => `<!doctype html>
 <html lang="ar"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+${LEAFLET}
 <style>
   html, body, #map { margin: 0; height: 100%; }
   body { font: 600 12px/16px -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }

@@ -1,4 +1,4 @@
-import { I18nManager, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
 /**
  * ألوان التطبيق كلها من هنا (حتى خرائط Leaflet). الهوية من ٢٧ ديسمبر ٢٠٢٦، بدل الأخضر بطلب صاحب المشروع («فريد وممزوج ومريح للعين»):
@@ -123,8 +123,8 @@ export function paint(on: boolean) {
   repaint.forEach((f) => f());
 }
 
-/** صف من اليمين لليسار سواء كانت لغة الجوال عربي أو إنجليزي */
-export const ROW: 'row' | 'row-reverse' = I18nManager.isRTL ? 'row' : 'row-reverse';
+/** صف من اليمين لليسار سواء كانت لغة الجوال عربي أو إنجليزي: `App.tsx` يثبّت اتجاه الشاشة، فما ينقلب مرتين */
+export const ROW: 'row' | 'row-reverse' = 'row-reverse';
 
 const rtl = { textAlign: 'right', writingDirection: 'rtl' } as const;
 

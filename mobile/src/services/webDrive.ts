@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
+import { keepAwake } from './keepAwake';
 
 /**
  * نسخة المتصفح وأنت تسوق: الشاشة ما تقفل (لو قفلت وقف الموقع والتنبيه)، والصوت يشتغل.
  * Safari ما ينطق إلا بعد لمسة في الصفحة، وأحيانًا يرفض إبقاء الشاشة بدونها، فأول لمسة تجهّز الاثنين.
- * في Expo Go الشاشة تبقى شغالة لحالها في وضع التطوير؛ نسخة التطبيق الرسمية تحتاج `expo-keep-awake`.
+ * تطبيق الجوال نفسه يبقي الشاشة بـ `keepAwake.ts`.
  */
 
 interface Lock {
@@ -71,7 +72,7 @@ function release() {
 
 /** المحرك يناديها كل شوي: تبقى الشاشة شغالة ولا لا */
 export function keepScreenOn(on: boolean) {
-  if (!web) return;
+  if (!web) { keepAwake(on); return; }
   wanted = on;
   if (on && Date.now() - refusedAt > RETRY_MS) void acquire();
   if (!on) release();

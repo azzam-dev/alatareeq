@@ -5,9 +5,10 @@ import type { TilePlace } from '../../../src/core/placeTiles';
 import { DEFAULT_SETTINGS, type CategoryId, type Settings, type SuppressReason } from '../../../src/core/types';
 import { rightlyLabeled } from '../../../src/core/mislabeled';
 import { savedName } from '../../../src/core/readableName';
-import type { CandView, EngineStatus } from './engine';
+import type { CandView, EngineStatus } from '../services/engine';
 import type { TripLog } from './tripLog';
-import { fetchWithin } from './net';
+import { fetchWithin } from '../services/net';
+import { emojiOf } from '../ui/emoji';
 
 /**
  * مؤقت للاختبار: يحسب «تفاصيل المشوار» من سجله، ومن السيرفر يعرف المحلات اللي في المربعات ووش كان مسجّل قبل المشوار
@@ -41,15 +42,6 @@ export async function fetchTileRows(keys: string[]): Promise<TileRow[]> {
   const rows = await api<TileRow[]>(`google_tiles?select=tile,category,fetched_at,places&tile=in.(${list})`);
   return Array.isArray(rows) ? rows.filter((r) => Array.isArray(r?.places)) : [];
 }
-
-const EMOJI: Partial<Record<CategoryId, string>> = {
-  pharmacy: '💊', grocery: '🛒', bookstore: '📚', fuel: '⛽', laundry: '👔', charging: '🔌', toys: '🧸', electronics: '💻', mobile: '📱',
-  clothes: '👕', shoes: '👟', perfume: '🌸', jewelry: '💍', florist: '💐', gifts: '🎁', houseware: '🍽️', furniture: '🛋️', hardware: '🔧',
-  sports: '⚽', pets: '🐾', bakery: '🥖', sweets: '🍬', cafe: '☕', restaurant: '🍴', atm: '🏧', bank: '🏦', clinic: '🩺', hospital: '🏥',
-  optician: '👓', barber: '💈', beauty: '💅', carWash: '🚿', carParts: '⚙️', carRepair: '🛠️', post: '📮', tailor: '🧵', butcher: '🥩',
-  mall: '🏬', gym: '🏋️', produce: '🥦', spices: '🌿', fish: '🐟', carpets: '🧶', curtains: '🪟', lighting: '💡', paint: '🎨', building: '🧱', garden: '🪴',
-  kitchens: '🚰', cosmetics: '💄', bags: '👜', print: '🖨️', medicalSupplies: '🩹', tires: '🛞', carRental: '🚗', vet: '🐕',
-};
 
 const ANSWER: Record<string, string> = {
   go: 'رحت له («اذهب»)', done: 'تم', later: 'مو بهالمشوار', notHere: 'مو هذا المحل', ignored: 'ما رديت', open: 'فتحت الإشعار',
@@ -155,7 +147,7 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
     const status = mark === 'alerted' ? 'نبّهناك' : mark === 'skipped' ? `ما نبّهناك: ${whyOf(p.id)}` : matched ? 'يناسب تذاكيرك وما دخل النطاق' : '';
     const when = p.isNew === null ? '' : p.isNew ? 'جديد بهالمشوار' : 'مسجّل قبل المشوار';
     return {
-      id: p.id, lat: p.lat, lon: p.lon, emoji: EMOJI[p.categories[0]] ?? '📍', mark, isNew: p.isNew, name: nameOf(p),
+      id: p.id, lat: p.lat, lon: p.lon, emoji: emojiOf(p.categories), mark, isNew: p.isNew, name: nameOf(p),
       info: [kinds, status, when].filter(Boolean).join('\n'),
     };
   });
@@ -196,10 +188,6 @@ export function summarize(log: TripLog, rows: TileRow[], live: boolean): TripVie
 }
 
 // ——— الخريطة الحية: نفس حساب المحرك وأنت تسوق ———
-
-export function emojiOf(categories: CategoryId[]): string {
-  return EMOJI[categories[0]] ?? '📍';
-}
 
 function kindsOf(categories: CategoryId[]): string {
   return categories.map((c) => CATEGORY_BY_ID[c]?.label ?? c).join('، ');

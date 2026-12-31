@@ -20,15 +20,16 @@ import { joinItems, reminderItems } from '../../../src/core/items';
 import { FixFilter, KinematicsTracker, ModeTracker, TRIP_END_MS, type Sample } from '../../../src/core/motion';
 import { sourcesOf } from '../../../src/core/placeSource';
 import type { AlertSpot, CategoryId, EngineMode, Place, Reminder, Settings, SpecificPlace, SuppressReason, Trip } from '../../../src/core/types';
-import { TRIALS, type TrialId } from '../mock/trials';
 import { store, uid, type PendingGo } from '../state/store';
+import type { RoutePlayer } from '../testing/routePlayer';
+import { testDrive, tripLog } from '../testing/tools';
+import type { TrialId } from '../testing/trials';
 import { announce, dismissNotification, dismissStaleNotifications, notify, openInGoogleMaps } from './device';
 import { brandPlaces } from './brandPlaces';
 import { tilePlaces } from './places';
-import { RoutePlayer } from './routePlayer';
 import { dots, readableName } from '../../../src/core/readableName';
 import { isClosed, reportClosed } from './closedPlaces';
-import { tripLog } from './tripLog';
+import { driveTick, LOCKED_ALERTS, watchDrive } from './driveLocation';
 import { keepScreenOn } from './webDrive';
 
 /** pass = على طريقك */
@@ -197,17 +198,31 @@ class Engine {
   /** مرة وحدة عند تشغيل التطبيق: ننهي التنبيهات اللي فات وقتها حتى لو وقف الموقع */
   init() {
     if (this.sweepTimer) return;
-    this.sweepTimer = setInterval(() => { this.sweepAlerts(); this.syncScreen(); this.checkSilence(); }, SWEEP_MS);
+    this.sweepTimer = setInterval(() => { this.sweepAlerts(); this.syncScreen(); this.checkSilence(); driveTick(); }, SWEEP_MS);
     // إشعارات جلسة سابقة ما لها تنبيه شغال
     void dismissStaleNotifications([]);
     // انحذف الغرض أو خلص من «مذكرة»، أو اختار «رايح لوجهة»: تنبيهه ما عاد له داعي
-    store.subscribe(() => this.syncAlerts());
+    store.subscribe(() => { this.syncAlerts(); this.restIfIdle(); });
     AppState.addEventListener('change', (st) => {
       if (this.trip) tripLog.event(Date.now(), st === 'active' ? 'foreground' : 'background');
+      if (st === 'background') this.restIfIdle();
       if (st !== 'active') return;
+      if (this.resting) { this.resting = false; void this.resumeGps(); }
       this.sweepAlerts();
       void dismissStaleNotifications(this.alerts.map((a) => a.id));
     });
+  }
+
+  /** وقّفنا الموقع والتطبيق بالخلفية لأن ما فيه شي ينبه عنه. يرجع لما ينفتح */
+  private resting = false;
+
+  /** بالخلفية بدون غرض ينتظر محل، أو «رايح لوجهة»: ما له داعي نعرف وينك ولا ناكل البطارية */
+  private restIfIdle() {
+    if (!LOCKED_ALERTS || this.status.source !== 'gps' || AppState.currentState !== 'background') return;
+    const { reminders, tripMode } = store.get();
+    if (tripMode === 'alerts' && reminders.some((r) => r.status === 'active' && r.target)) return;
+    this.resting = true;
+    this.stop();
   }
 
   /** وقت المشوار: في التجريبي من العينات، وإلا الساعة */
@@ -265,7 +280,7 @@ class Engine {
 
   // ——— مصادر الموقع ———
 
-  /** يراقب موقعك الحقيقي والتطبيق مفتوح. يطلب الصلاحية لو ما انطلبت */
+  /** يراقب موقعك الحقيقي، وعلى iPhone والشاشة مقفلة بعد (`driveLocation.ts`). يطلب الصلاحية لو ما انطلبت */
   async startGps() {
     this.stopSource();
     if (Platform.OS === 'web') { this.startWebGps(); return; }
@@ -277,13 +292,7 @@ class Engine {
         this.emit({ source: 'none', gpsError: 'رفضت صلاحية الموقع. فعّلها من إعدادات الجوال عشان نقدر ننبهك.' });
         return;
       }
-      const sub = await Location.watchPositionAsync(
-        { accuracy: Location.Accuracy.High, distanceInterval: 10 },
-        (loc) => this.ingest({
-          lat: loc.coords.latitude, lon: loc.coords.longitude, t: loc.timestamp,
-          speed: loc.coords.speed, heading: loc.coords.heading, accuracy: loc.coords.accuracy,
-        }),
-      );
+      const sub = await watchDrive((s) => { if (run === this.run) this.ingest(s); });
       if (run !== this.run) { sub.remove(); return; }
       this.watch = sub;
       this.watchingStarted(run);
@@ -345,7 +354,7 @@ class Engine {
     // رسالة بس لو ما وصل موقع (مو انتهاء تنبيه)، وتنشال مع أول موقع
     setTimeout(() => {
       if (run === this.run && this.status.waitingFix) {
-        this.emit({ gpsError: this.coarse ? COARSE_TEXT : 'ما وصلنا موقعك للحين. تأكد إن خدمات الموقع شغالة وإن الصفحة مفتوحة قدامك.' });
+        this.emit({ gpsError: this.coarse ? COARSE_TEXT : `ما وصلنا موقعك للحين. تأكد إن خدمات الموقع شغالة${Platform.OS === 'web' ? ' وإن الصفحة مفتوحة قدامك' : ''}.` });
       }
     }, FIX_WAIT_MS);
   }
@@ -358,13 +367,16 @@ class Engine {
     } catch { /* تجاهل */ }
   }
 
+  /** نسخة التجربة بس: الأساسية ما فيها `testDrive` */
   startTest(multiplier: number, trial: TrialId) {
+    const player = testDrive(trial, (s) => this.ingest(s), () => this.stopTest());
+    if (!player) return;
     this.stopSource();
     if (this.modes.forceEnd() && this.trip) this.finishTrip();
     this.cands.clear();
     this.emit({ source: 'test', gpsError: null, waitingFix: false, test: { progress: 0, multiplier, trial }, candidates: [] });
-    this.player = new RoutePlayer(TRIALS[trial].route, (s) => this.ingest(s), () => this.stopTest());
-    this.player.start(multiplier);
+    this.player = player;
+    player.start(multiplier);
     this.activeAt = Date.now();
     this.syncScreen();
   }

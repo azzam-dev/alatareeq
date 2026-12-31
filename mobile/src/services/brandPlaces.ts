@@ -10,7 +10,7 @@ import { savedEntries } from '../../../src/core/savedState';
 import type { CategoryId, Place, Reminder, Target } from '../../../src/core/types';
 import { store } from '../state/store';
 import { googlePaused, pauseGoogle } from './googleQuota';
-import { tripLog } from './tripLog';
+import { tripLog } from '../testing/tools';
 
 /**
  * فروع البراند بالاسم من Google (قرار صاحب المشروع ٢٤ ديسمبر ٢٠٢٦): «دونات من دانكن» يطلب دانكن بس، مو كل المقاهي. طلب واحد

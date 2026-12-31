@@ -1,3 +1,4 @@
+import { LEAFLET } from './leaflet';
 import { mapDarkCss } from './mapDark';
 import { C, isDark } from './theme';
 
@@ -23,8 +24,7 @@ export interface PlanMapData {
 export const planMapHtml = () => `<!doctype html>
 <html lang="ar"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+${LEAFLET}
 <style>
   html, body, #map { margin: 0; height: 100%; }
   body { font: 14px/1.5 -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }

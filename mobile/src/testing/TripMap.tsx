@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { WebView } from 'react-native-webview';
-import type { MapData } from '../services/tripDetails';
-import { mapBack } from './mapDark';
+import type { MapData } from './tripDetails';
+import { mapBack } from '../ui/mapDark';
 import { tripMapHtml } from './tripMapHtml';
 
 export interface TripMapProps {

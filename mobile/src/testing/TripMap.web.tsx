@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { TripMapProps } from './TripMap';
-import { mapBack } from './mapDark';
+import { mapBack } from '../ui/mapDark';
 import { tripMapHtml } from './tripMapHtml';
 
 /** نسخة المتصفح: الخريطة في iframe (WebView ما يشتغل على الويب) */

@@ -1,0 +1,18 @@
+import { errandTitle } from '../../../src/core/compose';
+import { readReminders } from '../../../src/core/reminderInput';
+import { store, uid } from '../state/store';
+import { EXAMPLES } from '../ui/samples';
+
+/** نضيف الأمثلة عن طريق المحلل نفسه، عشان تشوف كيف يفهم الجمل */
+export function addSamples() {
+  const now = Date.now();
+  EXAMPLES.forEach((raw, i) => {
+    for (const input of readReminders(raw)) {
+      if (input.needsPlace) continue;
+      store.addReminder({
+        id: uid(), title: input.title || errandTitle(input.target), trigger: 'pass', target: input.target, deadline: input.deadline,
+        priority: input.priority, status: 'active', createdAt: now - i, raw,
+      });
+    }
+  });
+}
