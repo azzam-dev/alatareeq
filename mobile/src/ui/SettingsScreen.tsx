@@ -5,7 +5,9 @@ import { learningText, NO_LEARNING, settleIfOver } from '../../../src/core/alert
 import { targetLabel } from '../../../src/core/compose';
 import type { Settings } from '../../../src/core/types';
 import { CAN_NOTIFY, confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
+import { account, useAccount } from '../services/account';
 import { engine, useEngine } from '../services/engine';
+import { CAN_SIGN_IN } from '../services/googleSignIn';
 import { planner } from '../services/planner';
 import { brandPlaces } from '../services/brandPlaces';
 import { tilePlaces } from '../services/places';
@@ -39,7 +41,21 @@ const hourOf = (hhmm: string) => Number(hhmm.split(':')[0]) || 0;
 const hhmm = (h: number) => `${String((h + 24) % 24).padStart(2, '0')}:00`;
 const clock = (hhmmText: string) => formatClock(new Date(2026, 0, 1, hourOf(hhmmText)).getTime());
 
-export function SettingsScreen({ onBack, onLegal, onTrip, onSupport }: { onBack: () => void; onLegal: () => void; onTrip: () => void; onSupport: () => void }) {
+/** يمسح كل شي في الجوال */
+export function wipePhone() {
+  engine.forget();
+  planner.clear();
+  forgetMine();
+  forgetSupport();
+  forgetDevice();
+  brandPlaces.forget();
+  tilePlaces.forget();
+  if (CAN_SIGN_IN) account.forget();
+  store.resetAll();
+}
+
+export function SettingsScreen({ onBack, onLegal, onTrip, onSupport, onAccount }: { onBack: () => void; onLegal: () => void; onTrip: () => void; onSupport: () => void; onAccount: () => void }) {
+  const { user } = useAccount();
   const answered = useNewAnswer();
   const s = useStore((st) => st.settings);
   const dark = useStore((st) => st.dark);
@@ -89,20 +105,25 @@ export function SettingsScreen({ onBack, onLegal, onTrip, onSupport }: { onBack:
     setNotif(await requestNotifications());
   };
 
-  const reset = () => confirmDelete('نحذف كل تذاكيرك وإعداداتك ومشاويرك من هالجوال؟', 'ما تقدر ترجعها بعدين.', () => {
-    engine.forget();
-    planner.clear();
-    forgetMine();
-    forgetSupport();
-    forgetDevice();
-    brandPlaces.forget();
-    tilePlaces.forget();
-    store.resetAll();
-  });
+  const reset = () => confirmDelete('نحذف كل تذاكيرك وإعداداتك ومشاويرك من هالجوال؟', 'ما تقدر ترجعها بعدين.', wipePhone);
 
   return (
     <ScrollView contentContainerStyle={S.scroll}>
       <ScreenHeader title="الإعدادات" onBack={onBack} />
+
+      {CAN_SIGN_IN && (
+        <>
+          <Text style={[S.h2, GROUP]}>حسابك</Text>
+          <Rows>
+            {user ? <OpenRow title={user.name || user.email} onPress={onAccount} /> : (
+              <View style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
+                <Text style={[S.text, { flex: 1 }]}>أغراضك على هالجوال بس.</Text>
+                <LinkBtn title="ادخل" onPress={account.openSignIn} />
+              </View>
+            )}
+          </Rows>
+        </>
+      )}
 
       <Text style={[S.h2, GROUP]}>الصلاحيات</Text>
       <Rows>
@@ -156,10 +177,11 @@ export function SettingsScreen({ onBack, onLegal, onTrip, onSupport }: { onBack:
 
       <Text style={[S.h2, GROUP]}>بياناتك</Text>
       <Rows>
-        <Text style={S.text}>أغراضك محفوظة على جوالك بس.</Text>
+        {!CAN_SIGN_IN && <Text style={S.text}>أغراضك محفوظة على جوالك بس.</Text>}
         <OpenRow title="السياسة والقوانين" onPress={onLegal} />
         {CONTACT_EMAIL !== '' && <LinkBtn title="تواصل معنا" onPress={() => openLink(`mailto:${CONTACT_EMAIL}`)} />}
-        <DangerLink title="احذف كل بياناتي" onPress={reset} />
+        {/* له حساب: «احذف حسابي» في صفحته يحذف الاثنين. حذف الجوال لحاله يرجّعها الحساب */}
+        {!user && <DangerLink title="احذف كل بياناتي" onPress={reset} />}
       </Rows>
 
       {TEST_TOOLS && <View style={GROUP}><Rows><TestSection onTrip={onTrip} notifOn={notif === 'granted'} /></Rows></View>}

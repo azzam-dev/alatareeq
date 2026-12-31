@@ -1,4 +1,5 @@
 import { ScrollView } from 'react-native';
+import { CAN_SIGN_IN } from '../services/googleSignIn';
 import { voiceSupported } from '../services/voiceInput';
 import { GOOGLE_PRIVACY_URL, GOOGLE_TERMS_URL, openLink, OSM_URL, PRIVACY_URL, TERMS_URL } from '../links';
 import { TEST_SENT } from '../testing/screens';
@@ -39,6 +40,7 @@ export function LegalScreen({ onBack }: { onBack: () => void }) {
 
 /** كل اللي يطلع من الجوال، كل حالة بسطر. نفس `privacy.html`، ومعه السيرفرات والمدد والحقوق */
 const SENT = [
+  ...(CAN_SIGN_IN ? ['لو دخلت بحسابك: اسمك وإيميلك ورابط صورتك من Google، وأغراضك واختياراتك عشان تلحقك. وين رحت ومشاويرك تبقى في جوالك.'] : []),
   'وأنت تسوق أو تخطط مشوار: منطقتك التقريبية (مربع 1.5 كم) وأنواع المحلات اللي تحتاجها، مو أغراضك.',
   'لو كتبت اسم محل: اسمه ومنطقتك (مربع 12 كم)، أو موقعك لو ما لقيناه فيها.',
   'لو بحثت في الخريطة: اللي كتبته وموقعك أو المكان اللي تدوّر حوله.',

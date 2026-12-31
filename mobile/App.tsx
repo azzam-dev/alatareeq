@@ -9,11 +9,14 @@ import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
 import { useBack } from './src/services/back';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
+import { account, useAccount } from './src/services/account';
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
+import { CAN_SIGN_IN } from './src/services/googleSignIn';
 import { applyLook } from './src/services/look';
 import { store, useStore } from './src/state/store';
 import { startRecording, TripDetailsScreen } from './src/testing/screens';
 import { TEST_TOOLS } from './src/testing/tools';
+import { AccountScreen } from './src/ui/AccountScreen';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
 import { CrashGuard } from './src/ui/CrashGuard';
@@ -26,13 +29,14 @@ import { Onboarding } from './src/ui/Onboarding';
 import { PlanScreen } from './src/ui/PlanScreen';
 import { deadlineNotification } from './src/ui/format';
 import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/ReminderEditor';
-import { SettingsScreen } from './src/ui/SettingsScreen';
+import { SettingsScreen, wipePhone } from './src/ui/SettingsScreen';
+import { SignInScreen } from './src/ui/SignInScreen';
 import { SupportScreen } from './src/ui/SupportScreen';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'support' | 'legal' | 'trip' | 'plan';
+type Screen = Tab | 'settings' | 'account' | 'support' | 'legal' | 'trip' | 'plan';
 
 // تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
 if (Platform.OS !== 'web') I18nManager.allowRTL(false);
@@ -63,6 +67,10 @@ function Root() {
   const reminders = useStore((s) => s.reminders);
   const status = useEngine();
   const { alerts } = status;
+  const { ready, entry } = useAccount();
+  // شاشة الدخول قدام كل شي، وتحتها التطبيق يبدأ من أوله
+  const signIn = CAN_SIGN_IN && entry === 'ask';
+  const inside = onboarded && !signIn;
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
@@ -79,12 +87,13 @@ function Root() {
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
   const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
-  const overTab = screen === 'settings' || screen === 'support' || screen === 'legal' || screen === 'trip';
-  useBack(() => openTab('notes'), onboarded && (screen === 'done' || (overTab && lastTab === 'done')));
-  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || screen === 'legal' || screen === 'support' || (screen === 'trip' && tripFrom === 'settings')));
-  useBack(leaveTrip, onboarded && screen === 'trip');
-  useBack(() => setScreen('settings'), onboarded && (screen === 'legal' || (screen === 'support' && supportFrom === 'settings')));
-  useBack(() => openTab('notes'), onboarded && screen === 'plan');
+  const overTab = screen === 'settings' || screen === 'account' || screen === 'support' || screen === 'legal' || screen === 'trip';
+  useBack(() => openTab('notes'), inside && (screen === 'done' || (overTab && lastTab === 'done')));
+  useBack(() => setScreen(lastTab), inside && (screen === 'settings' || screen === 'account' || screen === 'legal' || screen === 'support' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(leaveTrip, inside && screen === 'trip');
+  useBack(() => setScreen('settings'), inside && (screen === 'legal' || screen === 'account' || (screen === 'support' && supportFrom === 'settings')));
+  useBack(() => openTab('notes'), inside && screen === 'plan');
+  useEffect(() => { if (signIn) openTab('notes'); }, [signIn]);
 
   useEffect(() => {
     if (!added) return;
@@ -100,7 +109,7 @@ function Root() {
   }, [learnNotice]);
 
   useEffect(() => {
-    void store.hydrate();
+    void store.hydrate().then(account.init);
     engine.init();
     return setupNotifications(
       (alertId, action) => engine.respond(alertId, action),
@@ -121,16 +130,15 @@ function Root() {
 
   // بدون زر «ابدأ مشوار»: أول ما يفتح التطبيق نراقب الموقع لو الصلاحية موجودة
   useEffect(() => {
-    if (hydrated && onboarded) void engine.resumeGps();
-  }, [hydrated, onboarded]);
+    if (hydrated && ready && inside) void engine.resumeGps();
+  }, [hydrated, ready, inside]);
 
-  if (!hydrated) {
+  if (!hydrated || !ready) {
     return <View style={[S.screen, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.brand} /></View>;
   }
 
-  if (!onboarded) {
-    return <Onboarding />;
-  }
+  if (signIn) return <SignInScreen />;
+  if (!onboarded) return <Onboarding start={CAN_SIGN_IN ? 1 : 0} />;
 
   // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
   const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
@@ -152,9 +160,10 @@ function Root() {
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
-          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
         {screen === 'support' && <SupportScreen chat={supportFrom === 'notes'} onBack={() => setScreen(supportFrom)} />}
+        {screen === 'account' && <AccountScreen onBack={() => setScreen('settings')} wipe={wipePhone} />}
         {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
         {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
         {learnNotice ? (

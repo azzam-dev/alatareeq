@@ -54,6 +54,8 @@ export interface AppState {
   onboarded: boolean;
   /** انقرت البيانات من الجهاز. قبلها ما نحفظ شيء عشان ما نمسح المحفوظ بحالة فاضية */
   hydrated: boolean;
+  /** ما لقينا محفوظ سليم وقت ما فتح: قائمته فاضية لأنها ضاعت، مو لأنه حذفها (`services/account.ts`) */
+  blank: boolean;
   /** الجوال رفض يحفظ (الذاكرة مليانة): القائمة على الشاشة بس وتضيع لو انقفل التطبيق */
   saveFailed: boolean;
 }
@@ -92,12 +94,12 @@ const SPARE_KEYS = [
   'alatareeq:triplog:current', 'alatareeq:plan:v1',
 ];
 
-const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed'> = {
+const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed' | 'blank'> = {
   reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
   pendingGo: null, asks: [], onboarded: false,
 };
 
-let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false, saveFailed: false };
+let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false, saveFailed: false, blank: false };
 const listeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -145,7 +147,7 @@ async function makeRoom(raw: string) {
 /** التطبيق مفتوح في نافذتين: نافذة ما درت عن الثانية كانت تكتب فوقها وتضيّع اللي انضاف فيها */
 function sync(raw: string | null) {
   if (!state.hydrated || raw === lastRaw || saveTimer !== undefined) return;
-  if (raw === null) { lastRaw = null; state = { ...EMPTY, hydrated: true, saveFailed: false }; emit(); return; }
+  if (raw === null) { lastRaw = null; state = { ...EMPTY, hydrated: true, saveFailed: false, blank: true }; emit(); return; }
   try {
     const { next } = read(raw);
     lastRaw = raw;
@@ -166,7 +168,7 @@ function watchPage() {
 }
 
 /** يقرا المحفوظ وينظفه. `migrated`: تغيّر شي لازم ينحفظ. يرمي خطأ لو النص نفسه خربان */
-function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | 'learnNotice'>; migrated: boolean } {
+function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | 'blank' | 'learnNotice'>; migrated: boolean } {
   const s = JSON.parse(raw) as Record<string, unknown> | null;
   if (typeof s !== 'object' || s === null) throw new Error('محفوظ مو معروف');
   const now = Date.now();
@@ -231,8 +233,8 @@ export const store = {
         lastRaw = raw;
         migrated = got.migrated;
         state = { ...state, ...got.next };
-      } else state = { ...state, dark: false };
-    } catch { state = { ...state, dark: false }; /* تخزين تالف: نبدأ من جديد */ }
+      } else state = { ...state, dark: false, blank: true };
+    } catch { state = { ...state, dark: false, blank: true }; /* تخزين تالف: نبدأ من جديد */ }
     state = { ...state, hydrated: true };
     watchPage();
     if (migrated) persist();
@@ -302,8 +304,13 @@ export const store = {
     saveTimer = undefined;
     lastRaw = null;
     AsyncStorage.removeItem(KEY).catch(() => undefined);
-    state = { ...EMPTY, hydrated: true, saveFailed: false };
+    state = { ...EMPTY, hydrated: true, saveFailed: false, blank: true };
     emit();
+  },
+  /** طلع من حسابه: أغراضه واختياراته تنشال من الجوال، والشكل والترحيب يبقون */
+  clearMine() {
+    store.set((s) => ({ ...s, reminders: [], learned: {}, alertLearning: NO_LEARNING, learnNotice: null, pendingGo: null, asks: [] }));
+    flush();
   },
 };
 
