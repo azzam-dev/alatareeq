@@ -7,11 +7,17 @@ import { store, uid } from '../state/store';
 import * as server from './accountServer';
 import type { Session } from './accountServer';
 import { engine, isMoving } from './engine';
-import { CAN_SIGN_IN, goToGoogle, returned } from './googleSignIn';
+import { goToGoogle, returned } from './googleSignIn';
+import { brandPlaces } from './brandPlaces';
+import { forgetMine } from './closedPlaces';
+import { forgetDevice } from './deviceId';
+import { tilePlaces } from './places';
 import { planner } from './planner';
+import { forgetSupport } from './supportChat';
+import { CAN_SIGN_IN, MUST_SIGN_IN } from './signInWays';
 
 /**
- * حساب المستخدم: الدخول بـGoogle أو بدونه، وأغراضه تنحفظ في حسابه وتلحقه لأي جوال. الجوال يبقى الأصل: كل شي يشتغل بدون نت، والحساب نسخة
+ * حساب المستخدم: بـGoogle أو برمز على إيميله، وأغراضه تنحفظ في حسابه وتلحقه لأي جوال. الجوال يبقى الأصل: كل شي يشتغل بدون نت، والحساب نسخة
  * نجمعها معه (`src/core/accountDoc.ts`) بعد كل تغيير بثواني، وكل ما فتح التطبيق. المشاوير وموقعه ما ترتفع مع حسابه.
  */
 const KEY = 'alatareeq:account';
@@ -22,7 +28,7 @@ const FRESH_MS = 30_000;
 /** ما وصلنا السيرفر: نعيد */
 const RETRY_MS = 60_000;
 
-/** `ask`: شاشة الدخول قدامه. `none`: اختار بدون حساب */
+/** `ask`: شاشة التسجيل قدامه. `none`: بدون حساب، ولو التسجيل إجباري يتفرج بس (`MUST_SIGN_IN`) */
 type Entry = 'ask' | 'none' | 'in';
 interface Saved {
   entry: Entry;
@@ -44,11 +50,15 @@ export interface Account {
   pending: boolean;
   busy: 'in' | 'out' | 'delete' | null;
   problem: string | null;
+  /** جا من نافذة الزائر واختار الإيميل: شاشة التسجيل تفتح على خانته */
+  mail: boolean;
+  /** اللي في الجوال لحساب انتهى دخوله: الزائر ما يشوفه */
+  owned: boolean;
 }
 
 const NEW: Saved = { entry: 'ask', session: null, owner: null, base: null, at: 0 };
 let saved: Saved = NEW;
-let view: Account = { ready: !CAN_SIGN_IN, entry: CAN_SIGN_IN ? 'ask' : 'none', user: null, at: 0, pending: false, busy: null, problem: null };
+let view: Account = { ready: !CAN_SIGN_IN, entry: CAN_SIGN_IN ? 'ask' : 'none', user: null, at: 0, pending: false, busy: null, problem: null, mail: false, owned: false };
 const listeners = new Set<() => void>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 let running: Promise<boolean> | null = null;
@@ -58,7 +68,7 @@ let later = false;
 
 function show(patch: Partial<Account> = {}) {
   const u = saved.session?.user;
-  view = { ...view, entry: later && saved.entry === 'ask' ? 'none' : saved.entry, user: u ? { name: u.name, email: u.email } : null, at: saved.at, ...patch };
+  view = { ...view, entry: later && saved.entry === 'ask' ? 'in' : saved.entry, user: u ? { name: u.name, email: u.email } : null, at: saved.at, owned: !!saved.owner, ...patch };
   listeners.forEach((l) => l());
 }
 
@@ -149,10 +159,15 @@ function expired() {
   show({ pending: false, problem: 'انتهى دخولك. ادخل مرة ثانية، وأغراضك باقية.' });
 }
 
-/** يتركون الجوال فاضي للي بعده */
-function emptyPhone() {
+/** ما يبقى في الجوال شي عن اللي قبله: أغراضه ووجهته ومحادثته مع الدعم وبلاغاته والمحلات اللي جبناها حوله، ورقم جوال جديد */
+export function emptyPhone() {
   engine.forget();
   planner.clear();
+  forgetMine();
+  forgetSupport();
+  forgetDevice();
+  brandPlaces.forget();
+  tilePlaces.forget();
   store.clearMine();
 }
 
@@ -165,11 +180,17 @@ async function finishGoogle() {
   show({ busy: 'in', problem: null });
   const r = await server.signIn(returned.idToken, returned.nonce);
   if (!r.ok) { show({ busy: null, problem: r.why === 'down' ? OFFLINE : FAILED }); return; }
-  const same = saved.owner === r.value.user.id;
+  await enter(r.value);
+}
+
+/** دخل: اللي في جواله ينجمع مع حسابه */
+async function enter(s: Session) {
+  const same = saved.owner === s.user.id;
   // أغراض حساب ثاني انتهى دخوله على هالجوال: ما تدخل في هالحساب
   if (saved.owner && !same) emptyPhone();
-  keep({ entry: 'in', session: r.value, owner: r.value.user.id, base: same ? saved.base : null, at: same ? saved.at : 0 });
-  show({ busy: null });
+  later = false;
+  keep({ entry: 'in', session: s, owner: s.user.id, base: same ? saved.base : null, at: same ? saved.at : 0 });
+  show({ busy: null, problem: null, mail: false, pending: pending() });
   await sync();
 }
 
@@ -216,23 +237,48 @@ export const account = {
   },
 
   google() {
+    // الزائر من نافذته: لو رجع بدون ما يسجّل يلقى شاشة التسجيل برسالتها
+    keep({ entry: 'ask' });
     show({ busy: 'in', problem: null });
     store.flush();
     goToGoogle().catch(() => show({ busy: null, problem: FAILED }));
     // رجع بسهم المتصفح بدون ما يدخل: الصفحة ترجع مثل ما كانت، فما تبقى مشغولة
     window.addEventListener('pageshow', () => show({ busy: null }), { once: true });
   },
+  /** يرجّع المشكلة، أو `null` لو انرسل */
+  async sendCode(email: string): Promise<string | null> {
+    show({ busy: 'in', problem: null });
+    const r = await server.sendCode(email);
+    show({ busy: null });
+    return r === 'ok' ? null : r === 'wait' ? 'طلبت رمز قبل شوي. انتظر دقيقة وجرّب.' : r === 'bad' ? 'تأكد من إيميلك.' : OFFLINE;
+  },
+  async enterCode(email: string, code: string): Promise<string | null> {
+    show({ busy: 'in' });
+    const r = await server.withCode(email, code);
+    if (!r.ok) { show({ busy: null }); return r.why === 'out' ? 'الرمز غلط أو انتهى.' : OFFLINE; }
+    await enter(r.value);
+    return null;
+  },
   withoutAccount() {
-    keep({ entry: 'none', owner: null, base: null });
+    // بيتفرج بس: أغراض حساب انتهى دخوله تبقى لصاحبها، ما تدخل في حساب غيره بعدين
+    keep(MUST_SIGN_IN ? { entry: 'none' } : { entry: 'none', owner: null, base: null });
     show({ problem: null });
   },
-  /** من الإعدادات */
-  openSignIn() {
+  /** من الإعدادات، أو الزائر ضغط شي يحتاج حساب */
+  openSignIn(mail = false) {
     later = false;
     keep({ entry: 'ask' });
-    show({ problem: null });
+    show({ problem: null, mail });
   },
   syncNow: () => sync(),
+  /** يرجّع المشكلة، أو `null` */
+  async rename(name: string): Promise<string | null> {
+    const r = await ask((s) => server.rename(s, name));
+    if (!r.ok) { if (r.why === 'out') expired(); return OFFLINE; }
+    if (saved.session) keep({ session: { ...saved.session, user: { ...saved.session.user, name } } });
+    show();
+    return null;
+  },
   /** «احذف كل بياناتي»، وبعد «احذف حسابي»: يبدأ من شاشة الدخول مثل أول مرة */
   forget() {
     clearTimeout(timer);

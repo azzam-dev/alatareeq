@@ -9,20 +9,28 @@ create table public.user_data (
   updated_at timestamptz not null default now()
 );
 
--- لا قراءة ولا كتابة مباشرة أبد: عن طريق الدوال الثلاث تحت، وكل واحد يوصل صفه بس
+-- لا قراءة ولا كتابة مباشرة أبد: عن طريق الدوال تحت، وكل واحد يوصل صفه بس
 alter table public.user_data enable row level security;
 revoke all on public.user_data from anon, authenticated;
 
+-- صاحب الطلب. دخول بكلمة سر ما ينقبل: التطبيق ما فيه كلمات سر، وأي أحد يقدر يفتح حسابًا بإيميل غيره وكلمة سر من عنده قبل ما يسجّل صاحبه،
+-- ثم يدخل بها بعد ما صاحبه يأكد إيميله بالرمز
+create function public.account_owner() returns uuid
+language sql stable set search_path = '' as $$
+  select auth.uid() where not coalesce(auth.jwt() -> 'amr', '[]'::jsonb) @> '[{"method": "password"}]'::jsonb
+$$;
+revoke all on function public.account_owner() from public, anon, authenticated;
+
 create function public.my_data() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  select jsonb_build_object('doc', d.doc, 'version', d.version) from public.user_data d where d.user_id = (select auth.uid())
+  select jsonb_build_object('doc', d.doc, 'version', d.version) from public.user_data d where d.user_id = (select public.account_owner())
 $$;
 
 -- يرجّع رقم النسخة الجديدة، أو null لو جوال ثاني سبقه
 create function public.save_my_data(p_doc jsonb, p_version integer) returns integer
 language plpgsql security definer set search_path = '' as $$
 declare
-  me uuid := (select auth.uid());
+  me uuid := (select public.account_owner());
   v integer;
 begin
   if me is null then raise exception 'not signed in' using errcode = '42501'; end if;
@@ -38,7 +46,7 @@ end $$;
 -- «احذف حسابي»: الحساب نفسه وكل اللي مربوط فيه. حساب الدعم ما ينحذف من التطبيق
 create function public.delete_my_account() returns void
 language plpgsql security definer set search_path = '' as $$
-declare me uuid := (select auth.uid());
+declare me uuid := (select public.account_owner());
 begin
   if me is null then raise exception 'not signed in' using errcode = '42501'; end if;
   if exists (select 1 from public.support_members m where m.user_id = me) then

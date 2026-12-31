@@ -6,9 +6,15 @@ const id = (t: string) => answerFor(t, web)?.id ?? null;
 
 describe('الأسئلة الشائعة', () => {
   it('كل سؤال يرد عليه جوابه، بالنسختين', () => {
-    for (const list of [web, faqs(true)]) for (const f of list) expect(answerFor(f.q, list)?.id, f.q).toBe(f.id);
+    for (const list of [web, faqs(true), faqs(false, true, true)]) for (const f of list) expect(answerFor(f.q, list)?.id, f.q).toBe(f.id);
   });
   it('أسئلة أول صفحة موجودة', () => { expect(web.filter((f) => FRONT.includes(f.id))).toHaveLength(4); });
+  it('نسخة فيها حسابات: ما فيه جواب يقول إن أغراضه في جواله بس', () => {
+    const list = faqs(false, false, true);
+    expect(list.map((f) => f.a).join(' ')).not.toMatch(/على جوالك بس|ما تنتقل|احذف كل بياناتي/);
+    const say: [string, string][] = [['كيف احذف حسابي', 'account'], ['كيف اطلع من الحساب', 'account'], ['وين تسجيل الخروج', 'account'], ['ابي احذف بياناتي', 'wipe'], ['كيف احذف غرض', 'edit'], ['غيرت جوالي', 'phone']];
+    for (const [t, want] of say) expect(answerFor(t, list)?.id, t).toBe(want);
+  });
   it('كلام الناس يوصل للجواب الصح', () => {
     const say: [string, string][] = [
       ['ليش ما نبهني عن الصيدلية وأنا راجع', 'silent'], ['مريت من جنب بقاله وما جاني تنبيه', 'silent'], ['التطبيق ما ينبهني', 'silent'],

@@ -5,29 +5,19 @@ import { engine } from '../services/engine';
 import { LOCKED_ALERTS } from '../services/driveLocation';
 import { openLink, PRIVACY_URL } from '../links';
 import { store } from '../state/store';
-import { DEMO as TRY } from '../testing/screens';
-import { AlertCard } from './AlertCard';
 import { board, Board, Go, Later, Pitch } from './Board';
 import { Text } from './Text';
 
-const DEMO = {
-  id: 'demo', kind: 'pass' as const, title: 'صيدلية', distanceText: '700 م',
-  sub: 'دواء، شامبو · +2 د', reminderIds: [], createdAt: 0,
-};
-
-/** الترحيب لوحة طريق وحدة، ثلاث خطوات: وش الفكرة، والصلاحيتين، والبداية. `start`: 1 لو شاشة الدخول قالت الفكرة قبلنا */
+/** الترحيب لوحة طريق وحدة، خطوتين: وش الفكرة، والصلاحيات. وبعده «تبي جولة سريعة؟» (`TourScreen`). `start`: 1 لو شاشة التسجيل قالت الفكرة قبلنا */
 export function Onboarding({ start = 0 }: { start?: 0 | 1 }) {
   const [step, setStep] = useState<number>(start);
 
-  const finish = (samples: boolean) => {
-    if (samples && store.get().reminders.length === 0) TRY?.start();
-    store.set((s) => ({ ...s, onboarded: true }));
-  };
+  const finish = () => store.set((s) => ({ ...s, onboarded: true }));
 
   const askPermissions = async () => {
     if (CAN_NOTIFY) await requestNotifications();
     await engine.startGps();
-    setStep(2);
+    finish();
   };
 
   return (
@@ -39,13 +29,7 @@ export function Onboarding({ start = 0 }: { start?: 0 | 1 }) {
           {step === 1 && (
             <>
               <Go title={CAN_NOTIFY ? 'اسمح بالصلاحيات' : 'اسمح بالموقع'} onPress={() => void askPermissions()} />
-              <Later title="بعدين" onPress={() => setStep(2)} />
-            </>
-          )}
-          {step === 2 && (
-            <>
-              <Go title={TRY?.go ?? 'ابدأ'} onPress={() => finish(true)} />
-              {TRY && <Later title={TRY.later} onPress={() => finish(false)} />}
+              <Later title="بعدين" onPress={finish} />
             </>
           )}
         </>
@@ -70,14 +54,6 @@ export function Onboarding({ start = 0 }: { start?: 0 | 1 }) {
           <Pressable accessibilityRole="button" onPress={() => openLink(PRIVACY_URL)} hitSlop={10} style={{ marginTop: 10 }}>
             <Text style={[board.say, { textDecorationLine: 'underline' }]}>سياسة الخصوصية</Text>
           </Pressable>
-        </>
-      )}
-
-      {step === 2 && (
-        <>
-          <Text style={board.head}>{TRY?.head ?? 'كذا ينبهك'}</Text>
-          <Text style={board.say}>{TRY?.say ?? 'لو قرّبت من محل فيه غرضك:'}</Text>
-          <View style={{ marginTop: 10, pointerEvents: 'none' }}><AlertCard alert={DEMO} /></View>
         </>
       )}
     </Board>

@@ -1,20 +1,15 @@
 import * as Location from 'expo-location';
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { learningText, NO_LEARNING, settleIfOver } from '../../../src/core/alertLearning';
 import { targetLabel } from '../../../src/core/compose';
-import type { Settings } from '../../../src/core/types';
 import { CAN_NOTIFY, confirmDelete, notificationPermission, notify, requestNotifications, showNotice, testVoice } from '../services/device';
-import { account, useAccount } from '../services/account';
+import { account, emptyPhone, useAccount } from '../services/account';
+import { useBack } from '../services/back';
 import { engine, useEngine } from '../services/engine';
-import { CAN_SIGN_IN } from '../services/googleSignIn';
-import { planner } from '../services/planner';
-import { brandPlaces } from '../services/brandPlaces';
-import { tilePlaces } from '../services/places';
-import { alwaysAllowed, askAlways, LOCKED_ALERTS, type AlwaysState } from '../services/driveLocation';
-import { forgetMine } from '../services/closedPlaces';
-import { forgetDevice } from '../services/deviceId';
-import { forgetSupport, useNewAnswer } from '../services/supportChat';
+import { CAN_SIGN_IN } from '../services/signInWays';
+import { alwaysAllowed, askAlways, type AlwaysState } from '../services/driveLocation';
+import { useNewAnswer } from '../services/supportChat';
 import { useHomeScreen } from '../services/homeScreen';
 import { CONTACT_EMAIL, openLink } from '../links';
 import { store, useStore } from '../state/store';
@@ -22,48 +17,41 @@ import { TestSection, VERSION_TEXT } from '../testing/screens';
 import { TEST_TOOLS } from '../testing/tools';
 import { formatClock } from './format';
 import { HomeBtn } from './HomeBtn';
-import { Btn, DangerLink, LinkBtn, OpenRow, Rows, ScreenHeader, Stepper, ToggleRow } from './parts';
+import { DangerLink, LinkBtn, NavRow, Panel, ScreenHeader, Stepper, ToggleRow } from './parts';
 import { Text } from './Text';
-import { C, S } from './theme';
+import { C, ROW, S, sheet } from './theme';
 import app from '../../app.json';
 
 const VERSION: string = app.expo.version;
 
 type Perm = 'granted' | 'denied' | 'undetermined';
-const PERM_TEXT: Record<Perm, string> = { granted: 'مسموح', denied: 'مرفوض', undetermined: 'ما انطلب بعد' };
-const permColor = (p: Perm) => ({ granted: C.brand, denied: C.bad, undetermined: C.sub })[p];
-
-/** عنوان مجموعة: أبعد عن اللي فوقه من كرته، عشان تبان كل مجموعة لحالها */
-const GROUP = { marginTop: 18 };
 
 /** «23:00» ← الساعة */
 const hourOf = (hhmm: string) => Number(hhmm.split(':')[0]) || 0;
 const hhmm = (h: number) => `${String((h + 24) % 24).padStart(2, '0')}:00`;
-const clock = (hhmmText: string) => formatClock(new Date(2026, 0, 1, hourOf(hhmmText)).getTime());
+/** «11 م». الوقت بالساعة دايم */
+const hour = (hhmmText: string) => formatClock(new Date(2026, 0, 1, hourOf(hhmmText)).getTime()).replace(':00', '');
 
 /** يمسح كل شي في الجوال */
 export function wipePhone() {
-  engine.forget();
-  planner.clear();
-  forgetMine();
-  forgetSupport();
-  forgetDevice();
-  brandPlaces.forget();
-  tilePlaces.forget();
+  emptyPhone();
   if (CAN_SIGN_IN) account.forget();
   store.resetAll();
 }
 
-export function SettingsScreen({ onBack, onLegal, onTrip, onSupport, onAccount }: { onBack: () => void; onLegal: () => void; onTrip: () => void; onSupport: () => void; onAccount: () => void }) {
+export function SettingsScreen({ onBack, onLegal, onTrip, onSupport, onAccount, onTour }: { onBack: () => void; onLegal: () => void; onTrip: () => void; onSupport: () => void; onTour: () => void; onAccount: () => void }) {
   const { user } = useAccount();
   const answered = useNewAnswer();
   const s = useStore((st) => st.settings);
   const dark = useStore((st) => st.dark);
   const learned = useLearned();
   const { state: home } = useHomeScreen();
-  const set = (patch: Partial<Settings>) => store.setSettings(patch);
-  const [notif, setNotif] = useState<Perm>('undetermined');
-  const [geo, setGeo] = useState<Perm>('undetermined');
+  const places = useStore((st) => Object.keys(st.learned).length);
+  const [page, setPage] = useState<'quiet' | 'places' | null>(null);
+  useBack(() => setPage(null), page !== null);
+  /** `null`: ما عرفنا بعد، فما نقول شي */
+  const [notif, setNotif] = useState<Perm | null>(null);
+  const [geo, setGeo] = useState<Perm | null>(null);
   const [always, setAlways] = useState<AlwaysState>(null);
 
   const refresh = useCallback(async () => {
@@ -107,87 +95,75 @@ export function SettingsScreen({ onBack, onLegal, onTrip, onSupport, onAccount }
 
   const reset = () => confirmDelete('نحذف كل تذاكيرك وإعداداتك ومشاويرك من هالجوال؟', 'ما تقدر ترجعها بعدين.', wipePhone);
 
+  if (page === 'quiet') return <QuietPage onBack={() => setPage(null)} />;
+  if (page === 'places') return <PlacesPage onBack={() => setPage(null)} />;
   return (
-    <ScrollView contentContainerStyle={S.scroll}>
+    <ScrollView contentContainerStyle={[S.scroll, { gap: 14 }]}>
       <ScreenHeader title="الإعدادات" onBack={onBack} />
 
-      {CAN_SIGN_IN && (
-        <>
-          <Text style={[S.h2, GROUP]}>حسابك</Text>
-          <Rows>
-            {user ? <OpenRow title={user.name || user.email} onPress={onAccount} /> : (
-              <View style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
-                <Text style={[S.text, { flex: 1 }]}>أغراضك على هالجوال بس.</Text>
-                <LinkBtn title="ادخل" onPress={account.openSignIn} />
-              </View>
-            )}
-          </Rows>
-        </>
+      {/* الصلاحيات ما تبان إلا لو فيها شي يوقف التنبيه */}
+      {geo && geo !== 'granted' && (
+        <Alarm
+          text={geo === 'denied' ? 'الموقع مقفل، فما ننبهك' : 'ما سمحت بالموقع، فما ننبهك'} onPress={() => void askGeo()}
+          action={geo === 'undetermined' ? 'اسمح' : Platform.OS === 'web' ? 'كيف أفتحه؟' : 'افتح الإعدادات'}
+        />
+      )}
+      {CAN_NOTIFY && notif && notif !== 'granted' && (
+        <Alarm text="الإشعارات مقفلة، فما يوصلك التنبيه" action={notif === 'denied' ? 'افتح الإعدادات' : 'اسمح'} onPress={() => void askNotif()} />
       )}
 
-      <Text style={[S.h2, GROUP]}>الصلاحيات</Text>
-      <Rows>
-        <PermRow
-          label="الموقع" perm={geo} onAsk={() => void askGeo()}
-          note={LOCKED_ALERTS ? 'ننبهك حتى والشاشة مقفلة، لو فتحت التطبيق قبل ما تمشي.' : 'ننبهك والتطبيق مفتوح بس.'}
-        />
-        {(always === 'ask' || always === 'denied') && (
-          <View style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
-            <Text style={[S.sub, { flex: 1 }]}>تبي ننبهك بدون ما تفتحه؟ خلّ الموقع «دائمًا».</Text>
-            <LinkBtn title={always === 'ask' ? 'اسمح' : 'افتح الإعدادات'} onPress={() => void wantAlways()} />
-          </View>
-        )}
-        {CAN_NOTIFY
-          ? <PermRow label="الإشعارات" perm={notif} onAsk={() => void askNotif()} />
-          : <Text style={S.sub}>الإشعارات ما توصل من المتصفح. التنبيه يطلع لك في الصفحة نفسها وهي مفتوحة.</Text>}
-      </Rows>
+      {CAN_SIGN_IN && (
+        <Panel>
+          {user ? <NavRow title={user.name || user.email} sub={user.name ? user.email : undefined} onPress={onAccount} />
+            : <NavRow title="ادخل بحسابك" sub="أغراضك على هالجوال بس." onPress={() => account.openSignIn()} />}
+        </Panel>
+      )}
 
-      <Text style={[S.h2, GROUP]}>التنبيهات</Text>
-      <Rows>
-        <View style={{ gap: 4 }}>
-          <ToggleRow label="اقرأ التنبيه بصوت" value={s.speak} onChange={(v) => set({ speak: v })} />
-          <LinkBtn title="جرّب الصوت" onPress={testVoice} />
-        </View>
-        <QuietHours />
+      <Panel><ToggleRow label="الوضع الداكن" value={dark} onChange={store.setDark} /></Panel>
+
+      <Panel>
+        {/* يشغّله ويسمعه على طول */}
+        <ToggleRow label="اقرأ التنبيه بصوت" value={s.speak} onChange={(v) => { store.setSettings({ speak: v }); if (v) testVoice(); }} />
+        <NavRow title="وقت الراحة" value={s.quietEnabled ? `${hour(s.quietStart)} إلى ${hour(s.quietEnd)}` : 'مطفي'} onPress={() => setPage('quiet')} />
+        {places > 0 && <NavRow title="محلات اخترتها لأغراضك" value={String(places)} onPress={() => setPage('places')} />}
+        {(always === 'ask' || always === 'denied') && <NavRow title="نبّهني بدون ما أفتحه" sub="خلّ الموقع «دائمًا»." onPress={() => void wantAlways()} />}
         {learned && (
           <View style={[S.row, { justifyContent: 'space-between' }]}>
             <Text style={[S.sub, { flex: 1 }]}>{learned}</Text>
             <LinkBtn title="رجّع مثل أول" onPress={() => store.setAlertLearning(() => NO_LEARNING)} />
           </View>
         )}
-      </Rows>
+      </Panel>
 
-      <Text style={[S.h2, GROUP]}>الشكل</Text>
-      <Rows>
-        <ToggleRow label="الوضع الداكن" value={dark} onChange={store.setDark} />
+      <Panel>
+        <NavRow title="الدعم" sub="للأسئلة والاستفسارات" value={answered ? 'رد جديد' : undefined} fresh onPress={onSupport} />
+        <NavRow title="جولة سريعة" onPress={onTour} />
         {home && home !== 'app' && (
           <View style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
             <Text style={[S.text, { flex: 1 }]}>افتحه كتطبيق من شاشتك</Text>
             <HomeBtn />
           </View>
         )}
-      </Rows>
+        <NavRow title="السياسة والقوانين" onPress={onLegal} />
+        {CONTACT_EMAIL !== '' && <NavRow title="تواصل معنا" onPress={() => openLink(`mailto:${CONTACT_EMAIL}`)} />}
+      </Panel>
 
-      <Preferences />
+      {TEST_TOOLS && <Panel><TestSection onTrip={onTrip} notifOn={notif === 'granted'} /></Panel>}
 
-      <Text style={[S.h2, GROUP]}>الدعم</Text>
-      <Rows>
-        <OpenRow title="اسأل أو بلّغ أو اقترح" say={answered ? 'رد جديد' : undefined} onPress={onSupport} />
-      </Rows>
-
-      <Text style={[S.h2, GROUP]}>بياناتك</Text>
-      <Rows>
-        {!CAN_SIGN_IN && <Text style={S.text}>أغراضك محفوظة على جوالك بس.</Text>}
-        <OpenRow title="السياسة والقوانين" onPress={onLegal} />
-        {CONTACT_EMAIL !== '' && <LinkBtn title="تواصل معنا" onPress={() => openLink(`mailto:${CONTACT_EMAIL}`)} />}
-        {/* له حساب: «احذف حسابي» في صفحته يحذف الاثنين. حذف الجوال لحاله يرجّعها الحساب */}
-        {!user && <DangerLink title="احذف كل بياناتي" onPress={reset} />}
-      </Rows>
-
-      {TEST_TOOLS && <View style={GROUP}><Rows><TestSection onTrip={onTrip} notifOn={notif === 'granted'} /></Rows></View>}
-
+      {/* له حساب: «احذف حسابي» في صفحته يحذف الاثنين. حذف الجوال لحاله يرجّعها الحساب */}
+      {!user && <DangerLink title="احذف كل بياناتي" onPress={reset} />}
       <Text style={[S.sub, { textAlign: 'center' }]}>عالطريق · {VERSION_TEXT ?? VERSION}</Text>
     </ScrollView>
+  );
+}
+
+/** شي يوقف التنبيه: فوق كل الإعدادات لين ينحل */
+function Alarm({ text, action, onPress }: { text: string; action: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.alarm, pressed && { opacity: 0.7 }]}>
+      <Text style={[S.text, { flex: 1, color: C.bad, fontWeight: '700' }]}>{text}</Text>
+      <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>{action}</Text>
+    </Pressable>
   );
 }
 
@@ -198,69 +174,48 @@ function useLearned(): string | null {
   return useMemo(() => learningText(settleIfOver(learning, reminders, Date.now())), [learning, reminders]);
 }
 
-/** وقت الراحة بسطر واحد، والساعات تنفتح لو يبي يغيّرها */
-function QuietHours() {
+function QuietPage({ onBack }: { onBack: () => void }) {
   const s = useStore((st) => st.settings);
-  const [edit, setEdit] = useState(false);
   const move = (key: 'quietStart' | 'quietEnd', by: number) => store.setSettings({ [key]: hhmm(hourOf(s[key]) + by) });
   return (
-    <View style={{ gap: 10 }}>
-      <View style={{ gap: 4 }}>
+    <ScrollView contentContainerStyle={S.scroll}>
+      <ScreenHeader title="وقت الراحة" onBack={onBack} />
+      <Panel>
         <ToggleRow label="لا تنبهني وقت الراحة" value={s.quietEnabled} onChange={(v) => store.setSettings({ quietEnabled: v })} />
-        {s.quietEnabled && (
-          <View style={[S.row, { justifyContent: 'space-between' }]}>
-            <Text style={S.sub}>من {clock(s.quietStart)} إلى {clock(s.quietEnd)}</Text>
-            <LinkBtn title={edit ? 'تم' : 'غيّر الوقت'} onPress={() => setEdit(!edit)} />
-          </View>
-        )}
-      </View>
-      {s.quietEnabled && edit && (
-        <>
-          <Stepper label="يبدأ الساعة" show={clock(s.quietStart)} onMinus={() => move('quietStart', -1)} onPlus={() => move('quietStart', 1)} />
-          <Stepper label="ينتهي الساعة" show={clock(s.quietEnd)} onMinus={() => move('quietEnd', -1)} onPlus={() => move('quietEnd', 1)} />
-        </>
-      )}
-    </View>
+        {s.quietEnabled && <Stepper label="من" show={hour(s.quietStart)} onMinus={() => move('quietStart', -1)} onPlus={() => move('quietStart', 1)} />}
+        {s.quietEnabled && <Stepper label="إلى" show={hour(s.quietEnd)} onMinus={() => move('quietEnd', -1)} onPlus={() => move('quietEnd', 1)} />}
+      </Panel>
+    </ScrollView>
   );
 }
 
-/** «الغرض ← المحل» اللي اختاره المستخدم بنفسه في المحرر (`src/core/learned.ts`). ما يبان إلا لو فيه شي */
-function Preferences() {
+/** «الغرض ← المحل» اللي اختاره المستخدم بنفسه في المحرر (`src/core/learned.ts`) */
+function PlacesPage({ onBack }: { onBack: () => void }) {
   const learned = useStore((st) => st.learned);
   const prefs = useMemo(() => Object.entries(learned).sort((a, b) => b[1].at - a[1].at), [learned]);
-  if (!prefs.length) return null;
   return (
-    <>
-      <View style={[GROUP, { gap: 2 }]}>
-        <Text style={S.h2}>محلات اخترتها لأغراضك</Text>
-        <Text style={S.sub}>نستخدمها كل مرة. لو غيّرت رايك اضغط ✕.</Text>
-      </View>
-      <View style={[S.list, { paddingVertical: 14, gap: 12 }]}>
-        {prefs.map(([key, p]) => (
-          <View key={key} style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
-            <Text style={[S.text, { flex: 1 }]}>{p.item} ← {targetLabel(p.target)}</Text>
-            <Pressable
-              accessibilityRole="button" accessibilityLabel={`رجّع ${p.item} للافتراضي`} hitSlop={10}
-              onPress={() => store.setLearned(key, null)}
-            >
-              <Text style={{ color: C.sub, fontSize: 18, fontWeight: '700' }}>✕</Text>
-            </Pressable>
-          </View>
-        ))}
-      </View>
-    </>
+    <ScrollView contentContainerStyle={S.scroll}>
+      <ScreenHeader title="محلات اخترتها لأغراضك" onBack={onBack} />
+      <Text style={S.sub}>{prefs.length ? 'نستخدمها كل مرة. لو غيّرت رايك اضغط ✕.' : 'ما فيه محلات مختارة.'}</Text>
+      {prefs.length > 0 && (
+        <Panel>
+          {prefs.map(([key, p]) => (
+            <View key={key} style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
+              <Text style={[S.text, { flex: 1 }]}>{p.item} ← {targetLabel(p.target)}</Text>
+              <Pressable
+                accessibilityRole="button" accessibilityLabel={`رجّع ${p.item} للافتراضي`} hitSlop={12}
+                onPress={() => store.setLearned(key, null)}
+              >
+                <Text style={{ color: C.sub, fontSize: 18, fontWeight: '700' }}>✕</Text>
+              </Pressable>
+            </View>
+          ))}
+        </Panel>
+      )}
+    </ScrollView>
   );
 }
 
-function PermRow({ label, note, perm, onAsk }: { label: string; note?: string; perm: Perm; onAsk: () => void }) {
-  return (
-    <View style={{ gap: 4 }}>
-      <View style={[S.row, { justifyContent: 'space-between' }]}>
-        <Text style={[S.text, { flex: 1 }]}>{label}</Text>
-        <Text style={[S.sub, { color: permColor(perm), fontWeight: '600' }]}>{PERM_TEXT[perm]}</Text>
-        {perm !== 'granted' && <Btn title={perm !== 'denied' ? 'فعّل' : Platform.OS === 'web' ? 'كيف أفعّله؟' : 'افتح الإعدادات'} onPress={onAsk} />}
-      </View>
-      {note && <Text style={S.sub}>{note}</Text>}
-    </View>
-  );
-}
+const styles = sheet(() => ({
+  alarm: { flexDirection: ROW, alignItems: 'center', gap: 12, minHeight: 56, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 14, backgroundColor: C.badSoft },
+}));

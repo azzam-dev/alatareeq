@@ -1,5 +1,5 @@
 import { showNotice } from '../services/device';
-import { CAN_SIGN_IN } from '../services/googleSignIn';
+import { CAN_SIGN_IN } from '../services/signInWays';
 import { dismissHome, installApp, useHomeScreen } from '../services/homeScreen';
 import { LinkBtn } from './parts';
 

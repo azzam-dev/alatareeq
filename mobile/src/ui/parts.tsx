@@ -191,6 +191,29 @@ export function Rows({ children }: { children: ReactNode }) {
   );
 }
 
+/** سطور الإعدادات في صندوق، وبينها خط */
+export function Panel({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.panel}>
+      {Children.toArray(children).map((c, i) => <View key={i} style={[styles.panelRow, i > 0 && { borderTopWidth: 1, borderTopColor: C.line }]}>{c}</View>)}
+    </View>
+  );
+}
+
+/** سطر في `Panel` يفتح صفحة. `value`: اللي عليه الحين. `fresh`: فيه جديد ما شافه */
+export function NavRow({ title, sub, value, fresh, onPress }: { title: string; sub?: string; value?: string; fresh?: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.nav, pressed && { opacity: 0.6 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={S.text}>{title}</Text>
+        {sub && <Text style={S.sub}>{sub}</Text>}
+      </View>
+      {value && <Text style={[S.sub, fresh && { color: C.brand, fontWeight: '700' }]}>{value}</Text>}
+      <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="down" size={18} color={C.sub} /></View>
+    </Pressable>
+  );
+}
+
 export function ToggleRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
   const [open, setOpen] = useState(false);
   return (
@@ -275,6 +298,9 @@ const styles = sheet(() => ({
   stepper: { flexDirection: ROW, alignItems: 'center', borderWidth: 1.5, borderColor: C.line, borderRadius: 10 },
   step: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 22, color: C.brand, lineHeight: 28 },
+  panel: { paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  panelRow: { minHeight: 56, paddingVertical: 8, justifyContent: 'center' },
+  nav: { flexDirection: ROW, alignItems: 'center', gap: 10, minHeight: 40 },
   help: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   helpText: { fontSize: 16, fontWeight: '600', color: C.mute, lineHeight: 22 },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

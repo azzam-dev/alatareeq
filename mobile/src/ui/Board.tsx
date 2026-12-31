@@ -45,10 +45,11 @@ export function Pitch() {
   );
 }
 
-export function Go({ title, onPress, busy }: { title: string; onPress: () => void; busy?: boolean }) {
+/** `plain`: إطار بس، للخيار الثاني تحت الأول */
+export function Go({ title, onPress, busy, plain }: { title: string; onPress: () => void; busy?: boolean; plain?: boolean }) {
   return (
-    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => [board.go, (pressed || busy) && { opacity: 0.8 }]}>
-      <Text style={board.goText}>{title}</Text>
+    <Pressable accessibilityRole="button" disabled={busy} onPress={onPress} style={({ pressed }) => [board.go, plain && board.goPlain, (pressed || busy) && { opacity: 0.8 }]}>
+      <Text style={[board.goText, plain && { color: C.on }]}>{title}</Text>
     </Pressable>
   );
 }
@@ -77,6 +78,7 @@ export const board = sheet(() => ({
   strong: { ...rtl, fontSize: 22, fontWeight: '700', lineHeight: 34 },
   say: { ...rtl, fontSize: 18, lineHeight: 30 },
   go: { minHeight: 54, borderRadius: 10, backgroundColor: C.on, alignItems: 'center', justifyContent: 'center' },
+  goPlain: { backgroundColor: 'transparent', borderWidth: 2, borderColor: C.on, marginTop: 10 },
   goText: { color: C.board, fontSize: 18, fontWeight: '700' },
   later: { minHeight: 46, alignItems: 'center', justifyContent: 'center', marginBottom: -8 },
   laterText: { color: C.on, fontSize: 16, fontWeight: '600' },

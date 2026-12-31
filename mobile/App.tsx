@@ -11,7 +11,7 @@ import { useBack } from './src/services/back';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
 import { account, useAccount } from './src/services/account';
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
-import { CAN_SIGN_IN } from './src/services/googleSignIn';
+import { CAN_SIGN_IN, MUST_SIGN_IN } from './src/services/signInWays';
 import { applyLook } from './src/services/look';
 import { store, useStore } from './src/state/store';
 import { startRecording, TripDetailsScreen } from './src/testing/screens';
@@ -19,10 +19,10 @@ import { TEST_TOOLS } from './src/testing/tools';
 import { AccountScreen } from './src/ui/AccountScreen';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
+import { BottomBar } from './src/ui/BottomBar';
 import { CrashGuard } from './src/ui/CrashGuard';
 import { DoneScreen } from './src/ui/DoneScreen';
 import { GoCheckCard } from './src/ui/GoCheckCard';
-import { Icon, type IconName } from './src/ui/Icon';
 import { LegalScreen } from './src/ui/LegalScreen';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
@@ -32,11 +32,13 @@ import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/Reminder
 import { SettingsScreen, wipePhone } from './src/ui/SettingsScreen';
 import { SignInScreen } from './src/ui/SignInScreen';
 import { SupportScreen } from './src/ui/SupportScreen';
+import { TourAsk, TourScreen } from './src/ui/TourScreen';
+import { VisitorScreen } from './src/ui/VisitorScreen';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'account' | 'support' | 'legal' | 'trip' | 'plan';
+type Screen = Tab | 'settings' | 'account' | 'support' | 'tour' | 'legal' | 'trip' | 'plan';
 
 // تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
 if (Platform.OS !== 'web') I18nManager.allowRTL(false);
@@ -70,7 +72,12 @@ function Root() {
   const { ready, entry } = useAccount();
   // شاشة الدخول قدام كل شي، وتحتها التطبيق يبدأ من أوله
   const signIn = CAN_SIGN_IN && entry === 'ask';
-  const inside = onboarded && !signIn;
+  // بدون حساب والتسجيل إجباري: يتفرج بس
+  const visitor = CAN_SIGN_IN && MUST_SIGN_IN && entry === 'none';
+  const toured = useStore((s) => s.toured);
+  const [touring, setTouring] = useState(false);
+  const endTour = () => { setTouring(false); store.set((s) => ({ ...s, toured: true })); };
+  const inside = onboarded && toured && !signIn && !visitor && !touring;
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
@@ -87,11 +94,11 @@ function Root() {
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
   const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
-  const overTab = screen === 'settings' || screen === 'account' || screen === 'support' || screen === 'legal' || screen === 'trip';
+  const overTab = screen === 'settings' || screen === 'account' || screen === 'support' || screen === 'tour' || screen === 'legal' || screen === 'trip';
   useBack(() => openTab('notes'), inside && (screen === 'done' || (overTab && lastTab === 'done')));
-  useBack(() => setScreen(lastTab), inside && (screen === 'settings' || screen === 'account' || screen === 'legal' || screen === 'support' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(() => setScreen(lastTab), inside && (screen === 'settings' || screen === 'account' || screen === 'legal' || screen === 'support' || screen === 'tour' || (screen === 'trip' && tripFrom === 'settings')));
   useBack(leaveTrip, inside && screen === 'trip');
-  useBack(() => setScreen('settings'), inside && (screen === 'legal' || screen === 'account' || (screen === 'support' && supportFrom === 'settings')));
+  useBack(() => setScreen('settings'), inside && (screen === 'legal' || screen === 'account' || screen === 'tour' || (screen === 'support' && supportFrom === 'settings')));
   useBack(() => openTab('notes'), inside && screen === 'plan');
   useEffect(() => { if (signIn) openTab('notes'); }, [signIn]);
 
@@ -128,6 +135,10 @@ function Root() {
     return () => clearTimeout(t);
   }, [hydrated, reminders]);
 
+  // طلع من حسابه أو انتهى دخوله: ما نقرا موقعه لين يدخل. وهو يسوق ما يوصل هنا (`later` في `account.ts`)
+  const locked = signIn || visitor;
+  useEffect(() => { if (hydrated && ready && locked) engine.stop(); }, [hydrated, ready, locked]);
+
   // بدون زر «ابدأ مشوار»: أول ما يفتح التطبيق نراقب الموقع لو الصلاحية موجودة
   useEffect(() => {
     if (hydrated && ready && inside) void engine.resumeGps();
@@ -138,7 +149,10 @@ function Root() {
   }
 
   if (signIn) return <SignInScreen />;
-  if (!onboarded) return <Onboarding start={CAN_SIGN_IN ? 1 : 0} />;
+  if (!onboarded && !visitor) return <Onboarding start={CAN_SIGN_IN ? 1 : 0} />;
+  if (touring) return <TourScreen onDone={endTour} />;
+  if (!toured) return <TourAsk onYes={() => setTouring(true)} onNo={endTour} />;
+  if (visitor) return <VisitorScreen onTour={() => setTouring(true)} />;
 
   // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
   const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
@@ -160,8 +174,9 @@ function Root() {
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
-          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTour={() => setScreen('tour')} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
+        {screen === 'tour' && <TourScreen last="تم" onDone={() => setScreen('settings')} />}
         {screen === 'support' && <SupportScreen chat={supportFrom === 'notes'} onBack={() => setScreen(supportFrom)} />}
         {screen === 'account' && <AccountScreen onBack={() => setScreen('settings')} wipe={wipePhone} />}
         {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
@@ -200,22 +215,9 @@ function Root() {
         </View>
       )}
 
-      {/* «الدعم» بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
-      {screen === 'support' ? <SafeAreaView edges={['bottom']} /> : (
-        <SafeAreaView edges={['bottom']} style={styles.bar}>
-          <View style={{ flexDirection: ROW, alignItems: 'center' }}>
-            <TabButton label="مذكرة" icon="list" on={screen === 'notes'} onPress={() => openTab('notes')} />
-            <View style={styles.plusSlot}>
-              <Pressable
-                accessibilityRole="button" accessibilityLabel="أضف تذكير" onPress={() => setAdding(true)}
-                style={({ pressed }) => [styles.plus, pressed && { transform: [{ scale: 0.94 }] }]}
-              >
-                <Icon name="plus" size={26} color={C.on} />
-              </Pressable>
-            </View>
-            <TabButton label="تمت" icon="check" on={screen === 'done'} onPress={() => openTab('done')} />
-          </View>
-        </SafeAreaView>
+      {/* «الدعم» والجولة بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
+      {screen === 'support' || screen === 'tour' ? <SafeAreaView edges={['bottom']} /> : (
+        <BottomBar on={screen === 'notes' || screen === 'done' ? screen : null} onNotes={() => openTab('notes')} onAdd={() => setAdding(true)} onDone={() => openTab('done')} />
       )}
 
       {adding && (
@@ -235,26 +237,10 @@ function addedText(rs: Reminder[]): string {
   return rs.length === 1 ? `${rs[0].title} · ${targetLabel(rs[0].target)}` : joinItems(rs.map((r) => r.title));
 }
 
-function TabButton({ label, icon, on, onPress }: { label: string; icon: IconName; on: boolean; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={onPress} style={styles.tab}>
-      <Icon name={icon} color={on ? C.brand : C.sub} />
-      <Text style={[styles.tabText, on && { color: C.brand, fontWeight: '700' }]}>{label}</Text>
-    </Pressable>
-  );
-}
-
 const styles = sheet(() => ({
   alertWrap: { position: 'absolute', top: 8, left: 12, right: 12, pointerEvents: 'box-none' },
   askWrap: { paddingTop: 8, paddingHorizontal: 12 },
   bottomWrap: { position: 'absolute', bottom: 12, left: 12, right: 12, pointerEvents: 'box-none' },
-  bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 8, gap: 2 },
-  tabText: { fontSize: 13, color: C.sub },
-  plusSlot: { width: 84, alignItems: 'center' },
-  plus: {
-    width: 64, height: 44, borderRadius: 10, backgroundColor: C.brandFill, alignItems: 'center', justifyContent: 'center',
-  },
   toast: {
     flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.toast, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 12,

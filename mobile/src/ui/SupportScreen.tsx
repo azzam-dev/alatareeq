@@ -10,6 +10,7 @@ import { useBack } from '../services/back';
 import { askAnswers, undoClosed, useMyClosed } from '../services/closedPlaces';
 import { showNotice } from '../services/device';
 import { LOCKED_ALERTS } from '../services/driveLocation';
+import { CAN_SIGN_IN } from '../services/signInWays';
 import { askSupport, dropAll, outgoing, seeAll, sendSupport, useSupport } from '../services/supportChat';
 import { TEST_TOOLS } from '../testing/tools';
 import { formatClock, formatWhen } from './format';
@@ -20,7 +21,7 @@ import { C, ROW, S, sheet } from './theme';
 
 /** والمحادثة مفتوحة: يمكن الدعم يرد الحين */
 const LIVE_MS = 20_000;
-const FAQS = faqs(LOCKED_ALERTS, TEST_TOOLS);
+const FAQS = faqs(LOCKED_ALERTS, TEST_TOOLS, CAN_SIGN_IN);
 const CHAT = 'محادثة مع الدعم';
 type Page = 'home' | 'chat' | Exclude<TicketKind, 'question'>;
 
@@ -146,7 +147,7 @@ function Chat({ onBack, asked, setAsked }: { onBack: () => void; asked: Asked[];
   const send = useSend();
   const list = useRef<ScrollView>(null);
   // نرحب فيه لو ما بينه وبين الدعم كلام مفتوح
-  const [hello] = useState(() => (openTicket(tickets, Date.now() + skew) ? null : asked[0] ? asked[0].at - 1 : Date.now()));
+  const [hello, setHello] = useState(() => (openTicket(tickets, Date.now() + skew) ? null : asked[0] ? asked[0].at - 1 : Date.now()));
   useEffect(() => { seeAll(); }, [tickets]);
   useEffect(() => {
     const timer = setInterval(() => void askSupport(LIVE_MS / 2), LIVE_MS);
@@ -184,7 +185,7 @@ function Chat({ onBack, asked, setAsked }: { onBack: () => void; asked: Asked[];
   };
   const drop = async () => {
     setSure(false);
-    if (await dropAll()) setAsked(() => []);
+    if (await dropAll()) { setAsked(() => []); setHello(Date.now()); }
     else showNotice('ما انحذفت', 'شيّك على النت وجرّب.');
   };
 

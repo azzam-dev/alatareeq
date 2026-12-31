@@ -7,6 +7,5 @@ export const startRecording: typeof On.startRecording = () => undefined;
 export const BlankSamples = (() => null) as unknown as typeof On.BlankSamples;
 export const trialStatus: typeof On.trialStatus = () => '';
 export const VERSION_TEXT: typeof On.VERSION_TEXT = null;
-export const DEMO: typeof On.DEMO = null;
 /** سطور تنضاف في «وش نرسل من جوالك؟» */
 export const TEST_SENT: typeof On.TEST_SENT = [];

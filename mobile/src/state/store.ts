@@ -8,6 +8,7 @@ import type { Learned, LearnedPlace } from '../../../src/core/learned';
 import { isCategory } from '../../../src/core/lexicon';
 import { savedAsk, savedLearned, savedLearning, savedReminders, savedSettings } from '../../../src/core/savedState';
 import { savedDark } from '../services/look';
+import { CAN_SIGN_IN } from '../services/signInWays';
 import { DEFAULT_SETTINGS, type Reminder, type Settings, type SpecificPlace } from '../../../src/core/types';
 
 /** ضغط «اذهب» وننتظر نسأله «خلصت؟» لما يرجع للتطبيق */
@@ -52,6 +53,8 @@ export interface AppState {
   /** أسئلة «رحت له؟» و«جبت شي؟» اللي تنتظر دورها بعد `pendingGo`. محفوظة: المتصفح يقفل الصفحة لما تفتح الخرائط */
   asks: PendingGo[];
   onboarded: boolean;
+  /** انعرضت عليه «تبي جولة سريعة؟» (`ui/TourScreen.tsx`) */
+  toured: boolean;
   /** انقرت البيانات من الجهاز. قبلها ما نحفظ شيء عشان ما نمسح المحفوظ بحالة فاضية */
   hydrated: boolean;
   /** ما لقينا محفوظ سليم وقت ما فتح: قائمته فاضية لأنها ضاعت، مو لأنه حذفها (`services/account.ts`) */
@@ -96,7 +99,7 @@ const SPARE_KEYS = [
 
 const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed' | 'blank'> = {
   reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
-  pendingGo: null, asks: [], onboarded: false,
+  pendingGo: null, asks: [], onboarded: false, toured: false,
 };
 
 let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false, saveFailed: false, blank: false };
@@ -123,8 +126,8 @@ function flush() {
 function write() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
-  const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded } = state;
-  const raw = JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
+  const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured } = state;
+  const raw = JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
   // في المتصفح ينحفظ فورًا، فما ننتظر شي قبله
   AsyncStorage.setItem(KEY, raw).catch(() => makeRoom(raw)).then(() => saved(raw, false), () => saved(raw, true));
 }
@@ -206,6 +209,8 @@ function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | '
       pendingGo,
       asks,
       onboarded: s.onboarded === true,
+      // مستخدم من قبل الجولة: يعرف التطبيق. ولو صار فيه تسجيل ينعرض عليه مرة، مثل كل من يدخل حساب أول مرة
+      toured: typeof s.toured === 'boolean' ? s.toured : s.onboarded === true && !CAN_SIGN_IN,
     },
   };
 }
@@ -307,9 +312,9 @@ export const store = {
     state = { ...EMPTY, hydrated: true, saveFailed: false, blank: true };
     emit();
   },
-  /** طلع من حسابه: أغراضه واختياراته تنشال من الجوال، والشكل والترحيب يبقون */
+  /** طلع من حسابه: أغراضه واختياراته وإعداداته تنشال من الجوال، والشكل والترحيب يبقون */
   clearMine() {
-    store.set((s) => ({ ...s, reminders: [], learned: {}, alertLearning: NO_LEARNING, learnNotice: null, pendingGo: null, asks: [] }));
+    store.set((s) => ({ ...s, reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, alertLearning: NO_LEARNING, learnNotice: null, pendingGo: null, asks: [] }));
     flush();
   },
 };

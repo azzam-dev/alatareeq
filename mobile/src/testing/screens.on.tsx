@@ -18,13 +18,6 @@ export const trialStatus = (mode: EngineMode) => `مشوار تجريبي · ${M
 
 export const VERSION_TEXT: string | null = 'نسخة التجربة';
 
-/** آخر خطوة في الترحيب */
-export const DEMO: { head: string; say: string; go: string; later: string; start: () => void } | null = {
-  head: 'جرّبه وأنت جالس',
-  say: 'فيه مشوار تجريبي في الإعدادات، يمشّيك على شارع العليا. لو قرّبت من محل يطلع لك كذا:',
-  go: 'أضف أمثلة وابدأ', later: 'أبدأ بتذاكيري', start: addSamples,
-};
-
 /** تحت «اكتب أول غرض» في «مذكرة» الفاضية */
 export function BlankSamples() {
   return (
