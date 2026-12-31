@@ -6,8 +6,9 @@ import type { RouteTime } from '../../../src/core/googleRoutes';
 import type { Place } from '../../../src/core/types';
 import { dots, tellApart } from '../../../src/core/readableName';
 import { copyLink, openRoute } from '../services/device';
+import { family, familyOnly } from '../services/family';
 import { planner, usePlan, type NeedOptions, type PlanState, type RouteChoice } from '../services/planner';
-import { useStore } from '../state/store';
+import { useAll } from '../state/store';
 import { emojiOf } from './emoji';
 import { Btn, ScreenHeader, Seg } from './parts';
 import { PlanMap } from './PlanMap';
@@ -24,7 +25,7 @@ const nameOf = (p: Place) => dots(placeTitle(p), p.branch);
  */
 export function PlanScreen({ onBack }: { onBack: () => void }) {
   const plan = usePlan();
-  const reminders = useStore((s) => s.reminders);
+  const reminders = useAll();
   const [picking, setPicking] = useState<'dest' | 'from' | null>(null);
   const [view, setView] = useState<'routes' | 'map'>('routes');
 
@@ -328,7 +329,7 @@ function GoBar({ plan }: { plan: PlanState }) {
   return (
     <View style={styles.bar}>
       <View style={S.row}>
-        <Btn title={n ? `افتحه في Google Maps (${n})` : 'افتحه في Google Maps'} kind="primary" onPress={() => openRoute(url)} flex />
+        <Btn title={n ? `افتحه في Google Maps (${n})` : 'افتحه في Google Maps'} kind="primary" onPress={() => { family.hold(familyOnly(plan.stops.flatMap((s) => s.reminders.map((r) => r.id)))); openRoute(url); }} flex />
         <Btn title={copied === 'ok' ? '✓ انتسخ' : 'انسخ الرابط'} onPress={() => void copyLink(url).then((ok) => setCopied(ok ? 'ok' : 'fail'))} />
       </View>
       {copied === 'fail' && <Text selectable style={S.sub}>المتصفح ما سمح بالنسخ. اضغط على الرابط مطوّل: {url}</Text>}

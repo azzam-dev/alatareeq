@@ -14,6 +14,7 @@ import {
   nearOnLine, needsOf, optionsFor, pickPlace, PLAN_REQUESTS, stopsOf, tilesAlong, tilesToAsk, toCheck, toOption, viaTurnsBack, type Ahead,
   type Drive, type Leg, type Line, type Need, type Option, type Picks, type RouteTile, type Stop, type ViaPoint,
 } from '../../../src/core/tripPlan';
+import { isLocked } from '../../../src/core/family';
 import type { CategoryId, Place } from '../../../src/core/types';
 import { hoodName, readableName, savedName } from '../../../src/core/readableName';
 import { routeLegs, routeOptions, routeThrough, searchPlaces } from '../../../src/services/osm';
@@ -249,14 +250,17 @@ const maxDetourSec = () => planDelayMin(store.get().alertLearning) * 60;
 function categoriesOf(needs: Need[]): CategoryId[] {
   const out = new Set<CategoryId>();
   for (const n of needs) if (n.target.kind === 'category') askable(n.target.categories).forEach((c) => out.add(c));
-  return rankCategories([...out], store.get().reminders);
+  return rankCategories([...out], store.all());
 }
 
 const brandsOf = (needs: Need[]): BrandTarget[] => needs.flatMap((n) => (n.target.kind === 'brand' ? [n.target] : []));
 
+/** أغراضه وأغراض العائلة، إلا اللي فيه من يجيبها */
+const errands = () => store.all().filter((r) => !isLocked(r));
+
 /** يحسب الاختيارات من المحفوظ الحين لكل الطرق */
 function compute(): Need[] {
-  const needs = needsOf(store.get().reminders, Date.now());
+  const needs = needsOf(errands(), Date.now());
   const cats = categoriesOf(needs);
   for (const t of tracks) {
     const byId = new Map<string, Place>(tilePlaces.known(tilesOfLine(t.line).map((x) => x.id), cats).places.map((p) => [p.id, p]));
@@ -677,7 +681,7 @@ export async function searchPoint(text: string, near: LatLon): Promise<PlanPoint
 }
 
 let needsKey = '';
-const keyOfNeeds = () => needsOf(store.get().reminders, Date.now()).map((n) => `${n.key}:${n.reminders.length}`).join('|');
+const keyOfNeeds = () => needsOf(errands(), Date.now()).map((n) => `${n.key}:${n.reminders.length}`).join('|');
 
 /** يوقف أي حساب شغال وينسى الطرق */
 function reset() {

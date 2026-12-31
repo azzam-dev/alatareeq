@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { countReminders } from '../../../src/core/doneGroups';
 import { namesLine, notesList, type NotesView } from '../../../src/core/notesView';
@@ -38,8 +38,8 @@ const priorityColor = (p: Priority) => ({ high: C.high, normal: C.normal, low: C
  * الحذف ورا السلة اللي جنب العدد (طلب صاحب المشروع). هذي أغراض لسا ما انجابت، فالحذف شكله غير «تم»: السطر ينشطب بالأحمر وعليه ✕ مو ✓، وما فيه
  * «احذف الكل» بضغطة: «حدد الكل» أول، ثم «احذف»، ثم تأكيد فيه العدد والأسماء.
  */
-export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan, onSupport }: {
-  onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void; onSupport: () => void;
+export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, onSupport }: {
+  tabs?: ReactNode; onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void; onSupport: () => void;
 }) {
   const answered = useNewAnswer();
   const reminders = useStore((s) => s.reminders);
@@ -100,7 +100,7 @@ export function NotesScreen({ onAdd, onEdit, onSettings, onMap, onPlan, onSuppor
       <ScrollView contentContainerStyle={S.scroll} stickyHeaderIndices={picking ? [1] : undefined}>
         <View style={{ gap: 14 }}>
           <ScreenHeader
-            title="مذكرة" onSettings={onSettings} onMap={onMap}
+            title="مذكرة" tabs={tabs} onSettings={onSettings} onMap={onMap}
             sub={<Text style={[S.sub, watching && { color: C.brand, fontWeight: '600' }]}>● {statusText}</Text>}
           />
           <TripModeCard onPlan={onPlan} />

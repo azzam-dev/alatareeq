@@ -18,7 +18,7 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
   const calm = useCalm(no ? 'no' : '');
   const bg = C.sign;
   const press = (action: string) => {
-    if (action === 'no' && moving) engine.respond(alert.id, 'notHere');
+    if (action === 'no' && (moving || alert.urgent)) engine.respond(alert.id, 'notHere');
     else if (action === 'no') setNo(true);
     else engine.respond(alert.id, action);
   };
@@ -26,11 +26,24 @@ export function AlertCard({ alert }: { alert: ActiveAlert }) {
     <View style={[styles.sign, { backgroundColor: bg }]} accessibilityRole="alert" accessibilityLabel={[alert.label, alert.title].filter(Boolean).join(': ')}>
       <View style={styles.frame}>
         {alert.label && <Text style={styles.label}>{alert.label}</Text>}
-        <View style={[styles.line, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
-          <Text style={styles.name}>{alert.title}</Text>
-          {alert.distanceText && <Text style={styles.dist}>{alert.distanceText}</Text>}
-        </View>
-        <Text style={styles.sub}>{alert.sub}</Text>
+        {alert.urgent ? (
+          // «مستعجل من نورة: خبز»: الغرض أول، والمحل ومسافته تحته
+          <>
+            <Text style={styles.name}>{alert.title}</Text>
+            <View style={[styles.line, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
+              <Text style={[styles.sub, { flexShrink: 1 }]}>{alert.sub}</Text>
+              {alert.distanceText && <Text style={[styles.dist, { fontSize: 20 }]}>{alert.distanceText}</Text>}
+            </View>
+          </>
+        ) : (
+          <>
+            <View style={[styles.line, { justifyContent: 'space-between', alignItems: 'baseline' }]}>
+              <Text style={styles.name}>{alert.title}</Text>
+              {alert.distanceText && <Text style={styles.dist}>{alert.distanceText}</Text>}
+            </View>
+            <Text style={styles.sub}>{alert.sub}</Text>
+          </>
+        )}
         <View style={[styles.line, styles.actions]}>
           {(no ? NO_ACTIONS : ACTIONS).map((a, i) => (
             <Pressable key={a.action} accessibilityRole="button" onPress={calm(() => press(a.action))}

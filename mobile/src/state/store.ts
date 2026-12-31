@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { AppState as Phone, Platform } from 'react-native';
 import { NO_LEARNING, type AlertLearning } from '../../../src/core/alertLearning';
 import { withoutFinished } from '../../../src/core/doneGroups';
+import { familyErrands, NO_FAMILY, savedFamily, type Family } from '../../../src/core/family';
 import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
 import { isCategory } from '../../../src/core/lexicon';
@@ -38,7 +39,10 @@ export interface LearnNotice {
 export type TripMode = 'alerts' | 'plan';
 
 export interface AppState {
+  /** «مذكرتي» بس. مع أغراض العائلة: `store.all` */
   reminders: Reminder[];
+  /** مذكرة العائلة (`services/family.ts`). ما تدخل حساب صاحب الجوال (`accountDoc.ts`)، وتنمسح لما يطلع منه */
+  family: Family;
   tripMode: TripMode;
   settings: Settings;
   /** الوضع الداكن (زر في الإعدادات) */
@@ -98,7 +102,7 @@ const SPARE_KEYS = [
 ];
 
 const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed' | 'blank'> = {
-  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
+  reminders: [], family: NO_FAMILY, tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
   pendingGo: null, asks: [], onboarded: false, toured: false,
 };
 
@@ -126,8 +130,8 @@ function flush() {
 function write() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
-  const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured } = state;
-  const raw = JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
+  const { reminders, family, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured } = state;
+  const raw = JSON.stringify({ reminders, family, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
   // في المتصفح ينحفظ فورًا، فما ننتظر شي قبله
   AsyncStorage.setItem(KEY, raw).catch(() => makeRoom(raw)).then(() => saved(raw, false), () => saved(raw, true));
 }
@@ -199,6 +203,7 @@ function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | '
     migrated: (clean || passOnly || oneItem) && reminders.length > 0,
     next: {
       reminders,
+      family: savedFamily(s.family, isCategory, now),
       tripMode: s.tripMode === 'plan' ? 'plan' : 'alerts',
       dark: s.dark === true,
       // «من كم بعيد نبدأ نشيك؟» و«وش يعتبر قدامك؟» و«أقصى تأخير» و«تنبيهات كل مشوار» انشالوا من الإعدادات، فـ`savedSettings`
@@ -215,8 +220,17 @@ function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | '
   };
 }
 
+let both: { reminders: Reminder[]; family: Family; out: Reminder[] } | null = null;
+
 export const store = {
   get: () => state,
+  /** «مذكرتي» والباقي من مذكرة العائلة: كل اللي ممكن يجيبه. نفس المصفوفة لين يتغير شي */
+  all(): Reminder[] {
+    const { reminders, family } = state;
+    if (family.state !== 'in') return reminders;
+    if (both?.reminders !== reminders || both.family !== family) both = { reminders, family, out: [...reminders, ...familyErrands(family).filter((r) => r.status === 'active')] };
+    return both.out;
+  },
   subscribe(fn: () => void) {
     listeners.add(fn);
     return () => listeners.delete(fn);
@@ -267,6 +281,10 @@ export const store = {
   deleteFinished(ids: ReadonlySet<string>) {
     store.set((s) => ({ ...s, reminders: withoutFinished(s.reminders, ids) }));
   },
+  setFamily(update: (f: Family) => Family) {
+    const family = update(state.family);
+    if (family !== state.family) store.set((s) => ({ ...s, family }));
+  },
   setSettings(patch: Partial<Settings>) {
     store.set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
   },
@@ -314,7 +332,7 @@ export const store = {
   },
   /** طلع من حسابه: أغراضه واختياراته وإعداداته تنشال من الجوال، والشكل والترحيب يبقون */
   clearMine() {
-    store.set((s) => ({ ...s, reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, alertLearning: NO_LEARNING, learnNotice: null, pendingGo: null, asks: [] }));
+    store.set((s) => ({ ...s, reminders: [], family: NO_FAMILY, tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, alertLearning: NO_LEARNING, learnNotice: null, pendingGo: null, asks: [] }));
     flush();
   },
 };
@@ -322,6 +340,9 @@ export const store = {
 export function useStore<T>(select: (s: AppState) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(state));
 }
+
+/** «مذكرتي» وأغراض العائلة سوا */
+export const useAll = (): Reminder[] => useSyncExternalStore(store.subscribe, store.all);
 
 export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

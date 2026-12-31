@@ -105,6 +105,16 @@ async function ask<T>(what: (s: Session) => Promise<server.Reply<T>>): Promise<s
   return again.ok ? what(again.value) : again;
 }
 
+/** طلب باسمه لخدمة ثانية (مذكرة العائلة). `who`: صاحب الدخول، فالرد اللي يوصل بعد ما طلع ما يدخل عند غيره */
+export const asUser = {
+  who: () => saved.session?.user.id ?? null,
+  async ask<T>(what: (s: Session) => Promise<server.Reply<T>>): Promise<server.Reply<T>> {
+    const r = await ask(what);
+    if (!r.ok && r.why === 'out') expired();
+    return r;
+  },
+};
+
 /** يجمع الجوال والحساب. `true` = صاروا سوا */
 async function together(): Promise<boolean> {
   for (let i = 0; i < 4; i++) {

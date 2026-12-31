@@ -7,14 +7,16 @@ import { alertNote, isSilent } from '../../../src/core/placeSource';
 import { categoriesFor } from '../../../src/core/reminderInput';
 import type { Priority, Reminder, RemindBefore, SpecificPlace, Target } from '../../../src/core/types';
 import { savedName } from '../../../src/core/readableName';
+import { familyErrands, isUrgent } from '../../../src/core/family';
 import { useBack } from '../services/back';
+import { family, useFamily } from '../services/family';
 import { confirmDelete, openPlaceInGoogleMaps } from '../services/device';
 import { store, uid } from '../state/store';
 import { BrandField } from './BrandField';
 import { CategoryPicker } from './CategoryPicker';
 import { DeadlineField } from './DeadlineField';
 import { formatWhen, placeBranch, PRIORITY_LABEL } from './format';
-import { Btn, HelpTitle, Seg } from './parts';
+import { Btn, HelpTitle, LinkBtn, Seg, ToggleRow } from './parts';
 import { Text, TextInput } from './Text';
 import { C, ROW, S } from './theme';
 
@@ -34,6 +36,9 @@ export interface Draft {
   brandText?: string;
   donePlace?: SpecificPlace;
   doneAt?: number;
+  /** غرض في مذكرة العائلة */
+  shared?: boolean;
+  urgent?: boolean;
 }
 
 export function draftFromReminder(r: Reminder): Draft {
@@ -42,6 +47,7 @@ export function draftFromReminder(r: Reminder): Draft {
   return {
     id: r.id, title: r.title, target: silent ? null : r.target, notice: silent ? NO_SHOPS : undefined, notBefore: r.notBefore, deadline: r.deadline, priority: r.priority,
     remindBefore: r.remindBefore, raw: r.raw, donePlace: r.status === 'done' ? r.donePlace : undefined, doneAt: r.doneAt,
+    ...(r.family ? { shared: true, urgent: isUrgent(r, Date.now()) } : {}),
   };
 }
 
@@ -59,7 +65,11 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
   const [mode, setMode] = useState<TargetMode>(
     draft.target?.kind === 'brand' || (!draft.target && draft.brandText) ? 'brand' : 'category');
   const [brandText, setBrandText] = useState(draft.target?.kind === 'brand' ? draft.target.label : draft.brandText ?? '');
+  const [urgent, setUrgent] = useState(!!draft.urgent);
+  const fam = useFamily();
   const items = useMemo(() => splitItems(title), [title]);
+  // الحذف (والنقل من العائلة) للي كتبه ولصاحب العائلة
+  const canDelete = !draft.shared || fam.owner || !!familyErrands(fam).find((r) => r.id === draft.id)?.family?.mine;
 
   const cats = target?.kind === 'category' ? target.categories : [];
 
@@ -81,6 +91,13 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
     // كل غرض تذكير مستقل: الأول يحدّث هذا التذكير، والباقي تذاكير جديدة بنفس المحل والموعد والأولوية
     // (تذكير خلص ما ينقسم، عشان ما يرجع منه تذاكير نشطة)
     const [first, ...rest] = items.length > 1 && !draft.doneAt ? items : [base.title];
+    if (draft.shared) {
+      const e = { target, deadline, urgent };
+      if (draft.id) family.edit({ id: draft.id, title: first, ...e }); else family.add({ id: uid(), title: first, ...e });
+      for (const item of rest) family.add({ id: uid(), title: item, ...e });
+      onClose();
+      return;
+    }
     // انحذف وهو مفتوح (نافذة ثانية): يرجع بدل ما يضيع اللي كتبه
     const there = !!draft.id && store.get().reminders.some((r) => r.id === draft.id);
     if (there) store.updateReminder(draft.id!, { ...base, title: first, lastNotifiedAt: undefined, snoozedUntil: undefined });
@@ -93,7 +110,20 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
   };
 
   const remove = () => {
-    confirmDelete('نحذف التذكير؟', title || undefined, () => { store.deleteReminder(draft.id!); onClose(); });
+    confirmDelete('نحذف التذكير؟', title || undefined, () => { if (draft.shared) family.remove([draft.id!]); else store.deleteReminder(draft.id!); onClose(); });
+  };
+
+  /** بين «مذكرتي» و«العائلة»، مثل ما هو محفوظ */
+  const move = () => {
+    const r = store.all().find((x) => x.id === draft.id);
+    if (r?.target && r.family) {
+      store.addReminder({ id: uid(), title: r.title, target: r.target, deadline: r.deadline, trigger: 'pass', status: 'active', createdAt: Date.now() });
+      family.remove([r.id]);
+    } else if (r?.target) {
+      family.add({ id: uid(), title: r.title, target: r.target, deadline: r.deadline });
+      store.deleteReminder(r.id);
+    }
+    onClose();
   };
 
   return (
@@ -101,7 +131,7 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
       <KeyboardAvoidingView style={{ flex: 1, backgroundColor: C.bg }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScrollView contentContainerStyle={S.scroll} keyboardShouldPersistTaps="handled">
           <View style={[S.row, { justifyContent: 'space-between' }]}>
-            <Text style={S.h1}>{draft.id ? 'تعديل التذكير' : 'تذكير جديد'}</Text>
+            <Text style={S.h1}>{draft.shared ? 'غرض للعائلة' : draft.id ? 'تعديل التذكير' : 'تذكير جديد'}</Text>
             <Btn title="إغلاق" kind="ghost" onPress={onClose} />
           </View>
 
@@ -140,13 +170,17 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
             </>
           )}
 
-          <Text style={S.sub}>الأولوية</Text>
-          <Seg<Priority>
-            options={(['high', 'normal', 'low'] as const).map((p): [Priority, string] => [p, PRIORITY_LABEL[p]])}
-            value={priority} onChange={setPriority}
-          />
+          {draft.shared ? <ToggleRow label="مستعجل" color={C.bad} value={urgent} onChange={setUrgent} /> : (
+            <>
+              <Text style={S.sub}>الأولوية</Text>
+              <Seg<Priority>
+                options={(['high', 'normal', 'low'] as const).map((p): [Priority, string] => [p, PRIORITY_LABEL[p]])}
+                value={priority} onChange={setPriority}
+              />
+            </>
+          )}
 
-          <DeadlineField deadline={deadline} remind={remind} onChange={setDeadline} onRemindChange={setRemind} />
+          <DeadlineField shared={draft.shared} deadline={deadline} remind={remind} onChange={setDeadline} onRemindChange={setRemind} />
 
           <HelpTitle title="وين؟" help="تقدر تختار أكثر من فئة. الفئة تعطيك فرص أكثر لأن أي فرع على طريقك ينفع." />
           {target && <Text style={[S.text, { fontWeight: '700' }]}>{targetLabel(target)}</Text>}
@@ -176,8 +210,11 @@ export function ReminderEditor({ draft, onClose }: { draft: Draft; onClose: () =
 
           <View style={[S.row, { marginTop: 8 }]}>
             <Btn title="حفظ" kind="primary" onPress={save} disabled={!valid} flex />
-            {draft.id && <Btn title="حذف" kind="danger" onPress={remove} />}
+            {draft.id && canDelete && <Btn title="حذف" kind="danger" onPress={remove} />}
           </View>
+          {draft.id && !draft.doneAt && fam.state === 'in' && canDelete && (
+            <View style={{ alignItems: 'center', marginTop: 6 }}><LinkBtn title={draft.shared ? 'انقله لمذكرتي' : 'انقله للعائلة'} onPress={move} /></View>
+          )}
         </ScrollView>
       </KeyboardAvoidingView>
     </Modal>

@@ -138,8 +138,10 @@ export function IconBtn({ icon, label, onPress }: { icon: IconName; label: strin
 }
 
 /** رأس الشاشة: العنوان يمين، والإعدادات يسار أو سهم رجوع قبل العنوان */
-export function ScreenHeader({ title, sub, help, extra, onSettings, onBack, onMap }: {
-  title: string; sub?: ReactNode; help?: string; onSettings?: () => void; onBack?: () => void;
+export function ScreenHeader({ title, tabs, sub, help, extra, onSettings, onBack, onMap }: {
+  title: string; sub?: ReactNode;
+  /** «مذكرتي | العائلة» مكان العنوان */
+  tabs?: ReactNode; help?: string; onSettings?: () => void; onBack?: () => void;
   /** أزرار الشاشة نفسها فوق يسار، قبل الخريطة والإعدادات (الحذف في «تمت») */
   extra?: ReactNode;
   /** مؤقت للاختبار: «الخريطة الحية» */
@@ -153,7 +155,7 @@ export function ScreenHeader({ title, sub, help, extra, onSettings, onBack, onMa
           {onBack && (
             <IconBtn icon="back" label="رجوع" onPress={onBack} />
           )}
-          <Text style={S.h1}>{title}</Text>
+          {tabs ?? <Text style={S.h1}>{title}</Text>}
           {help && <HelpDot open={open} onPress={() => setOpen(!open)} label={title} />}
         </View>
         <View style={[S.row, { gap: 4, marginLeft: -8 }]}>
@@ -214,13 +216,13 @@ export function NavRow({ title, sub, value, fresh, onPress }: { title: string; s
   );
 }
 
-export function ToggleRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+export function ToggleRow({ label, hint, value, color, onChange }: { label: string; hint?: string; color?: string; value: boolean; onChange: (v: boolean) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: 4 }}>
       <View style={[S.row, { justifyContent: 'space-between' }]}>
         <View style={[S.row, { flex: 1, gap: 8 }]}>
-          <Text style={[S.text, { flexShrink: 1 }]}>{label}</Text>
+          <Text style={[S.text, { flexShrink: 1 }, color !== undefined && { color, fontWeight: '700' }]}>{label}</Text>
           {hint && <HelpDot open={open} onPress={() => setOpen(!open)} label={label} />}
         </View>
         <Switch value={value} onValueChange={onChange} trackColor={{ true: C.brandFill, false: C.line }} {...WEB_SWITCH} />

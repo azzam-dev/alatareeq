@@ -8,7 +8,8 @@
 <link rel="stylesheet" href="/legal.css">
 </head>
 <!-- كل سطر هنا مطابق للكود. تغيّر شي يطلع من الجوال؟ عدّل هنا (عربي وإنجليزي) و`SENT` في `mobile/src/ui/LegalScreen.tsx`.
-     ناقص وينتظر صاحب المشروع: قسم «مين المسؤول» (اسمه وإيميله). نظام حماية البيانات (١٢ و١٣) وأبل (1.5، 5.1.1) يطلبونه. -->
+     ناقص وينتظر صاحب المشروع: قسم «مين المسؤول» (اسمه وإيميله). نظام حماية البيانات (١٢ و١٣) وأبل (1.5، 5.1.1) يطلبونه.
+     وينتظر المحامي: العائلة ممكن فيها أطفال، فلازم يتحدد العمر وموافقة ولي الأمر. -->
 <body>
 <main>
   <nav><a href="/">رجوع لعالطريق</a><a href="/terms.html">قوانين الاستخدام</a><a href="#en" lang="en">English</a></nav>
@@ -22,17 +23,28 @@
     <li><b>وش فيه:</b> إيميل حساب Google، واسمك لو كتبته. ما ناخذ من Google اسمك ولا صورتك. ومعه أغراضك وإعدادات التنبيه والمحلات اللي اخترتها لأغراضك، ووقت كل دخول وعنوان شبكته ونوع المتصفح.</li>
     <li><b>ليش:</b> عشان نعرف إنه أنت، وتلقى أغراضك في أي جوال تدخل منه.</li>
     <li><b>وين وكم:</b> في قاعدة بياناتنا في الهند، لين تحذف حسابك.</li>
-    <li><b>مين يشوفه:</b> أنت. الدعم ما يشوف أغراضك ولا إيميلك من صفحته، والمستخدمين ما يشوفون بعض. واللي يدير السيرفر يقدر يوصل للقاعدة، وما يفتحها إلا لإصلاح خلل أو لو ألزمنا النظام.</li>
+    <li><b>مين يشوفه:</b> أنت. الدعم ما يشوف أغراضك ولا إيميلك من صفحته، والمستخدمين ما يشوفون بعض. ولو دخلت «العائلة» يشوف أهلك اللي مكتوب تحت بس. واللي يدير السيرفر يقدر يوصل للقاعدة، وما يفتحها إلا لإصلاح خلل أو لو ألزمنا النظام.</li>
     <li><b>تحذفه:</b> الإعدادات، حسابك فوق، ثم «احذف حسابي». ينحذف هو وأغراضك من عندنا على طول، وما ترجع. وأي جوال ثاني داخل فيه يطلع منه خلال ساعة، ونسخته تنمسح أول ما ينفتح فيه حساب.</li>
   </ul>
 
+  <h2>مذكرة العائلة</h2>
+  <p>اختيارية: قائمة وحدة لكذا حساب، ما يدخلها أحد إلا برمز ثم موافقة صاحبها.</p>
+  <ul>
+    <li><b>وش يشوفون أهلك عنك:</b> الاسم اللي كتبته لهم، والأغراض اللي كتبتها في «العائلة». ولو ضغطت «اذهب» يبان اسمك وإنك رايح تجيب الغرض، ولو جبته يبان إنه منك وبأي يوم.</li>
+    <li><b>وش ما يشوفون:</b> مكانك، ومن أي محل جبته، والساعة، و«مذكرتي»، وإيميلك، ومتى فتحت التطبيق، وإنك قلت «لا» على تنبيه.</li>
+    <li><b>وش نحفظ:</b> الأسماء، والأغراض ونوع محلها أو اسمه وموعدها، ومين كتبها، ومين رايح لها، ومين جابها وبأي يوم. نفس قاعدة البيانات في الهند. ومع الرمز الغلط بصمة من إيميلك نحذفها بعد يوم، عشان ما يتخمّن الرمز.</li>
+    <li><b>كم:</b> اللي ينجاب ينحذف بعد ٣٠ يوم، والباقي لين ينحذف من القائمة أو يطلع آخر واحد من العائلة.</li>
+    <li><b>لو طلعت أو انشلت أو حذفت حسابك:</b> اسمك ينشال على طول، والأغراض اللي كتبتها تبقى عندهم بدون اسمك. والقائمة تنمسح من جوالك أول ما ينفتح التطبيق ومعه نت. صاحب العائلة يشيل اللي يبي، وأي واحد يطلع متى ما بغى.</li>
+  </ul>
+
   <h2>وش يبقى في جوالك</h2>
-  <p>مشاويرك وآخر وجهة ووين حصّلت أغراضك: ما تدخل حسابك. ونسخة من أغراضك عشان يشتغل بدون نت، ومحادثتك مع الدعم. كلها تنمسح من الجوال لما تطلع من حسابك. والمحلات اللي جبناها لك تبقى ٣٠ يوم بالكثير.</p>
+  <p>مشاويرك وآخر وجهة ووين حصّلت أغراضك: ما تدخل حسابك. ونسخة من أغراضك ومذكرة العائلة عشان يشتغل بدون نت، ومحادثتك مع الدعم. كلها تنمسح من الجوال لما تطلع من حسابك. والمحلات اللي جبناها لك تبقى ٣٠ يوم بالكثير.</p>
 
   <h2>وش يطلع من جوالك، وليش</h2>
   <ul>
     <li><b>وأنت تسوق أو تخطط مشوار:</b> منطقتك التقريبية (مربع ١٫٥ كم) وأنواع المحلات اللي تحتاجها، عشان نجيب المحلات. أغراضك نفسها ما تطلع معها.</li>
     <li><b>لما تسجّل أو تغيّر أغراضك:</b> اللي في «حسابك» فوق.</li>
+    <li><b>لو عندك عائلة:</b> اللي في «مذكرة العائلة» فوق. ونسأل السيرفر عن جديدها كل شوي والتطبيق مفتوح، بدون مكانك.</li>
     <li><b>لو كتبت اسم محل:</b> اسمه ومنطقتك (مربع ١٢ كم)، أو موقعك لو ما لقيناه فيها.</li>
     <li><b>لو بحثت في الخريطة:</b> اللي كتبته وموقعك أو المكان اللي تدوّر حوله، عشان يطلع لك الأقرب. والخريطة نفسها تطلب صور المكان اللي تشوفه.</li>
     <li><b>في «رايح لوجهة»:</b> بداية مشوارك ووجهتك والمحلات اللي اخترتها، عشان نحسب الطريق ووقته.</li>
@@ -51,6 +63,7 @@
   <h2>وش ينحفظ عندنا، وكم</h2>
   <ul>
     <li><b>حسابك وأغراضك:</b> لين تحذف حسابك.</li>
+    <li><b>مذكرة العائلة:</b> المكتوب في قسمها فوق.</li>
     <li><b>بلاغ المحل المقفل:</b> معه ملاحظتك والرقم العشوائي وبصمة الشبكة. يبقى لين تسحبه، أو ٩٠ يوم بعد رد الدعم ثم نحذفه. ورد الدعم على المحل نفسه يبقى، وما فيه شي عنك.</li>
     <li><b>رسايلك للدعم وردودها:</b> تبقى لين تحذفها، أو ٩٠ يوم بعد ما نرد عليك أو نقفلها، وسنة بالكثير لو ما انرد عليها. الدعم يشوف كلامك بس، وما يعرف مين أنت إلا لو كتبت له.</li>
     <li>الدعم يشوف المحل ووقت البلاغ وملاحظتك وهل كنت عنده. ما يشوف رقم جوالك العشوائي ولا بصمة شبكتك.</li>
@@ -75,7 +88,8 @@
     <li><b>تسحب بلاغ:</b> الإعدادات، «الدعم»، «محادثة مع الدعم»، ثم «اسحبه». ينحذف من عندنا.</li>
     <li><b>تحذف رسايلك للدعم:</b> الإعدادات، «الدعم»، «محادثة مع الدعم»، ثم السلة اللي فوق. تنحذف من عندك ومن عندنا.</li>
     <li><b>تحذف حسابك:</b> الإعدادات، حسابك فوق، ثم «احذف حسابي». ينحذف هو وأغراضك من عندنا ومن جوالك، ومعه رسايلك للدعم من هالجوال. واسحب بلاغات المحلات قبله: بعده ما نعرف أي بلاغ لك.</li>
-    <li><b>تصحح اسمك:</b> الإعدادات، حسابك فوق، ثم «غيّر الاسم».</li>
+    <li><b>تصحح اسمك:</b> الإعدادات، حسابك فوق، ثم «غيّر الاسم». واسمك عند أهلك من «أهل البيت».</li>
+    <li><b>تطلع من العائلة:</b> «العائلة»، «أهل البيت»، ثم «اطلع من العائلة».</li>
   </ul>
   <p>ولو شفت إن حقك ضاع، تقدر تشتكي للهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا) خلال ٩٠ يوم من ما عرفت.</p>
 
@@ -94,15 +108,25 @@
       <li><b>What it holds:</b> your Google account's email, and your name if you type it (we do not take your name or picture from Google); your errands, alert settings and the stores you chose for your errands; and the time, network address and browser type of each sign-in.</li>
       <li><b>Why:</b> to know it is you, and so you find your errands on any phone you sign in from.</li>
       <li><b>Where and how long:</b> in our database in India, until you delete the account.</li>
-      <li><b>Who can see it:</b> you. Support cannot see your errands or email from its page, and users cannot see each other's. Whoever runs the server can reach the database, and opens it only to fix a fault or where the law requires it.</li>
+      <li><b>Who can see it:</b> you. Support cannot see your errands or email from its page, and users cannot see each other's. If you join a family, they see only what is listed below. Whoever runs the server can reach the database, and opens it only to fix a fault or where the law requires it.</li>
       <li><b>Deleting it:</b> Settings, your account at the top, then "احذف حسابي" (Delete my account). The account and your errands are deleted from our server at once and cannot be restored. Any other phone signed in to it is signed out within an hour, and its copy is erased the next time someone signs in on it.</li>
     </ul>
+    <h2>The family list</h2>
+    <p>Optional: one list for several accounts. Nobody joins without a code and then the approval of the person who owns the family.</p>
+    <ul>
+      <li><b>What your family sees about you:</b> the name you typed for them and the errands you wrote in «العائلة». If you tap «اذهب», they see your name and that you are going to get that item; once you have it, that you brought it and on which day.</li>
+      <li><b>What they do not see:</b> your location, which store you got it from, the time of day, your own list, your email, when you opened the app, or that you said «لا» to an alert.</li>
+      <li><b>What we store:</b> the names; the errands with their type of store or its name and any deadline; and who wrote each one, who is getting it, who brought it and on which day. It is in the same database in India. After a wrong code we keep a hash of your email, deleted after a day, so codes cannot be guessed.</li>
+      <li><b>For how long:</b> items that were brought are deleted after 30 days. The rest stay until they are deleted from the list or the last member leaves.</li>
+      <li><b>If you leave, are removed or delete your account:</b> your name is removed at once, and the errands you wrote stay with them without your name. The list is erased from your phone the next time the app opens with a connection. The owner can remove anyone, and anyone can leave at any time.</li>
+    </ul>
     <h2>Stays on your phone</h2>
-    <p>Your trips, your last destination and where you got each errand are not part of your account. A copy of your errands is kept so the app works offline, along with your support chat. All of it is erased from the phone when you sign out. Store results are kept for up to 30 days.</p>
+    <p>Your trips, your last destination and where you got each errand are not part of your account. A copy of your errands and the family list is kept so the app works offline, along with your support chat. All of it is erased from the phone when you sign out. Store results are kept for up to 30 days.</p>
     <h2>Leaves your phone, and why</h2>
     <ul>
       <li><b>While driving or planning a trip:</b> your approximate area (a 1.5 km square) and the types of stores you need, to find stores. The errands themselves are not sent with it.</li>
       <li><b>When you sign up or change your errands:</b> what is listed under "Your account" above.</li>
+      <li><b>If you are in a family:</b> what is listed under "The family list" above. While the app is open it also asks the server for changes every few seconds, without your location.</li>
       <li><b>If you type a store name:</b> that name and your area (a 12 km square), or your location if it is not found there.</li>
       <li><b>If you search the map:</b> what you typed and your location or the place you search around, to show the nearest. The map also requests images of the place you view.</li>
       <li><b>When planning a trip:</b> the start, the destination and the stores you chose, to calculate the route and its time.</li>
@@ -116,11 +140,11 @@
     <h2>Location</h2>
     <p>Used only to alert you about stores and to calculate your route. In a browser it works while the page is open. In the iPhone app it works with the screen locked while you have errands, and stops when you have none. We do not store your route on our server.</p>
     <h2>What we store, and for how long</h2>
-    <p>Your account and errands, until you delete the account. Closed store reports, with your note, the random number and the network hash. A report stays until you withdraw it, or for 90 days after support answers, and is then deleted. Support's decision about the store itself stays and holds nothing about you. Support sees the store, the time, your note and whether you were there, not the random number or the network hash. Messages to support and their answers stay until you delete them, or for 90 days after we answer or close them, and at most one year if unanswered. Support sees only what you wrote, not who you are unless you say so. Store and route requests are not linked to you or your account. Our providers keep operational logs for periods they set.</p>
+    <p>Your account and errands, until you delete the account. The family list, as described in its section above. Closed store reports, with your note, the random number and the network hash. A report stays until you withdraw it, or for 90 days after support answers, and is then deleted. Support's decision about the store itself stays and holds nothing about you. Support sees the store, the time, your note and whether you were there, not the random number or the network hash. Messages to support and their answers stay until you delete them, or for 90 days after we answer or close them, and at most one year if unanswered. Support sees only what you wrote, not who you are unless you say so. Store and route requests are not linked to you or your account. Our providers keep operational logs for periods they set.</p>
     <h2>Who receives it, and where</h2>
     <p>Each receives only what your request needs. Using the app means this data is transferred and processed outside the Kingdom: <a href="https://supabase.com/privacy">Supabase</a> (server, with its database in India), <a href="https://policies.google.com/privacy">Google</a> (stores and travel time, sent from our server; because you sign up with it, it knows that you signed in to Alatareeq; tapping «اذهب» opens Google Maps), <a href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap</a> (map images and search), OSRM (routes), <a href="https://openfreemap.org/privacy/">OpenFreeMap</a> (place names on the map) and <a href="https://vercel.com/legal/privacy-policy">Vercel</a> (website hosting).</p>
     <h2>Your rights</h2>
-    <p>You may know what we collect and why, see your data and get a copy, correct it, ask for deletion, and withdraw consent at any time. Turn off location in the phone or browser settings; withdraw a report in the support chat (Settings, «الدعم», «محادثة مع الدعم») with «اسحبه», which deletes it from our server; delete your support messages there with the bin at the top, which deletes them from our side too; change your name in your account, at the top of Settings; and "احذف حسابي" (Delete my account) there deletes the account and your errands from our server and your phone, and the support messages sent from that phone. Withdraw your reports first: afterwards we cannot tell which reports were yours. You may also complain to the Saudi Data and AI Authority (SDAIA) within 90 days of learning of a violation.</p>
+    <p>You may know what we collect and why, see your data and get a copy, correct it, ask for deletion, and withdraw consent at any time. Turn off location in the phone or browser settings; withdraw a report in the support chat (Settings, «الدعم», «محادثة مع الدعم») with «اسحبه», which deletes it from our server; delete your support messages there with the bin at the top, which deletes them from our side too; change your name in your account, at the top of Settings, and the name your family sees under «أهل البيت»; leave the family there with «اطلع من العائلة»; and "احذف حسابي" (Delete my account) there deletes the account and your errands from our server and your phone, and the support messages sent from that phone. Withdraw your reports first: afterwards we cannot tell which reports were yours. You may also complain to the Saudi Data and AI Authority (SDAIA) within 90 days of learning of a violation.</p>
     <h2>Changes</h2>
     <p>We update this page and the date above.</p>
   </div>

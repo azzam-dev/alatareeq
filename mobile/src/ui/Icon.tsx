@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { View, type ViewStyle } from 'react-native';
 import { C } from './theme';
 
-export type IconName = 'list' | 'check' | 'sliders' | 'pin' | 'trash' | 'back' | 'plus' | 'close' | 'down';
+export type IconName = 'list' | 'check' | 'sliders' | 'pin' | 'trash' | 'back' | 'plus' | 'close' | 'down' | 'lock';
 
 /**
  * أيقونات التطبيق، مرسومة بمربعات عادية بخط واحد: بدون مكتبة، ونفس الشكل على iPhone والمتصفح (الرموز مثل ⚙ و🗺 يختلف شكلها من جوال لجوال
@@ -37,6 +37,7 @@ export function Icon({ name, size = 22, color = C.ink }: { name: IconName; size?
       at(11, 3, 2.4, 18, { backgroundColor: color, borderRadius: k, transform: [{ rotate: '-45deg' }] }, 'b'),
     ],
     down: [at(8, 5.5, 9, 9, { borderRightWidth: line, borderBottomWidth: line, borderColor: color, transform: [{ rotate: '45deg' }] })],
+    lock: [at(7.5, 3, 9, 11, { ...ring, borderTopLeftRadius: 4.5 * k, borderTopRightRadius: 4.5 * k, borderBottomWidth: 0 }), at(4.5, 10.5, 15, 10.5, { ...ring, borderRadius: 3 * k })],
     plus: [at(11, 4, 2, 16, { backgroundColor: color, borderRadius: k }), bar(4, 11, 16)],
   };
   return <View style={{ width: size, height: size }}>{shapes[name]}</View>;

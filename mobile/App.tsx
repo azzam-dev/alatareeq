@@ -8,12 +8,13 @@ import { deadlineAlerts } from '../src/core/deadline';
 import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
 import { useBack } from './src/services/back';
-import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
-import { account, useAccount } from './src/services/account';
+import { announce, setupNotifications, syncDeadlineNotifications } from './src/services/device';
+import { account, asUser, useAccount } from './src/services/account';
+import { family, hideFamilyNotice, useFamily, useFamilyNotice } from './src/services/family';
 import { askReady, engine, isMoving, useEngine } from './src/services/engine';
 import { CAN_SIGN_IN, MUST_SIGN_IN } from './src/services/signInWays';
 import { applyLook } from './src/services/look';
-import { store, useStore } from './src/state/store';
+import { store, useAll, useStore } from './src/state/store';
 import { startRecording, TripDetailsScreen } from './src/testing/screens';
 import { TEST_TOOLS } from './src/testing/tools';
 import { AccountScreen } from './src/ui/AccountScreen';
@@ -22,8 +23,11 @@ import { AlertCard } from './src/ui/AlertCard';
 import { BottomBar } from './src/ui/BottomBar';
 import { CrashGuard } from './src/ui/CrashGuard';
 import { DoneScreen } from './src/ui/DoneScreen';
+import { FamilyDone, FamilyNotes, type FamilyPage } from './src/ui/FamilyNotes';
+import { FamilyScreen } from './src/ui/FamilyScreen';
 import { GoCheckCard } from './src/ui/GoCheckCard';
 import { LegalScreen } from './src/ui/LegalScreen';
+import { ListTabs, type ListName } from './src/ui/ListTabs';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
 import { PlanScreen } from './src/ui/PlanScreen';
@@ -38,7 +42,7 @@ import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'account' | 'support' | 'tour' | 'legal' | 'trip' | 'plan';
+type Screen = Tab | 'settings' | 'account' | 'support' | 'tour' | 'legal' | 'trip' | 'plan' | 'family';
 
 // تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
 if (Platform.OS !== 'web') I18nManager.allowRTL(false);
@@ -67,6 +71,7 @@ function Root() {
   const onboarded = useStore((s) => s.onboarded);
   const pendingGo = useStore((s) => s.pendingGo);
   const reminders = useStore((s) => s.reminders);
+  const all = useAll();
   const status = useEngine();
   const { alerts } = status;
   const { ready, entry } = useAccount();
@@ -86,7 +91,12 @@ function Root() {
   // أكثر من واحد لو الجملة فيها كذا غرض بدون محل: محرر لكل واحد
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const setDraft = (d: Draft) => setDrafts([d]);
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState<ListName | null>(null);
+  // ما ينحفظ: التطبيق يفتح دايم على «مذكرتي»، عشان ما ينكتب شي خاص عند أهله بالغلط
+  const [list, setList] = useState<ListName>('mine');
+  const [familyPage, setFamilyPage] = useState<FamilyPage>('people');
+  const home = useFamily();
+  const familyNotice = useFamilyNotice();
   // `learned`: فيها غرض محله من تفضيل المستخدم
   const [added, setAdded] = useState<{ rs: Reminder[]; learned: boolean } | null>(null);
   const learnNotice = useStore((s) => s.learnNotice);
@@ -100,7 +110,12 @@ function Root() {
   useBack(leaveTrip, inside && screen === 'trip');
   useBack(() => setScreen('settings'), inside && (screen === 'legal' || screen === 'account' || screen === 'tour' || (screen === 'support' && supportFrom === 'settings')));
   useBack(() => openTab('notes'), inside && screen === 'plan');
-  useEffect(() => { if (signIn) openTab('notes'); }, [signIn]);
+  const leaveFamily = () => setScreen(lastTab);
+  useBack(leaveFamily, inside && screen === 'family');
+  // «أضف واحد» انفتحت من «أهل البيت»
+  const [fromPeople, setFromPeople] = useState(false);
+  useBack(() => setFamilyPage('people'), inside && screen === 'family' && familyPage === 'code' && fromPeople);
+  useEffect(() => { if (signIn) { openTab('notes'); setList('mine'); } }, [signIn]);
 
   useEffect(() => {
     if (!added) return;
@@ -115,8 +130,19 @@ function Root() {
     return () => clearTimeout(t);
   }, [learnNotice]);
 
+  // «انجاب خبز: فهد»، وتختفي لحالها. وهو يسوق تنقال
   useEffect(() => {
-    void store.hydrate().then(account.init);
+    if (!familyNotice) return;
+    if (isMoving(engine.getSnapshot())) announce(store.get().settings, familyNotice.text);
+    const t = setTimeout(hideFamilyNotice, 8000);
+    return () => clearTimeout(t);
+  }, [familyNotice]);
+
+  // دخل بحسابه: يمكن له عائلة من جوال ثاني
+  useEffect(() => { if (CAN_SIGN_IN && hydrated && ready && inside) void family.sync(); }, [hydrated, ready, inside]);
+
+  useEffect(() => {
+    void store.hydrate().then(account.init).then(() => { if (CAN_SIGN_IN) family.start(asUser); });
     engine.init();
     return setupNotifications(
       (alertId, action) => engine.respond(alertId, action),
@@ -155,11 +181,18 @@ function Root() {
   if (visitor) return <VisitorScreen onTour={() => setTouring(true)} />;
 
   // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
-  const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
+  const fresh = added?.rs.flatMap((r) => all.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
 
   const openSettings = () => setScreen('settings');
   // نسخة التجربة بس: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
   const openMap = TEST_TOOLS ? () => { startRecording(); setTripFrom('tab'); setScreen('trip'); } : undefined;
+
+  // بدون حسابات (نسخة بدون إعداد Google، وتطبيق الجوال): بدون عائلة، والعنوان مثل قبل
+  const tabs = CAN_SIGN_IN ? <ListTabs value={list} dot={home.asking.length > 0 && list === 'mine'} onChange={(v) => { setList(v); if (v === 'family') void family.sync(); }} /> : undefined;
+  const showFamily = CAN_SIGN_IN && list === 'family';
+  const openFamily = (p: FamilyPage) => { setFamilyPage(p); setFromPeople(false); setScreen('family'); };
+  // للي قدامه: وهو في قائمة العائلة تنكتب لهم
+  const add = () => setAdding(showFamily && home.state === 'in' && (screen === 'notes' || screen === 'done') ? 'family' : 'mine');
 
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
@@ -170,9 +203,12 @@ function Root() {
         </View>
       )}
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && <NotesScreen onAdd={() => setAdding(true)} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} onSupport={() => { setSupportFrom('notes'); setScreen('support'); }} />}
+        {screen === 'notes' && showFamily && <FamilyNotes tabs={tabs} onSettings={openSettings} onEdit={setDraft} onPage={openFamily} />}
+        {screen === 'done' && showFamily && <FamilyDone tabs={tabs} onSettings={openSettings} />}
+        {screen === 'family' && <FamilyScreen page={familyPage} onBack={() => (familyPage === 'code' && fromPeople ? setFamilyPage('people') : leaveFamily())} onPage={(p) => { setFromPeople(familyPage === 'people'); setFamilyPage(p); }} />}
+        {screen === 'notes' && !showFamily && <NotesScreen tabs={tabs} onAdd={add} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} onSupport={() => { setSupportFrom('notes'); setScreen('support'); }} />}
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
-        {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
+        {screen === 'done' && !showFamily && <DoneScreen tabs={tabs} onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
           <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTour={() => setScreen('tour')} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
@@ -181,7 +217,13 @@ function Root() {
         {screen === 'account' && <AccountScreen onBack={() => setScreen('settings')} wipe={wipePhone} />}
         {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
         {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
-        {learnNotice ? (
+        {familyNotice ? (
+          <View style={styles.bottomWrap}>
+            <View style={styles.toast} accessibilityRole="alert">
+              <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>{familyNotice.text}</Text>
+            </View>
+          </View>
+        ) : learnNotice ? (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
               <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>
@@ -216,15 +258,16 @@ function Root() {
       )}
 
       {/* «الدعم» والجولة بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
-      {screen === 'support' || screen === 'tour' ? <SafeAreaView edges={['bottom']} /> : (
-        <BottomBar on={screen === 'notes' || screen === 'done' ? screen : null} onNotes={() => openTab('notes')} onAdd={() => setAdding(true)} onDone={() => openTab('done')} />
+      {screen === 'support' || screen === 'tour' || screen === 'family' ? <SafeAreaView edges={['bottom']} /> : (
+        <BottomBar on={screen === 'notes' || screen === 'done' ? screen : null} onNotes={() => openTab('notes')} onAdd={add} onDone={() => openTab('done')} />
       )}
 
       {adding && (
         <AddSheet
-          onClose={() => setAdding(false)}
-          onAdded={(rs, learned) => { setAdding(false); store.setLearnNotice(null); setAdded({ rs, learned }); }}
-          onNeedPlace={(list) => { setAdding(false); setDrafts(list); }}
+          shared={adding === 'family'}
+          onClose={() => setAdding(null)}
+          onAdded={(rs, learned) => { setAdding(null); store.setLearnNotice(null); setAdded({ rs, learned }); }}
+          onNeedPlace={(l) => { setAdding(null); setDrafts(l); }}
         />
       )}
       {drafts[0] && <ReminderEditor key={drafts.length} draft={drafts[0]} onClose={() => setDrafts((l) => l.slice(1))} />}

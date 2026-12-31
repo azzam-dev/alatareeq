@@ -4,7 +4,7 @@ import { canReport, sharedId } from '../../../src/core/closedReports';
 import { reminderItems } from '../../../src/core/items';
 import { useMyClosed } from '../services/closedPlaces';
 import { engine } from '../services/engine';
-import { store, useStore, type PendingGo } from '../state/store';
+import { store, useAll, type PendingGo } from '../state/store';
 import { ClosedSheet } from './ClosedSheet';
 import { placeWithBranch } from './format';
 import { Btn, useCalm } from './parts';
@@ -18,7 +18,7 @@ interface Row { key: string; reminderId: string; item: string }
  * («أشتري خبز وصامولي وزبادي»). اللي ما حصله يرجع للتنبيهات مثل ما كان.
  */
 export function GoCheckCard({ pending }: { pending: PendingGo }) {
-  const reminders = useStore((s) => s.reminders);
+  const reminders = useAll();
   const rows = useMemo<Row[]>(
     () => reminders
       .filter((r) => pending.reminderIds.includes(r.id) && r.status === 'active')
