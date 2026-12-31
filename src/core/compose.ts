@@ -76,6 +76,7 @@ export function reasonText(reason: SuppressReason, d: { detourSeconds?: number; 
     case 'late': return 'قريب مرّة، ما فيه وقت كافي تتصرف بأمان';
     case 'notified': return d.at ? `نبهناك عن نفس الأغراض عند ${d.at}، ننتظر تتجاوزه` : 'نبهناك عن نفس الأغراض في هالمشوار';
     case 'passedTwice': return 'نبهناك مرتين عن نفس الأغراض، نسكت عنها بهالمشوار';
+    case 'refused': return 'رفضت أكثر من محل لنفس الأغراض، نريّحك شوي ثم ننبهك';
     case 'turn': return 'الباقي من التنبيهات لأغراض ما نبهناك عنها للحين';
     case 'snoozed': return 'أجّلته لين ينتهي هالمشوار';
     case 'budget': return `وصلنا الحد الأقصى (${s.maxAlertsPerTrip} تنبيهات) في هالمشوار`;

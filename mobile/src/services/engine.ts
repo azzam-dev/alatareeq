@@ -9,8 +9,8 @@ import {
 } from '../../../src/core/compose';
 import { estimateDetourFallback, steadyInside, type DetourResult, type DetourWatch } from '../../../src/core/detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
-  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, turnGate,
+  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onAnswered, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
+  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, turnGate, wantOther,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
 import { rankCategories } from '../../../src/core/categoryUsage';
@@ -772,6 +772,9 @@ class Engine {
       if (trip) trip.nextAlertAt = Math.min(trip.nextAlertAt ?? Infinity, this.engineNow() + REPLY_GAP_MS);
     }
 
+    // رد عليه، فما ينحسب من حد المشوار («مو هذا المحل» و«مقفل» في `onWrongPlace`). «أقرب بديل» ما انحسب أصلًا
+    if (trip && c?.alertId === alertId && ['go', 'done', 'later'].includes(action)) onAnswered(trip);
+
     // رديت على المحل نفسه: ما نسألك عنه بعدين
     if (action !== 'ignored') this.dropStopAsks((x) => x.alertId === alertId);
     if (isReply(action)) this.learnFrom(action, { place: a.place, ids, detourSeconds: c?.detour?.seconds ?? 0 });
@@ -806,7 +809,7 @@ class Engine {
           if (action === 'closed') reportClosed(a.place, this.atPlace(a.place), a.title);
         }
         // «أقرب بديل» ما انحسب من حد المشوار، فما يرجع منه شي
-        if (trip && c?.alertId === alertId) onWrongPlace(trip, ids, action === 'closed');
+        if (trip && c?.alertId === alertId) onWrongPlace(trip, ids, action === 'closed', this.engineNow());
         else if (trip) ids.forEach((id) => { delete trip.notified[id]; });
         // لو وقفت عنده بعدين ما نعتبرك جبت منه شي
         if (c) c.alertedIds = undefined;
@@ -890,11 +893,13 @@ class Engine {
     }
     if (notDone.length) {
       const trip = this.trip;
-      if (trip) notDone.forEach((id) => { delete trip.notified[id]; });
+      if (trip) wantOther(trip, notDone);
+      // توه عنده وما حصله: ما ننبهه عن نفس المحل بهالمشوار، يبي اللي بعده
+      if (!p.stopped) this.hiddenPlaces.add(p.place.id);
       const c = this.cands.get(p.place.id);
       // قلت ما حصلته فيه: الوقوف عنده ما يسكّت اللي باقي
       if (c) c.alertedIds = c.alertedIds?.filter((id) => !notDone.includes(id));
-      if (c?.status === 'alerted') {
+      if (c?.status === 'alerted' && p.stopped) {
         c.status = 'pending';
         c.alertId = undefined;
         c.responded = false;

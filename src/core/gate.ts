@@ -51,6 +51,7 @@ export function checkReminders(reminders: Reminder[], ctx: GateContext): Reminde
     if (r.snoozedTripId === trip.id) excluded.push({ reminder: r, reason: 'snoozed' });
     else if (placeId) excluded.push({ reminder: r, reason: 'notified', at: trip.placeNames?.[placeId] });
     else if (trip.gaveUp?.includes(r.id)) excluded.push({ reminder: r, reason: 'passedTwice' });
+    else if ((trip.restUntil?.[r.id] ?? 0) > now) excluded.push({ reminder: r, reason: 'refused' });
     else if (r.notBefore && r.notBefore > now) excluded.push({ reminder: r, reason: 'notBefore' });
     else eligible.push(r);
   }
@@ -81,19 +82,44 @@ export function markAlerted(trip: Trip, reminderIds: string[], place: { id: stri
 }
 
 /**
- * رد «مو هذا المحل» أو «المحل مقفل»: التنبيه ما نفعك، فما ينحسب من حد المشوار، والأغراض ترجع تنبه عند غيره.
- * «مو هذا المحل» مرتين لنفس الغرض (`MAX_ITEM_ALERTS`) = نسكت عنه لين ينتهي المشوار، مثل ما لو تجاوزت محلين.
+ * رديت على التنبيه بأي زر: ما كان إزعاج، فما ينحسب من حد المشوار. الحد للي ما رديت عليها.
+ * السبب (سواقة ٣١ ديسمبر ٢٠٢٦): بقالة وصيدليتين راح لهم كلهم، وتوأم القهوة الرابع، والفرع الثاني سكت لأن الحد خلص.
  */
-export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean): void {
+export function onAnswered(trip: Trip): void {
   trip.alerts = Math.max(0, trip.alerts - 1);
+}
+
+/** رفضت كم محل لنفس الغرض: أول رفض ينبه للي بعده على طول. من الثاني نريّحك دقيقتين، ثم أربع… وما نسكت عنه */
+export const REFUSED_REST_MS = 2 * 60_000;
+
+/**
+ * رد «مو هذا المحل» أو «المحل مقفل»: ما ينحسب من حد المشوار ولا على الغرض، وأغراضه تنبه عند اللي بعده مهما رفضت
+ * (صاحب المشروع ٣١ ديسمبر ٢٠٢٦: رفض فرع يعني نبهني عن الثاني، ببراند أو بدونه. كنا نسكت بعد رفضين).
+ */
+export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean, now: number): void {
+  onAnswered(trip);
+  wantOther(trip, reminderIds);
+  if (closed) return;
+  trip.refused ??= {};
+  trip.restUntil ??= {};
   for (const id of reminderIds) {
-    delete trip.notified[id];
-    const list = !closed && (trip.itemAlerts?.[id] ?? 0) >= MAX_ITEM_ALERTS ? (trip.gaveUp ??= []) : (trip.wantsOther ??= []);
-    if (!list.includes(id)) list.push(id);
+    const n = (trip.refused[id] = (trip.refused[id] ?? 0) + 1);
+    if (n > 1) trip.restUntil[id] = now + (n - 1) * REFUSED_REST_MS;
   }
 }
 
-/** أكثر شي نسمّعك تنبيهات بمشوار واحد، مهما تعلمنا (`alertLimit`) ومهما لفّيت قبل محلات (`onTurnedAway`) */
+/** يبي الغرض من غير هالمحل: رفضه، أو وصل له وما حصله. المحل الجاي ينبه وما ينحسب تكرار (`turnGate`) */
+export function wantOther(trip: Trip, reminderIds: string[]): void {
+  const list = (trip.wantsOther ??= []);
+  for (const id of reminderIds) {
+    delete trip.notified[id];
+    if (trip.itemAlerts?.[id]) trip.itemAlerts[id] -= 1;
+    if (!list.includes(id)) list.push(id);
+  }
+  trip.gaveUp = trip.gaveUp?.filter((id) => !reminderIds.includes(id));
+}
+
+/** أكثر شي تنبيهات ما رديت عليها بمشوار واحد، مهما تعلمنا (`alertLimit`) ومهما لفّيت قبل محلات (`onTurnedAway`) */
 export const MAX_ALERTS = 6;
 /** كم مرة نرجّع لك التنبيه بالمشوار لأنك لفّيت قبل المحل. ومرة وحدة لكل غرض، فما ينبه عن نفسه أكثر من ثلاث */
 export const MAX_TURNED = 2;
@@ -129,8 +155,7 @@ function alertsLeft({ trip, settings }: GateContext): number {
 }
 
 /**
- * ضغط «اذهب» وتجاوز المحل بدون ما يوقف: يبي الغرض، فالمحل الجاي ينبه عنه وما ينحسب تكرار (`turnGate`). التنبيه نفسه ينحسب من حد
- * المشوار لأنه رد عليه، ومرتين لنفس الغرض (`MAX_ITEM_ALERTS`) = نسكت عنه لين ينتهي المشوار.
+ * ضغط «اذهب» وتجاوز المحل بدون ما يوقف: يبي الغرض، فالمحل الجاي ينبه عنه وما ينحسب تكرار (`turnGate`). مرتين لنفس الغرض (`MAX_ITEM_ALERTS`) = نسكت عنه لين ينتهي المشوار.
  */
 export function onGoPassed(trip: Trip, reminderIds: string[]): void {
   for (const id of reminderIds) {
@@ -167,7 +192,7 @@ export function turnGate(eligible: Reminder[], all: Reminder[], ctx: GateContext
   return alertsLeft(ctx) <= pendingTurns(all, ctx) ? 'turn' : null;
 }
 
-/** ما نبهناك عنه للحين، أو قلت «مو هذا المحل» وتبيه من غيره */
+/** ما نبهناك عنه للحين، أو تبيه من غير المحل اللي نبهناك عنه (`wantOther`) */
 function needsTurn(trip: Trip, r: Reminder): boolean {
   return !trip.itemAlerts?.[r.id] || !!trip.wantsOther?.includes(r.id);
 }

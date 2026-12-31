@@ -216,7 +216,7 @@ describe('مشوار ٢٤ ديسمبر ٢٠٢٦ وبعده', () => {
       l = noteReply(l, 'alerted', d);
       if (reply) l = noteReply(l, reply, d);
       if (reply === 'go') active = active.filter((r) => !eligible.includes(r));
-      else if (reply === 'notHere') onWrongPlace(trip, eligible.map((r) => r.id), false);
+      else if (reply === 'notHere') onWrongPlace(trip, eligible.map((r) => r.id), false, now);
       else releaseOnPass(trip, place.id);
     });
     return { l, alerts, limit: trip.limit! };

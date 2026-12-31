@@ -128,8 +128,11 @@ export interface Trip {
   itemAlerts?: Record<string, number>;
   /** الجوال: تذاكير تجاوزت محلاتها `MAX_ITEM_ALERTS` مرات، فنسكت عنها لين ينتهي المشوار */
   gaveUp?: string[];
-  /** الجوال: رد «مو هذا المحل» أو «المحل مقفل»، يعني يبي الغرض من غيره: المحل الجاي ما ينحسب تكرار (`turnGate`) */
+  /** الجوال: يبي الغرض من غير المحل اللي نبهناه عنه (`wantOther`): المحل الجاي ما ينحسب تكرار (`turnGate`) */
   wantsOther?: string[];
+  /** الجوال: كم محل رفض لكل غرض، ولين متى نريّحه منه بعد رفضين (`onWrongPlace`) */
+  refused?: Record<string, number>;
+  restUntil?: Record<string, number>;
   /** الجوال: كم تنبيه رجّعناه لأنك لفّيت قبل المحل، ولأي أغراض (`onTurnedAway`) */
   turned?: number;
   turnedItems?: string[];
@@ -150,6 +153,7 @@ export type SuppressReason =
   | 'late'
   | 'notified'
   | 'passedTwice'
+  | 'refused'
   | 'turn'
   | 'snoozed'
   | 'budget'

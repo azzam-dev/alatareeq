@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { formatDetour, formatDistance, reasonText } from './compose';
 import { estimateDetour } from './detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, onWrongPlace, placeMatches, preGate, rankCandidates,
-  releaseOnPass, REPLY_GAP_MS, turnGate,
+  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, onAnswered, onWrongPlace, placeMatches, preGate, rankCandidates,
+  releaseOnPass, REPLY_GAP_MS, turnGate, wantOther,
 } from './gate';
 import { offset, relativeTo } from './geo';
 import { ModeTracker } from './motion';
@@ -171,7 +171,7 @@ describe('الدور لكل نوع محل في حد المشوار', () => {
     // «اذهب»: اللي تنتظر «رحت له؟» تطلع من التذاكير
     let active = all.filter((r) => r !== fuel);
     expect(meet(t, 'g1', groceries, active, 130_000)).toBe('alert');
-    onWrongPlace(t, ['milk', 'bread', 'shampoo'], false);
+    onWrongPlace(t, ['milk', 'bread', 'shampoo'], false, 140_000);
     expect(t.alerts).toBe(1);
     expect(meet(t, 'g2', groceries, active, 160_000)).toBe('alert');
     active = active.filter((r) => !groceries.includes(r));
@@ -226,22 +226,55 @@ describe('الدور لكل نوع محل في حد المشوار', () => {
     expect(turnGate([milk, bread], [milk, bread, panadol, fuel], { now: 0, trip: t, settings })).toBeNull();
   });
 
-  it('«مو هذا المحل» مرتين لنفس الغرض: نسكت عنه، وما ينحسب من الحد', () => {
+  it('«مو هذا المحل» كل مرة: ينبه للي بعده دايم، ومن الرفض الثاني نريّحه ثم نرجع', () => {
     const t = trip();
     expect(meet(t, 'g1', [milk], [milk], 100_000)).toBe('alert');
-    onWrongPlace(t, ['milk'], false);
-    expect(meet(t, 'g2', [milk], [milk], 200_000)).toBe('alert');
-    onWrongPlace(t, ['milk'], false);
+    onWrongPlace(t, ['milk'], false, 100_000);
+    expect(meet(t, 'g2', [milk], [milk], 125_000)).toBe('alert');
+    onWrongPlace(t, ['milk'], false, 130_000);
     expect(t.alerts).toBe(0);
-    expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('passedTwice');
+    expect(meet(t, 'g3', [milk], [milk], 200_000)).toBe('refused');
+    expect(meet(t, 'g3', [milk], [milk], 251_000)).toBe('alert');
+    onWrongPlace(t, ['milk'], false, 255_000);
+    expect(meet(t, 'g4', [milk], [milk], 400_000)).toBe('refused');
+    expect(meet(t, 'g4', [milk], [milk], 500_000)).toBe('alert');
+  });
+
+  it('رفض محل ثم ما رد على اللي بعده: الرفض ما ياكل من المرتين', () => {
+    const t = trip();
+    meet(t, 'g1', [milk], [milk], 100_000);
+    onWrongPlace(t, ['milk'], false, 100_000);
+    meet(t, 'g2', [milk], [milk], 200_000);
+    releaseOnPass(t, 'g2');
+    expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('alert');
+    releaseOnPass(t, 'g3');
+    expect(meet(t, 'g4', [milk], [milk], 400_000)).toBe('passedTwice');
+  });
+
+  it('سواقة ٣١ ديسمبر: اللي راح لها ما تاكل الحد، فالفرع الثاني من توأم القهوة ينبه حتى لو ما رد على الأول', () => {
+    const cafe = rem({ id: 'cafe', target: { kind: 'brand', brandId: 'name:توأم القهوة', label: 'توأم القهوة' } });
+    const t = trip();
+    const list = [milk, panadol, cafe];
+    meet(t, 'g1', [milk], list, 100_000);
+    onAnswered(t);
+    meet(t, 'p1', [panadol], [panadol, cafe], 200_000);
+    onAnswered(t);
+    // وقف عنده وقال «ما حصلته»
+    wantOther(t, ['panadol']);
+    expect(meet(t, 'p2', [panadol], [panadol, cafe], 300_000)).toBe('alert');
+    onAnswered(t);
+    expect(meet(t, 'c1', [cafe], [cafe], 400_000)).toBe('alert');
+    releaseOnPass(t, 'c1');
+    expect(meet(t, 'c2', [cafe], [cafe], 500_000)).toBe('alert');
+    expect(t.alerts).toBe(2);
   });
 
   it('«المحل مقفل» مرتين: الغرض يبقى ينبه عند غيره', () => {
     const t = trip();
     meet(t, 'g1', [milk], [milk], 100_000);
-    onWrongPlace(t, ['milk'], true);
+    onWrongPlace(t, ['milk'], true, 0);
     meet(t, 'g2', [milk], [milk], 200_000);
-    onWrongPlace(t, ['milk'], true);
+    onWrongPlace(t, ['milk'], true, 0);
     expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('alert');
   });
 });
