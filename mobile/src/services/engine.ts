@@ -9,8 +9,8 @@ import {
 } from '../../../src/core/compose';
 import { estimateDetourFallback, steadyInside, type DetourResult, type DetourWatch } from '../../../src/core/detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, markAlerted, onAnswered, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
-  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, turnGate, wantOther,
+  checkReminders, countAlert, detourGate, IGNORE_GAP_MS, markAlerted, moveSpot, onAnswered, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
+  REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, tripAt, turnGate, wantOther,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
 import { rankCategories } from '../../../src/core/categoryUsage';
@@ -19,7 +19,7 @@ import { GO_BRIEF_MS, newGoWatch, watchGo, type GoWatch } from '../../../src/cor
 import { joinItems, reminderItems } from '../../../src/core/items';
 import { FixFilter, KinematicsTracker, ModeTracker, TRIP_END_MS, type Sample } from '../../../src/core/motion';
 import { sourcesOf } from '../../../src/core/placeSource';
-import type { CategoryId, EngineMode, Place, Reminder, Settings, SpecificPlace, SuppressReason, Trip } from '../../../src/core/types';
+import type { AlertSpot, CategoryId, EngineMode, Place, Reminder, Settings, SpecificPlace, SuppressReason, Trip } from '../../../src/core/types';
 import { TRIALS, type TrialId } from '../mock/trials';
 import { store, uid, type PendingGo } from '../state/store';
 import { announce, dismissNotification, dismissStaleNotifications, notify, openInGoogleMaps } from './device';
@@ -67,6 +67,8 @@ interface CandState {
   /** بُعد المحل عن خط سيرك وقت التنبيه، وأقرب مسافة وصلتها بعده (`turnedBefore`) */
   alertCross?: number;
   closest?: number;
+  /** مكان التنبيه (`countAlert`): محلات جنب بعض وما رد عليها تنحسب واحد */
+  spot?: AlertSpot;
   /** اسم المحل مثل ما طلع في التنبيه */
   alertTitle?: string;
   /** اسم المحل اللي يخص السبب (نبهناك عنده، وقفت عنده) */
@@ -448,7 +450,10 @@ class Engine {
       this.activeAt = Date.now();
       this.syncScreen();
     }
-    if (this.trip) this.watchStop(me, speed, s.t);
+    if (this.trip) {
+      moveSpot(this.trip, me, s.t);
+      this.watchStop(me, speed, s.t);
+    }
     this.nextAsk();
 
     // وأنت تسوق (أو في المشوار التجريبي) نطلب مربعات الطريق اللي قدامك لأنواع تذاكيرك، وتوصل مع المواقع الجاية
@@ -632,7 +637,6 @@ class Engine {
 
   private checkPassBy(me: LatLon, heading: number, speed: number, t: number, rems: Reminder[], places: Place[], settings: Settings) {
     const trip = this.trip!;
-    const ctx: GateContext = { now: t, trip, settings };
     const ring = settings.outerRingM;
     const ready: Candidate[] = [];
     const canAlert = rems.filter(hasPlaces);
@@ -669,6 +673,7 @@ class Engine {
         c.reasonAt = at;
       };
 
+      const ctx: GateContext = { now: t, trip: tripAt(trip, place), settings };
       const chk = checkReminders(matched, ctx);
       if (!chk.eligible.length) { block('blocked', chk.excluded[0]?.reason, chk.excluded[0]?.at); continue; }
       // بدون شبكة: تقدير هندسي من البعد الجانبي. المسار الحقيقي يجي مع ربط الخرائط
@@ -687,16 +692,16 @@ class Engine {
       ready.push({ place, reminders: chk.eligible, detourSeconds: detour.seconds, distance: rel.distance });
     }
 
-    if (ready.length) this.firePass(rankCandidates(ready)[0], t, settings);
+    if (ready.length) this.firePass(rankCandidates(ready)[0], me, t, settings);
   }
 
-  private firePass(best: Candidate, t: number, settings: Settings) {
+  private firePass(best: Candidate, me: LatLon, t: number, settings: Settings) {
     const trip = this.trip!;
     const c = this.cands.get(best.place.id)!;
     const rems = sortReminders(best.reminders);
     const text = driveAlert(best.place, best.distance, best.detourSeconds, rems);
     const alertId = uid();
-    trip.alerts += 1;
+    c.spot = countAlert(trip, me, best.place, t);
     trip.lastAlertAt = t;
     // يقصر لو رديت عليه (`respond`)
     trip.nextAlertAt = t + IGNORE_GAP_MS;
@@ -734,7 +739,7 @@ class Engine {
     // تجاوزت محل نبهناك عنه: أغراضه ترجع تنبه عند اللي بعده (إلا لو تجاوزت محلين لها). وقفت عنده؟ نسألك (`watchStop`)
     if (this.trip && c.alertId) {
       // لفّيت قبل ما توصله وما رديت: ما ينحسب من حد المشوار. قبل `releaseOnPass` عشان الغرض يرجع ينبه
-      if (!c.responded && turnedBefore(c.alertCross ?? 0, c.closest ?? 0) && onTurnedAway(this.trip, c.alertedIds ?? [])) {
+      if (!c.responded && turnedBefore(c.alertCross ?? 0, c.closest ?? 0) && onTurnedAway(this.trip, c.alertedIds ?? [], c.spot)) {
         tripLog.event(this.lastT, 'turned', `لفّيت قبل ${placeTitle(c.place)}، تنبيهه ما ينحسب`);
       }
       const back = releaseOnPass(this.trip, c.place.id);
@@ -773,7 +778,7 @@ class Engine {
     }
 
     // رد عليه، فما ينحسب من حد المشوار («مو هذا المحل» و«مقفل» في `onWrongPlace`). «أقرب بديل» ما انحسب أصلًا
-    if (trip && c?.alertId === alertId && ['go', 'done', 'later'].includes(action)) onAnswered(trip);
+    if (trip && c?.alertId === alertId && ['go', 'done', 'later'].includes(action)) onAnswered(trip, ids, c.spot);
 
     // رديت على المحل نفسه: ما نسألك عنه بعدين
     if (action !== 'ignored') this.dropStopAsks((x) => x.alertId === alertId);
@@ -809,7 +814,7 @@ class Engine {
           if (action === 'closed') reportClosed(a.place, this.atPlace(a.place), a.title);
         }
         // «أقرب بديل» ما انحسب من حد المشوار، فما يرجع منه شي
-        if (trip && c?.alertId === alertId) onWrongPlace(trip, ids, action === 'closed', this.engineNow());
+        if (trip && c?.alertId === alertId) onWrongPlace(trip, ids, action === 'closed', this.engineNow(), c.spot);
         else if (trip) ids.forEach((id) => { delete trip.notified[id]; });
         // لو وقفت عنده بعدين ما نعتبرك جبت منه شي
         if (c) c.alertedIds = undefined;

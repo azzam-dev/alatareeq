@@ -1,6 +1,6 @@
 import { distanceM } from './geo';
 import { sameShops, sellsCategory } from './placeSource';
-import type { CategoryId, Place, Reminder, Settings, SuppressReason, Trip } from './types';
+import type { AlertSpot, CategoryId, Place, Reminder, Settings, SuppressReason, Trip } from './types';
 
 /**
  * هل المكان يحقق هدف التذكير؟
@@ -69,6 +69,62 @@ export const MAX_ITEM_ALERTS = 2;
 export const STOP_NEAR_M = 100;
 export const STOP_NEAR_MS = 90_000;
 
+// ——— محلات جنب بعض وما رد عليها ———
+
+type Point = { lat: number; lon: number };
+
+/**
+ * نفس المكان: ما بعد عن آخر تنبيه، أو المحل جنب أول محل، بهالمسافة. من مشاويره المسجلة: بين تنبيهين (٤٥ ث) يمشي ٧٠٠ م بالسير العادي،
+ * و٣٨٠ م أو أقل بالبطيء، وحول كل محل بـ٥٠٠ م حوالي ٨ محلات ثانية.
+ */
+export const SPOT_M = 500;
+/** قطع هالمسافة بأكثر من كذا (أبطأ من ١٥ كم/س): باقي بنفس الزحمة مهما طالت */
+export const JAM_MS = 2 * 60_000;
+
+/** مع كل موقع: طلع من مكان التنبيهات، ولا باقي بزحمته؟ */
+export function moveSpot(trip: Trip, me: Point, t: number): void {
+  const s = trip.spot;
+  if (!s || s.left || distanceM(s.me, me) <= SPOT_M) return;
+  if (t - s.at <= JAM_MS) s.left = true;
+  else { s.me = me; s.at = t; }
+}
+
+/**
+ * المشوار مثل ما ينحسب لمحل `place`. وهو بالمكان نفسه كل تنبيه ينحسب مثل ما هو، فالزحمة ما يزيد إزعاجها. طلع منه: اللي ما رد عليها
+ * هناك تنحسب واحد، من حد المشوار وعلى كل غرض. السبب (صاحب المشروع ٣١ ديسمبر ٢٠٢٦): «ممكن تكون الإشعارات ورا بعض، بطريق زحمة
+ * والأغراض جنب بعض… وانت طنشتها»، والحد يخلص بشارع واحد.
+ */
+export function tripAt(trip: Trip, place: Point): Trip {
+  const s = trip.spot;
+  if (!s?.left || distanceM(s.place, place) <= SPOT_M) return trip;
+  const itemAlerts = { ...trip.itemAlerts };
+  for (const [id, n] of Object.entries(s.items)) if (n > 1) itemAlerts[id] = Math.max(1, (itemAlerts[id] ?? 0) - (n - 1));
+  return {
+    ...trip,
+    alerts: Math.max(0, trip.alerts - Math.max(0, s.alerts - 1)),
+    itemAlerts,
+    gaveUp: trip.gaveUp?.filter((id) => !(s.items[id] > 1) || itemAlerts[id] >= MAX_ITEM_ALERTS),
+    spot: undefined,
+  };
+}
+
+/** تنبيه جديد: ينضاف لمكانه، أو يبدأ مكان جديد. يرجع المكان، عشان لو رد عليه يطلع منه (`uncount`) */
+export function countAlert(trip: Trip, me: Point, place: Point, t: number): AlertSpot {
+  Object.assign(trip, tripAt(trip, place));
+  const s = (trip.spot ??= { me, at: t, place: { lat: place.lat, lon: place.lon }, alerts: 0, items: {} });
+  Object.assign(s, { me, at: t, left: false });
+  trip.alerts += 1;
+  s.alerts += 1;
+  return s;
+}
+
+/** تنبيه ما عاد ينحسب من حد المشوار. مكان طلع منه انحسب واحد، فما يرجع شي إلا مع آخر تنبيه فيه */
+function uncount(trip: Trip, spot: AlertSpot | undefined): void {
+  if (spot) spot.alerts = Math.max(0, spot.alerts - 1);
+  if (!spot || spot === trip.spot || !spot.alerts) trip.alerts = Math.max(0, trip.alerts - 1);
+  if (spot && spot === trip.spot && !spot.alerts) trip.spot = undefined;
+}
+
 /** نبهناك عن هالتذاكير عند هالمحل */
 export function markAlerted(trip: Trip, reminderIds: string[], place: { id: string; name: string }): void {
   trip.itemAlerts ??= {};
@@ -77,6 +133,7 @@ export function markAlerted(trip: Trip, reminderIds: string[], place: { id: stri
   for (const id of reminderIds) {
     trip.notified[id] = place.id;
     trip.itemAlerts[id] = (trip.itemAlerts[id] ?? 0) + 1;
+    if (trip.spot) trip.spot.items[id] = (trip.spot.items[id] ?? 0) + 1;
   }
   trip.wantsOther = trip.wantsOther?.filter((id) => !reminderIds.includes(id));
 }
@@ -85,8 +142,9 @@ export function markAlerted(trip: Trip, reminderIds: string[], place: { id: stri
  * رديت على التنبيه بأي زر: ما كان إزعاج، فما ينحسب من حد المشوار. الحد للي ما رديت عليها.
  * السبب (سواقة ٣١ ديسمبر ٢٠٢٦): بقالة وصيدليتين راح لهم كلهم، وتوأم القهوة الرابع، والفرع الثاني سكت لأن الحد خلص.
  */
-export function onAnswered(trip: Trip): void {
-  trip.alerts = Math.max(0, trip.alerts - 1);
+export function onAnswered(trip: Trip, reminderIds: string[], spot?: AlertSpot): void {
+  uncount(trip, spot);
+  if (spot) for (const id of reminderIds) delete spot.items[id];
 }
 
 /** رفضت كم محل لنفس الغرض: أول رفض ينبه للي بعده على طول. من الثاني نريّحك دقيقتين، ثم أربع… وما نسكت عنه */
@@ -96,8 +154,8 @@ export const REFUSED_REST_MS = 2 * 60_000;
  * رد «مو هذا المحل» أو «المحل مقفل»: ما ينحسب من حد المشوار ولا على الغرض، وأغراضه تنبه عند اللي بعده مهما رفضت
  * (صاحب المشروع ٣١ ديسمبر ٢٠٢٦: رفض فرع يعني نبهني عن الثاني، ببراند أو بدونه. كنا نسكت بعد رفضين).
  */
-export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean, now: number): void {
-  onAnswered(trip);
+export function onWrongPlace(trip: Trip, reminderIds: string[], closed: boolean, now: number, spot?: AlertSpot): void {
+  onAnswered(trip, reminderIds, spot);
   wantOther(trip, reminderIds);
   if (closed) return;
   trip.refused ??= {};
@@ -138,14 +196,19 @@ export function turnedBefore(cross: number, closest: number): boolean {
  * لفّيت قبل المحل: طريقك ما كان عليه أصلًا، فالتنبيه ما ينحسب من حد المشوار ولا على الغرض.
  * السبب (مشوار ٢٨ ديسمبر ٢٠٢٦): تنبيه عن صيدلية لفّيت قبلها أخذ الدور، وسكتنا بعدها عن أربع صيدليات على الطريق.
  */
-export function onTurnedAway(trip: Trip, reminderIds: string[]): boolean {
+export function onTurnedAway(trip: Trip, reminderIds: string[], spot?: AlertSpot): boolean {
   const used = (trip.turnedItems ??= []);
   const ids = reminderIds.filter((id) => !used.includes(id));
   if (!ids.length || (trip.turned ?? 0) >= MAX_TURNED) return false;
   trip.turned = (trip.turned ?? 0) + 1;
-  trip.alerts = Math.max(0, trip.alerts - 1);
+  // غرض نبه أكثر من مرة بمكان طلع منه انحسب مرة وحدة، فما يرجع إلا مع آخر وحدة
+  const left = spot && spot !== trip.spot;
+  uncount(trip, spot);
   used.push(...ids);
-  for (const id of ids) if (trip.itemAlerts?.[id]) trip.itemAlerts[id] -= 1;
+  for (const id of ids) {
+    if (spot?.items[id]) spot.items[id] -= 1;
+    if (trip.itemAlerts?.[id] && !(left && spot.items[id])) trip.itemAlerts[id] -= 1;
+  }
   return true;
 }
 

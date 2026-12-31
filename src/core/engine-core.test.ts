@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { formatDetour, formatDistance, reasonText } from './compose';
 import { estimateDetour } from './detour';
 import {
-  checkReminders, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, onAnswered, onWrongPlace, placeMatches, preGate, rankCandidates,
-  releaseOnPass, REPLY_GAP_MS, turnGate, wantOther,
+  checkReminders, countAlert, detourGate, IGNORE_GAP_MS, inQuietHours, markAlerted, moveSpot, onAnswered, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates,
+  releaseOnPass, REPLY_GAP_MS, tripAt, turnGate, wantOther,
 } from './gate';
 import { offset, relativeTo } from './geo';
 import { ModeTracker } from './motion';
@@ -256,13 +256,13 @@ describe('الدور لكل نوع محل في حد المشوار', () => {
     const t = trip();
     const list = [milk, panadol, cafe];
     meet(t, 'g1', [milk], list, 100_000);
-    onAnswered(t);
+    onAnswered(t, []);
     meet(t, 'p1', [panadol], [panadol, cafe], 200_000);
-    onAnswered(t);
+    onAnswered(t, []);
     // وقف عنده وقال «ما حصلته»
     wantOther(t, ['panadol']);
     expect(meet(t, 'p2', [panadol], [panadol, cafe], 300_000)).toBe('alert');
-    onAnswered(t);
+    onAnswered(t, []);
     expect(meet(t, 'c1', [cafe], [cafe], 400_000)).toBe('alert');
     releaseOnPass(t, 'c1');
     expect(meet(t, 'c2', [cafe], [cafe], 500_000)).toBe('alert');
@@ -276,6 +276,104 @@ describe('الدور لكل نوع محل في حد المشوار', () => {
     meet(t, 'g2', [milk], [milk], 200_000);
     onWrongPlace(t, ['milk'], true, 0);
     expect(meet(t, 'g3', [milk], [milk], 300_000)).toBe('alert');
+  });
+});
+
+describe('محلات جنب بعض وما رد عليها: تنبيه واحد', () => {
+  const settings = { ...DEFAULT_SETTINGS, quietEnabled: false };
+  const cat = (id: string, c: CategoryId) => rem({ id, title: id, target: { kind: 'category', categories: [c] } });
+  const [milk, panadol, fuel, dress] = [cat('milk', 'grocery'), cat('panadol', 'pharmacy'), cat('fuel', 'fuel'), cat('dress', 'laundry')];
+  const all = [milk, panadol, fuel, dress];
+  /** السائق عند `at` م شمال، والمحل عند `shop` م شمال */
+  const meet = (t: Trip, r: Reminder, at: number, shop: number, now: number, active = all) => {
+    const [here, there] = [offset(me, 0, at), offset(me, 0, shop)];
+    moveSpot(t, here, now);
+    const ctx = { now, trip: tripAt(t, there), settings };
+    const chk = checkReminders([r], ctx);
+    if (!chk.eligible.length) return chk.excluded[0].reason;
+    const why = preGate({ angle: 5, along: 800, speedMs: 5 }, ctx) ?? turnGate(chk.eligible, active, ctx);
+    if (why) return why;
+    const spot = countAlert(t, here, there, now);
+    markAlerted(t, [r.id], { id: `${r.id}${shop}`, name: r.id });
+    t.nextAlertAt = now + IGNORE_GAP_MS;
+    return spot;
+  };
+
+  it('زحمة: ثلاث محلات جنب بعض أخذت الحد، ولما يطلع تنحسب واحد', () => {
+    const t = trip();
+    expect(meet(t, milk, 0, 300, 0)).toBeTypeOf('object');
+    expect(meet(t, panadol, 100, 400, 60_000)).toBeTypeOf('object');
+    expect(meet(t, fuel, 200, 600, 120_000)).toBeTypeOf('object');
+    expect(t.alerts).toBe(3);
+    // وهو بالزحمة: الحد مثل ما هو، فما تزيد
+    expect(meet(t, dress, 300, 700, 180_000)).toBe('budget');
+    // طلع منها
+    expect(meet(t, dress, 900, 2000, 240_000)).toBeTypeOf('object');
+    expect(t.alerts).toBe(2);
+  });
+
+  it('زحمة طويلة: يمشي ٦٠٠ م بـ٤ دقايق وباقي بنفس الزحمة', () => {
+    const t = trip();
+    meet(t, milk, 0, 300, 0);
+    meet(t, panadol, 100, 400, 60_000);
+    meet(t, fuel, 200, 600, 120_000);
+    expect(meet(t, dress, 800, 1500, 360_000)).toBe('budget');
+    expect(meet(t, dress, 1400, 2500, 420_000)).toBeTypeOf('object');
+  });
+
+  it('محل بعيد وهو واقف بنفس الزحمة: ينحسب معها', () => {
+    const t = trip();
+    meet(t, milk, 0, 300, 0);
+    meet(t, panadol, 50, 1500, 60_000);
+    expect(t.spot?.alerts).toBe(2);
+  });
+
+  it('السير العادي: كل تنبيه لحاله', () => {
+    const t = trip();
+    meet(t, milk, 0, 300, 0);
+    meet(t, panadol, 700, 1500, 50_000);
+    meet(t, fuel, 1400, 2500, 100_000);
+    expect([t.alerts, t.spot?.alerts]).toEqual([3, 1]);
+    expect(meet(t, dress, 2100, 3500, 150_000)).toBe('budget');
+  });
+
+  it('نفس الغرض مرتين بالزحمة: يسكت فيها، ومرة ثالثة بس لما يطلع', () => {
+    const t = trip();
+    const go = (at: number, shop: number, now: number) => meet(t, milk, at, shop, now, [milk]);
+    expect(go(0, 300, 0)).toBeTypeOf('object');
+    releaseOnPass(t, 'milk300');
+    expect(go(310, 500, 60_000)).toBeTypeOf('object');
+    releaseOnPass(t, 'milk500');
+    expect(go(400, 700, 120_000)).toBe('passedTwice');
+    expect(go(900, 1500, 170_000)).toBeTypeOf('object');
+    releaseOnPass(t, 'milk1500');
+    expect(go(1600, 2500, 220_000)).toBe('passedTwice');
+    expect(go(3000, 4000, 300_000)).toBe('passedTwice');
+  });
+
+  it('رد على واحد من الزحمة: يطلع منها، والباقي ينحسب واحد', () => {
+    const t = trip();
+    meet(t, milk, 0, 300, 0);
+    const spot = meet(t, panadol, 100, 400, 60_000);
+    if (typeof spot === 'string') throw new Error(spot);
+    onAnswered(t, ['panadol'], spot);
+    expect([t.alerts, t.spot?.alerts]).toEqual([1, 1]);
+    meet(t, fuel, 200, 600, 120_000);
+    moveSpot(t, offset(me, 0, 800), 180_000);
+    expect(tripAt(t, offset(me, 0, 3000)).alerts).toBe(1);
+  });
+
+  it('لفّ قبل محل من زحمة طلع منها: ما ينقص الحد مرتين', () => {
+    const t = trip();
+    meet(t, milk, 0, 300, 0);
+    const spot = meet(t, panadol, 100, 400, 60_000);
+    if (typeof spot === 'string') throw new Error(spot);
+    meet(t, fuel, 900, 2000, 120_000);
+    expect(t.alerts).toBe(2);
+    onTurnedAway(t, ['panadol'], spot);
+    expect(t.alerts).toBe(2);
+    onTurnedAway(t, ['milk'], spot);
+    expect(t.alerts).toBe(1);
   });
 });
 

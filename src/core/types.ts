@@ -114,6 +114,19 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
 };
 
+export interface AlertSpot {
+  /** وين كان السائق ومتى مع آخر تنبيه، ويتقدم معه وهو بالزحمة (`moveSpot`) */
+  me: { lat: number; lon: number };
+  at: number;
+  /** طلع منه وهو يمشي */
+  left?: boolean;
+  /** محل أول تنبيه */
+  place: { lat: number; lon: number };
+  /** تنبيهاته اللي ما رد عليها، وكم مرة نبه فيه عن كل تذكير */
+  alerts: number;
+  items: Record<string, number>;
+}
+
 export interface Trip {
   id: string;
   startedAt: number;
@@ -126,6 +139,8 @@ export interface Trip {
   notified: Record<string, string>;
   /** الجوال: كم مرة نبهنا عن كل تذكير بهالمشوار */
   itemAlerts?: Record<string, number>;
+  /** الجوال: تنبيهات ما رد عليها ورا بعض بنفس المكان، تنحسب واحد لما يطلع منه (`tripAt`) */
+  spot?: AlertSpot;
   /** الجوال: تذاكير تجاوزت محلاتها `MAX_ITEM_ALERTS` مرات، فنسكت عنها لين ينتهي المشوار */
   gaveUp?: string[];
   /** الجوال: يبي الغرض من غير المحل اللي نبهناه عنه (`wantOther`): المحل الجاي ما ينحسب تكرار (`turnGate`) */
