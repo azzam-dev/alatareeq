@@ -12,47 +12,58 @@ const BEND_Y = Math.sqrt((LOOP + BEND) ** 2 - (STOP_X - BEND_X) ** 2);
 const TILT = (Math.atan2(STOP_X - BEND_X, BEND_Y) * 180) / Math.PI + 1;
 /** من طرف الشارع لطرف اللفّة */
 const LEFT = ROAD_X - WIDE / 2, RIGHT = STOP_X + LOOP + WIDE / 2;
+/** طول الشارع بعد القوس: أطول من أي شاشة، والزايد ينقص */
+const FAR = 2000;
 
 /** جزء من حلقة: `cut` المربع اللي يبان منها بنصف قطرها (يسار، فوق، عرض، طول)، و`turn` لفّته حول مركزها */
-function Arc({ x, y, r, w, turn, cut: [l, t, cw, ch], color }: { x: number; y: number; r: number; w: number; turn: number; cut: [number, number, number, number]; color: string }) {
-  const R = r + w / 2;
+function Arc({ x, r, turn, cut: [l, t, cw, ch], color }: { x: number; r: number; turn: number; cut: [number, number, number, number]; color: string }) {
+  const R = r + WIDE / 2;
   return (
-    <View style={{ position: 'absolute', left: x - R, top: y - R, width: 2 * R, height: 2 * R, transform: [{ rotate: `${turn}deg` }] }}>
+    <View style={{ position: 'absolute', left: x - R, top: -R, width: 2 * R, height: 2 * R, transform: [{ rotate: `${turn}deg` }] }}>
       <View style={{ position: 'absolute', left: l * R, top: t * R, width: cw * R, height: ch * R, overflow: 'hidden' }}>
-        <View style={{ position: 'absolute', left: -l * R, top: -t * R, width: 2 * R, height: 2 * R, borderRadius: R, borderWidth: w, borderColor: color }} />
+        <View style={{ position: 'absolute', left: -l * R, top: -t * R, width: 2 * R, height: 2 * R, borderRadius: R, borderWidth: WIDE, borderColor: color }} />
       </View>
     </View>
   );
 }
 
-/** يعبّي مكانه (`width` في `height`)، ووسط اللفّة عند `mid` من فوق. `join`: ينصب تحت في لوحة بنفس لونه، بزوايا ناعمة لونها `join` */
-export function Road({ width, height, scale: s, mid = height / 2, color = C.on, join }: { width: number; height: number; scale: number; mid?: number; color?: string; join?: string }) {
-  const X = (x: number) => width / 2 + (x - (LEFT + RIGHT) / 2) * s;
-  const w = WIDE * s;
-  const top = mid - BEND_Y * s, end = mid + BEND_Y * s;
-  const bend = { x: X(BEND_X), r: BEND * s, w, color };
-  const loop = { x: X(STOP_X), y: mid, r: LOOP * s, w, color, cut: [1, 0, 1, 2] as [number, number, number, number] };
-  const line = (from: number, to: number) => <View style={{ position: 'absolute', left: X(LEFT), top: from, width: w, height: Math.max(0, to - from), backgroundColor: color }} />;
-  const soft = Math.max(0, Math.min(26, height - end));
-  /** زاوية ناعمة برا الشارع، وتحته ٢ نقطة عشان ما يبان بينهم خط */
+/**
+ * يعبّي مكانه (`width` في `height`)، ووسط اللفّة عند `mid` من فوق. `join`: ينصب تحت في لوحة بنفس لونه بزوايا ناعمة.
+ * القياسات كلها أرقام صحيحة على الشبكة، والتكبير والكسور بـ`transform` بس: المتصفح يقرّب مكان كل مربع لأقرب بكسل، فلو ضربناها بالمقاس
+ * طلعت نتوءات عند الوصلات.
+ */
+export function Road({ width, height, scale: s, mid = height / 2, color = C.on, join }: { width: number; height: number; scale: number; mid?: number; color?: string; join?: boolean }) {
+  const cx = (LEFT + RIGHT) / 2;
+  const down = (y: number) => ({ position: 'absolute' as const, left: 0, top: 0, width: 0, height: 0, transform: [{ translateY: y }] });
+  const line = { position: 'absolute' as const, left: LEFT - cx, width: WIDE, height: FAR, backgroundColor: color };
+  const bend = { x: BEND_X - cx, r: BEND, color };
+  const loop = { x: STOP_X - cx, r: LOOP, color, cut: [1, 0, 1, 2] as [number, number, number, number] };
+  const foot = (height - mid) / s;
+  const soft = Math.round(Math.max(0, Math.min(26 / s, foot - BEND_Y)));
+  /** زاوية ناعمة برا الشارع: ربع حلقة داخلها فاضي، وتدخل ٢ تحت الشارع وتحت اللوحة عشان ما يبان بينهم خط */
   const corner = (right: boolean) => (
-    <View style={{ position: 'absolute', left: right ? X(LEFT) + w - 2 : X(LEFT) - soft, top: height - soft, width: soft + 2, height: soft, backgroundColor: color }}>
-      <View style={{ width: soft, height: soft, marginLeft: right ? 2 : 0, backgroundColor: join, [right ? 'borderBottomLeftRadius' : 'borderBottomRightRadius']: soft }} />
+    <View style={{ position: 'absolute', left: right ? LEFT + WIDE - 2 - cx : LEFT - soft - cx, top: -soft, width: soft + 2, height: soft + 2, overflow: 'hidden' }}>
+      <View style={{ position: 'absolute', left: (right ? soft + 2 : 0) - 2 * soft, top: -2 * soft, width: 4 * soft, height: 4 * soft, borderRadius: 2 * soft, borderWidth: soft, borderColor: color }} />
     </View>
   );
   return (
     <View style={{ position: 'absolute', left: 0, top: 0, width, height, overflow: 'hidden', pointerEvents: 'none' }} aria-hidden>
-      {line(0, top + 1)}
-      <Arc {...bend} y={top} turn={0} cut={[0, 1, 1, 1]} />
-      <Arc {...bend} y={top} turn={-TILT} cut={[0, 1, 1, 1]} />
-      <Arc {...loop} turn={-TILT} />
-      <Arc {...loop} turn={TILT} />
-      <Arc {...bend} y={end} turn={TILT} cut={[0, 0, 1, 1]} />
-      <Arc {...bend} y={end} turn={0} cut={[0, 0, 1, 1]} />
-      {line(end - 1, height)}
-      {join && corner(false)}
-      {join && corner(true)}
-      <View style={{ position: 'absolute', left: X(STOP_X - STOP), top: mid - STOP * s, width: 2 * STOP * s, height: 2 * STOP * s, borderRadius: STOP * s, backgroundColor: C.sand }} />
+      <View style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, transform: [{ translateX: width / 2 }, { translateY: mid }, { scale: s }] }}>
+        <View style={down(-BEND_Y)}>
+          <View style={[line, { top: 1 - FAR }]} />
+          <Arc {...bend} turn={0} cut={[0, 1, 1, 1]} />
+          <Arc {...bend} turn={-TILT} cut={[0, 1, 1, 1]} />
+        </View>
+        <Arc {...loop} turn={-TILT} />
+        <Arc {...loop} turn={TILT} />
+        <View style={down(BEND_Y)}>
+          <Arc {...bend} turn={TILT} cut={[0, 0, 1, 1]} />
+          <Arc {...bend} turn={0} cut={[0, 0, 1, 1]} />
+          <View style={[line, { top: -1 }]} />
+        </View>
+        {join && soft > 0 && <View style={down(foot)}>{corner(false)}{corner(true)}</View>}
+        <View style={{ position: 'absolute', left: STOP_X - STOP - cx, top: -STOP, width: 2 * STOP, height: 2 * STOP, borderRadius: STOP, backgroundColor: C.sand }} />
+      </View>
     </View>
   );
 }

@@ -36,7 +36,7 @@ export function Board({ title, say, onBack, foot, legal, children }: { title: st
     <View style={wide ? { flex: 1.35 } : board.art} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setArt({ width: w, height: h }); }}>
       {wide
         ? <Road width={width} height={height} scale={Math.min(width / 380, height / 414)} color={C.road} />
-        : <Road width={width} height={height} scale={Math.min(width / 424, height / 460)} mid={height * 0.475} color={C.road} join={C.board} />}
+        : <Road width={width} height={height} scale={Math.min(width / 424, height / 460)} mid={height * 0.475} color={C.road} join />}
       {onBack && (
         <Pressable accessibilityRole="button" onPress={onBack} hitSlop={14} style={[board.back, { top: inset.top + 18 }]}><Text style={board.backText}>رجوع</Text></Pressable>
       )}
