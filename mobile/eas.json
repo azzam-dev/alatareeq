@@ -1,0 +1,31 @@
+{
+  "cli": {
+    "version": ">=16.0.0",
+    "appVersionSource": "remote"
+  },
+  "build": {
+    "production": {
+      "autoIncrement": true,
+      "env": {
+        "ALATAREEQ_TEST": "0"
+      }
+    },
+    "tajriba": {
+      "distribution": "internal",
+      "env": {
+        "ALATAREEQ_TEST": "1"
+      }
+    },
+    "simulator": {
+      "ios": {
+        "simulator": true
+      },
+      "env": {
+        "ALATAREEQ_TEST": "1"
+      }
+    }
+  },
+  "submit": {
+    "production": {}
+  }
+}

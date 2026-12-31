@@ -7,7 +7,7 @@ export type CategoryId =
   | 'mall' | 'gym'
   // من قائمة TomTom (٢٣ سبتمبر)
   | 'produce' | 'fish' | 'carpets' | 'curtains' | 'lighting' | 'paint' | 'building' | 'garden' | 'kitchens' | 'cosmetics'
-  | 'bags' | 'print' | 'medicalSupplies' | 'tires' | 'carRental' | 'vet';
+  | 'spices' | 'bags' | 'print' | 'medicalSupplies' | 'tires' | 'carRental' | 'vet';
 
 /** pass = عند المرور (الافتراضي)، arrive = عند الوصول، time = في وقت محدد */
 export type TriggerKind = 'pass' | 'arrive' | 'time';
@@ -17,6 +17,8 @@ export interface SpecificPlace {
   name: string;
   lat: number;
   lon: number;
+  /** اسمه عند Google لو `name` المعروض غيره (بلغة ما تنقرا): للبحث في الخرائط وبلاغ «المحل مقفل» */
+  original?: string;
   /** يميّز الفرع عن فروع نفس الاسم: الحي («حي الملك فهد») أو الشارع */
   branch?: string;
 }
@@ -24,7 +26,8 @@ export interface SpecificPlace {
 export type Target =
   | { kind: 'category'; categories: CategoryId[] }
   /** براند معروف (id مثل "jarir") أو اسم حر (id يبدأ بـ "name:") */
-  | { kind: 'brand'; brandId: string; label: string }
+  /** `keys`: كتابات الاسم اللي نقبلها من Google بعد ما أكده المستخدم («دانكن»، «dunkin»)، من `brandMatch.ts` */
+  | { kind: 'brand'; brandId: string; label: string; keys?: string[] }
   | { kind: 'place'; place: SpecificPlace };
 
 /** أولوية الغرض. غيابها = عادية (تذاكير الويب والقديمة) */
@@ -111,6 +114,19 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
 };
 
+export interface AlertSpot {
+  /** وين كان السائق ومتى مع آخر تنبيه، ويتقدم معه وهو بالزحمة (`moveSpot`) */
+  me: { lat: number; lon: number };
+  at: number;
+  /** طلع منه وهو يمشي */
+  left?: boolean;
+  /** محل أول تنبيه */
+  place: { lat: number; lon: number };
+  /** تنبيهاته اللي ما رد عليها، وكم مرة نبه فيه عن كل تذكير */
+  alerts: number;
+  items: Record<string, number>;
+}
+
 export interface Trip {
   id: string;
   startedAt: number;
@@ -119,8 +135,28 @@ export interface Trip {
   lastAlertAt?: number;
   /** لا تنبيه قبل هذا الوقت (الجوال: حسب ردك على اللي قبله). غيابه = `cooldownMin` من `lastAlertAt` */
   nextAlertAt?: number;
-  /** reminderId → placeId اللي نبهنا عنه */
+  /** reminderId → placeId اللي نبهنا عنه (الجوال: لين تتجاوزه، `releaseOnPass`) */
   notified: Record<string, string>;
+  /** الجوال: كم مرة نبهنا عن كل تذكير بهالمشوار */
+  itemAlerts?: Record<string, number>;
+  /** الجوال: تنبيهات ما رد عليها ورا بعض بنفس المكان، تنحسب واحد لما يطلع منه (`tripAt`) */
+  spot?: AlertSpot;
+  /** الجوال: تذاكير تجاوزت محلاتها `MAX_ITEM_ALERTS` مرات، فنسكت عنها لين ينتهي المشوار */
+  gaveUp?: string[];
+  /** الجوال: يبي الغرض من غير المحل اللي نبهناه عنه (`wantOther`): المحل الجاي ما ينحسب تكرار (`turnGate`) */
+  wantsOther?: string[];
+  /** الجوال: كم محل رفض لكل غرض، ولين متى نريّحه منه بعد رفضين (`onWrongPlace`) */
+  refused?: Record<string, number>;
+  restUntil?: Record<string, number>;
+  /** الجوال: كم تنبيه رجّعناه لأنك لفّيت قبل المحل، ولأي أغراض (`onTurnedAway`) */
+  turned?: number;
+  turnedItems?: string[];
+  /** الجوال: اسم كل محل نبهنا عنه، لنص «ليش ما نبهناك» */
+  placeNames?: Record<string, string>;
+  /** الجوال: كم نوع محل يحتاجه من بداية المشوار (`alertLimit` في `alertLearning.ts`) */
+  types?: number;
+  /** الجوال: حد التنبيهات الحين، يحسبه `alertLimit` */
+  limit?: number;
   /** أماكن سألنا عنها «تجاوزت المكان؟» */
   askedPassed: string[];
   distanceM: number;
@@ -131,6 +167,9 @@ export type SuppressReason =
   | 'behind'
   | 'late'
   | 'notified'
+  | 'passedTwice'
+  | 'refused'
+  | 'turn'
   | 'snoozed'
   | 'budget'
   | 'cooldown'

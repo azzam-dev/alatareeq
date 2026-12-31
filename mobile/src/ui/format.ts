@@ -1,11 +1,22 @@
 import { targetLabel } from '../../../src/core/compose';
 import { isAllDay, type DeadlineAlert } from '../../../src/core/deadline';
 import { joinItems } from '../../../src/core/items';
-import type { Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
+import { alertNote, isSilent } from '../../../src/core/placeSource';
+import type { EngineMode, Priority, Reminder, RemindBefore, SpecificPlace } from '../../../src/core/types';
+import { dots, hoodName, savedName } from '../../../src/core/readableName';
 import type { DeadlineNotification } from '../services/device';
 import { branchOf } from '../services/places';
 
 const LOCALE = 'ar-SA-u-nu-latn-ca-gregory';
+
+/** حالة المحرك بكلمتين («مذكرة» والخريطة الحية) */
+export const MODE_TEXT: Record<EngineMode, string> = {
+  driving: 'نراقب طريقك',
+  approaching: 'نقيّم مكان قدامك',
+  cooldown: 'بعد تنبيه',
+  stationary: 'ننتظر تتحرك',
+  idle: 'ما فيه تذاكير مكانية',
+};
 
 export const PRIORITY_LABEL: Record<Priority, string> = { high: 'عالية', normal: 'عادية', low: 'منخفضة' };
 
@@ -22,7 +33,8 @@ export function formatClock(ts: number): string {
 export function formatWhen(ts: number, withClock = true): string {
   const d = dayDiff(ts);
   const day = d === 0 ? 'اليوم' : d === 1 ? 'بكرة' : d === -1 ? 'أمس'
-    : new Date(ts).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'short' });
+    // سنة ثانية تنكتب: «1/1/2030» كان يبان كأنه هالسنة
+    : new Date(ts).toLocaleDateString(LOCALE, Math.abs(d) > 300 ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'short' });
   return withClock ? `${day} ${formatClock(ts)}` : day;
 }
 
@@ -57,22 +69,18 @@ export function isOverdue(r: Reminder, now = Date.now()): boolean {
 }
 
 export function reminderMeta(r: Reminder): string[] {
-  const out = [targetLabel(r.target)];
+  const at = alertNote(r.target);
+  const out = [r.status === 'active' && isSilent(r.target) ? 'ما ينبهك: اضغط واختر محله' : targetLabel(r.target) + (at ? ` (${at})` : '')];
   if (r.notBefore && r.notBefore > Date.now()) out.push(`من ${formatWhen(r.notBefore, new Date(r.notBefore).getHours() !== 0)}`);
   if (r.deadline) out.push(isOverdue(r) ? `فات موعده (${formatDeadline(r.deadline)})` : `آخر موعد ${formatDeadline(r.deadline)}`);
   return out;
 }
 
-export function isLater(r: Reminder, now = Date.now()): boolean {
-  return r.status === 'active' && !!r.notBefore && r.notBefore > now;
-}
-
 export function placeBranch(p: SpecificPlace): string | undefined {
-  return p.branch ?? branchOf(p.id);
+  return hoodName(p.branch) ?? branchOf(p.id);
 }
 
 /** اسم المكان مع فرعه: «هايبر بنده · حي الملك فهد» */
 export function placeWithBranch(p: SpecificPlace): string {
-  const branch = placeBranch(p);
-  return branch ? `${p.name} · ${branch}` : p.name;
+  return dots(savedName(p.name), placeBranch(p));
 }

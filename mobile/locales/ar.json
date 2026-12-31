@@ -1,0 +1,7 @@
+{
+  "CFBundleDisplayName": "عالطريق",
+  "NSLocationWhenInUseUsageDescription": "نستخدم موقعك وأنت تسوق عشان ننبهك لما يكون قدامك محل فيه غرض من قائمتك، حتى والشاشة مقفلة أو تطبيق الخرائط مفتوح.",
+  "NSLocationAlwaysAndWhenInUseUsageDescription": "اختيارك: مع «دائمًا» ننبهك عن محلات أغراضك حتى لو ما فتحت التطبيق قبل ما تمشي.",
+  "NSLocationAlwaysUsageDescription": "اختيارك: مع «دائمًا» ننبهك عن محلات أغراضك حتى لو ما فتحت التطبيق قبل ما تمشي.",
+  "NSMotionUsageDescription": "عالطريق ما يستخدم بيانات الحركة."
+}

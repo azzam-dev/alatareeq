@@ -1,5 +1,6 @@
 import { joinItems } from './items';
 import { BRAND_BY_ID, CATEGORY_BY_ID } from './lexicon';
+import { savedName } from './readableName';
 import type { CategoryId, Reminder, SpecificPlace } from './types';
 
 /** صف واحد في «تم»: تذاكير خلصت من نفس المكان بنفس الزيارة («خبز، صامولي · بنده») */
@@ -112,11 +113,28 @@ export function groupDoneBy(
     }
   } else {
     for (const g of byVisit(sorted)) {
-      if (g.place) add(`place:${g.place.id}`, g.place.name, g, g.place);
+      if (g.place) add(`place:${g.place.id}`, savedName(g.place.name), g, g.place);
       else add('none', NO_PLACE, g);
     }
   }
   // الأقسام بترتيب أول ظهور = بالأحدث، و«بدون مكان» آخر شي
   const out = [...sections.values()];
   return [...out.filter((s) => s.key !== 'none'), ...out.filter((s) => s.key === 'none')];
+}
+
+// ——— الحذف من «تمت» ———
+
+/** اللي في «تمت» كلها: اللي جبتها واللي انتهى موعدها */
+export function finished(reminders: Reminder[]): Reminder[] {
+  return reminders.filter((r) => r.status === 'done');
+}
+
+/** بعد الحذف من «تمت». اللي باقي في «مذكرة» ما ينمس حتى لو انطلب */
+export function withoutFinished(reminders: Reminder[], ids: ReadonlySet<string>): Reminder[] {
+  return reminders.filter((r) => r.status !== 'done' || !ids.has(r.id));
+}
+
+/** «تذكير واحد»، «تذكيرين»، «٣ تذاكير»، «١١ تذكير» */
+export function countReminders(n: number): string {
+  return n === 1 ? 'تذكير واحد' : n === 2 ? 'تذكيرين' : n <= 10 ? `${n} تذاكير` : `${n} تذكير`;
 }

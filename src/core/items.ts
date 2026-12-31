@@ -1,4 +1,7 @@
 import { ITEM_CATEGORIES, TASK_VERBS } from './lexicon';
+import { pairPlace } from './itemPlace';
+import { describes } from './oneItem';
+import { itemForms, NAMED_PRODUCT_WORDS } from './itemSpelling';
 import { INVISIBLE, normalize, stems } from './normalize';
 import { BRANDS, COMPOUND_HEADS, GENERIC_WORDS, PRODUCTS, QUANTITIES } from './products';
 
@@ -22,7 +25,7 @@ function wordSet(words: readonly string[]): Set<string> {
 
 /** القاموس، وكل غرض له فئة («زولية» ← سجاد) غرض كمان */
 const PRODUCT = wordSet([...PRODUCTS, ...ITEM_CATEGORIES.flatMap(([words]) => words)]);
-const BRAND = wordSet(BRANDS);
+const BRAND = wordSet([...BRANDS, ...NAMED_PRODUCT_WORDS]);
 const QUANTITY = wordSet(QUANTITIES);
 const HEAD = wordSet(COMPOUND_HEADS);
 const GENERIC = wordSet(GENERIC_WORDS);
@@ -30,7 +33,7 @@ const GENERIC = wordSet(GENERIC_WORDS);
 /** أفعال الشراء: الغرض يكفي عنها («اشتري خبز» ← «خبز») */
 const BUY = wordSet([
   'اشتري', 'اشتر', 'اشتريلي', 'اشتريلنا', 'نشتري', 'بشتري', 'اشري', 'نشري', 'بشري', 'شري',
-  'اخذ', 'ناخذ', 'باخذ', 'خذ', 'اخذلي', 'اجيب', 'نجيب', 'بجيب', 'جيب', 'اجيبلي', 'جيبلي',
+  'اخذ', 'ناخذ', 'باخذ', 'خذ', 'اخذلي', 'اجيب', 'نجيب', 'بجيب', 'جيب', 'اجيبلي', 'جيبلي', 'buy', 'get',
 ]);
 /** باقي أفعال المهمة هي المهمة نفسها فتبقى: «ادفع الفاتورة»، «أعبي السيارة» */
 const TASK = new Set([...wordSet(TASK_VERBS)].filter((v) => !BUY.has(v)));
@@ -41,16 +44,37 @@ const TALK = wordSet([
   'راح', 'رح', 'اروح', 'نروح', 'بروح', 'رايح', 'امر', 'نمر', 'خليني', 'خلني', 'خلينا', 'خلنا',
   'ذكرني', 'ذكرنا', 'نبهني', 'علمني', 'تذكير', 'لا', 'تنساني', 'تنسانا', 'تنسي', 'تنسا',
   'لازم', 'ضروري', 'مهم', 'اني', 'ان', 'اذا', 'بس', 'طيب', 'يعني', 'كمان', 'بعدين', 'ثم', 'او',
-  'اليوم', 'الحين', 'بكره', 'بسرعه', 'تكفي', 'بليز', 'جدا', 'مره',
+  'نسيت', 'نسينا', 'خلص', 'خلصت', 'خلصنا', 'خلصان', 'ناقص', 'ناقصنا', 'ناقصني', 'ينقصنا', 'باقي', 'يبيلنا', 'محتاجين', 'نحتاج', 'حابين', 'هات', 'هاتي', 'عطني', 'خويي', 'يا',
+  'كذا', 'كذي', 'غيره', 'غيرها', 'الخ', 'اليوم', 'الحين', 'بكره', 'بسرعه', 'تكفي', 'بليز', 'جدا', 'مره',
 ]);
 /** بعد الفعل: «اشتري لي خبز» */
 const FILLER = wordSet(['لي', 'لنا', 'له', 'لها', 'لهم', 'معي', 'معاي', 'معنا', 'معك', 'شوي', 'شويه']);
 /** سبب أو مكان بعد الغرض، ينشال مع اللي بعده: «خبز عشان الفطور»، «حليب حق العيال»، «خبز من بنده» */
 const REASON = wordSet(['عشان', 'علشان', 'لاجل', 'حق', 'من', 'في']);
 /** عبارات مجاملة في أي مكان */
-const PHRASES = ['الله يعافيك', 'الله يعافيكم', 'الله يسعدك', 'الله يحفظك', 'لو سمحت', 'يعطيك العافيه', 'جزاك الله خير'].map((p) => normalize(p).split(' '));
+const PHRASES = ['الله يعافيك', 'الله يعافيكم', 'الله يسعدك', 'الله يحفظك', 'لو سمحت', 'الله يعطيك العافيه', 'يعطيك العافيه', 'جزاك الله خير', 'الله يخليك', 'شكرا', 'مشكور', 'مشكوره'].map((p) => normalize(p).split(' '));
+/** يشيل المجاملة من الجملة قبل ما ندوّر المحل: «من البقالة الله يعافيك» ما فيها محل اسمه «البقالة الله يعافيك» */
+export function stripPolite(text: string): string {
+  const words = text.split(/(\s+)/);
+  const norm = words.map((w) => normalize(w).replace(/\.+$/, ''));
+  for (let i = 0; i < words.length; i += 2) {
+    const p = PHRASES.find((x) => x.every((pw, k) => norm[i + 2 * k] === pw));
+    // الفاصلة أو النقطة بعدها تبقى تفصل
+    if (p) for (let k = 0; k < p.length; k++) words[i + 2 * k] = words[i + 2 * k].replace(/[^،,؛;.\n]/g, '');
+  }
+  return words.join('');
+}
+
 /** كلمات تبدأ بواو أصلًا، فما نعتبر الواو فاصل */
-const WAW_WORDS = wordSet(['والد', 'والدي', 'والده', 'والدتي', 'والدين', 'ولد', 'ولدي', 'وليد', 'وزارة', 'وثيقة', 'وكالة', 'واتساب', 'وسط', 'وردي', 'وجبة', 'وجبات', 'وسادة', 'وصفة']);
+const WAW_WORDS = wordSet(['والد', 'والدي', 'والده', 'والدتي', 'والدين', 'ولد', 'ولدي', 'وليد', 'وزارة', 'وثيقة', 'وكالة', 'واتساب', 'وسط', 'وردي', 'وجبة', 'وجبات', 'وسادة', 'وصفة', 'وايت', 'وايبس', 'وايبز', 'وايتس', 'وجه', 'وصلة', 'ويفرات']);
+
+/** قبل الغرض وهي أهم منه: «فاتورة الجوال» */
+const LEAD = wordSet(['فاتورة', 'فواتير', 'أكل', 'طعام', 'صيانة', 'تصليح', 'إصلاح', 'رصيد', 'غطا', 'غطاء', 'حامل']);
+/** «مقاضي البيت»، «أغراض رمضان»: بدونها العنوان «البيت» */
+const OWN_LIST = wordSet(['مقاضي', 'أغراض', 'مشتريات']);
+
+const HALF = wordSet(['ونص', 'ونصف', 'وربع', 'وثلث']);
+const WITH = wordSet(['بدون', 'بلا', 'مع']);
 
 type Kind = 'buy' | 'task' | 'talk' | 'filler' | 'reason' | 'quantity' | 'generic' | 'product' | 'brand' | 'word';
 interface Word { w: string; n: string; kind: Kind }
@@ -63,12 +87,15 @@ function kindOf(n: string): Kind {
   if (TALK.has(n)) return 'talk';
   if (FILLER.has(n)) return 'filler';
   if (REASON.has(n)) return 'reason';
-  if (/^[0-9]+(\.[0-9]+)?$/.test(n) || inSet(QUANTITY, n)) return 'quantity';
+  if (/^[0-9]+([./][0-9]+)?$/.test(n) || inSet(QUANTITY, n)) return 'quantity';
   if (inSet(GENERIC, n)) return 'generic';
-  if (inSet(PRODUCT, n)) return 'product';
+  if (itemForms(n).some((s) => PRODUCT.has(s))) return 'product';
   if (inSet(BRAND, n)) return 'brand';
   return 'word';
 }
+
+/** كلمة ما نعرفها: مو غرض ولا فعل ولا كمية ولا كلام */
+export const isPlainWord = (n: string) => kindOf(n) === 'word';
 
 const isVerb = (x: Word) => x.kind === 'buy' || x.kind === 'task';
 const isNoise = (x: Word) => x.kind === 'talk' || x.kind === 'generic' || x.kind === 'filler';
@@ -86,19 +113,45 @@ function segments(title: string): Word[][] {
       if (i > 0) cut();
       let w = part.trim();
       if (!w) return;
-      if (w === 'و') return cut();
+      if (w === 'و' || w.toLowerCase() === 'and') return cut();
       let n = normalize(w);
+      const seg = segs[segs.length - 1];
+      // «كيلو ونص لحم»: كمية وحدة
+      if (HALF.has(n) && seg.at(-1)?.kind === 'quantity') { seg.push({ w, n, kind: 'quantity' }); return; }
+      // «خبز بدون سكر»، «خبز مع حليب»: غرض واحد
+      if (seg.length && (WITH.has(n) || WITH.has(seg.at(-1)!.n))) { seg.push({ w, n, kind: 'word' }); return; }
       const known = WAW_WORDS.has(n) || PRODUCT.has(n) || BRAND.has(n) || QUANTITY.has(n);
-      if (started && n.length > 2 && n.startsWith('و') && !known) {
+      // «اجيب وجباتي»: الواو من الكلمة، لأن ما قبلها غرض تنعطف عليه
+      const bare = kindOf(n.slice(1));
+      const own = segs[segs.length - 1].every((x) => x.kind === 'buy' || x.kind === 'talk' || x.kind === 'filler' || x.n === 'استلم') && bare === 'word';
+      if (started && (n.length > 2 || /^و[0-9]/.test(n)) && n.startsWith('و') && !known && !own) {
         cut();
         w = w.slice(1);
         n = n.slice(1);
       }
       started = true;
-      segs[segs.length - 1].push({ w, n, kind: kindOf(n) });
+      // «خبز كل يوم»: ما نكرر التذكير، بس كلامه يبقى مثل ما كتبه
+      const daily = segs[segs.length - 1].at(-1)?.n === 'كل' && n === 'يوم';
+      segs[segs.length - 1].push({ w, n, kind: daily ? 'word' : kindOf(n) });
     });
   }
-  return segs.filter((s) => s.length);
+  return withoutWe(segs.filter((s) => s.length));
+}
+
+/** «حنا» = نحن، وبعد فعل الشراء أو لحالها = حناء */
+const WE = new Set(['حنا', 'احنا', 'نحن']);
+
+/** كلام «حنا» مو غرض: «خبز وحنا راجعين»، «خبز حنا في الطريق»، «حنا نبي خبز». و«اشتري حنا» و«خبز وحنا» تبقى */
+function withoutWe(segs: Word[][]): Word[][] {
+  return segs.flatMap((ws) => {
+    const i = ws.findIndex((x, k) => WE.has(x.n) && ws.length > 1 && ws[k - 1]?.kind !== 'buy');
+    if (i < 0) return [ws];
+    const known = (list: Word[]) => list.some((x) => x.kind === 'product' || isVerb(x));
+    const before = ws.slice(0, i);
+    const after = ws.slice(i + 1);
+    const out = [...before, ...(known(after) ? after : [])];
+    return out.length ? [out] : [];
+  });
 }
 
 /** يشيل عبارات المجاملة، والسبب/المكان بعد الغرض */
@@ -140,11 +193,17 @@ function productItems(ws: Word[]): string[] {
     cur = null;
     joinable = false;
   };
+  // المنتج اللي بدأ الغرض الحالي، لين ياخذ وصفه: «دولاب ملابس»
+  let head: string | null = null;
+  // «زيت السيارة»، «شاشة جوال»: غرض واحد
+  const pairs = (j: number) => j > 0 && !!pairPlace(ws[j - 1].n, ws[j].n);
   const nextKind = (j: number) => ws.slice(j + 1).find((y) => y.kind !== 'quantity' && y.kind !== 'brand')?.kind;
 
   ws.forEach((x, j) => {
-    if (x.kind === 'product') {
-      if (cur && joinable) {
+    // «عصير ليمون بالنعناع»، «بطاريات للريموت»: وصف مو غرض ثاني
+    const about = !!cur && /^(لل|بال)/.test(x.n);
+    if (x.kind === 'product' && !about) {
+      if (cur && (joinable || pairs(j) || (head && !pending.length && describes(head, x.n)))) {
         cur.push(...pending.map((p) => p.w), x.w);
         pending = [];
         joinable = false;
@@ -152,11 +211,14 @@ function productItems(ws: Word[]): string[] {
       }
       // «اطبع ورق»: فعل مهمة لحاله قبل المنتج يبقى معه. كلمات غريبة بين الفعل والمنتج («حاجات للبيت») تنشال
       const verb = afterVerb?.length === 1 && afterVerb[0].kind === 'task' ? [afterVerb[0].w] : [];
+      // «فاتورة الجوال»، «اكل قطط»: الكلمة اللي قبل هي الغرض
+      const lead = !cur && !verb.length && !pending.length && j > 0 && ws[j - 1].kind === 'word' && (LEAD.has(ws[j - 1].n) || pairs(j)) ? [ws[j - 1].w] : [];
       const pre = pending;
       pending = [];
       close();
-      cur = [...verb, ...pre.map((p) => p.w), x.w];
-      joinable = inSet(HEAD, x.n);
+      cur = [...verb, ...lead, ...pre.map((p) => p.w), x.w];
+      joinable = itemForms(x.n).some((s) => HEAD.has(s));
+      head = x.n;
       afterVerb = null;
     } else if (x.kind === 'quantity' || x.kind === 'brand') {
       if (cur && nextKind(j) === 'product') {
@@ -170,7 +232,7 @@ function productItems(ws: Word[]): string[] {
         pending.push(x);
         afterVerb?.push(x);
       }
-    } else if (x.kind === 'word') {
+    } else if (x.kind === 'word' || about) {
       if (cur) {
         cur.push(...pending.map((p) => p.w), x.w);
         pending = [];
@@ -208,7 +270,7 @@ function otherItems(ws: Word[]): string[] {
     else if (x.kind === 'task') {
       close();
       cur = [x.w];
-    } else if (!isNoise(x)) cur.push(x.w);
+    } else if (!isNoise(x) || (OWN_LIST.has(x.n) && !cur.length && ws[ws.indexOf(x) + 1]?.kind === 'word')) cur.push(x.w);
   }
   close();
   return items;

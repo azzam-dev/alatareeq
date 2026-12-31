@@ -38,12 +38,13 @@ export interface Tok {
   norm: string;
 }
 
+/** النقطة آخر الكلمة مو منها: الإملاء بالصوت يختم الجملة بنقطة («خبز بكرة.») */
 export function tokenize(text: string): Tok[] {
   return text
     .replace(/([،,؛;!?؟])/g, '$1 ')
     .split(/\s+/)
     .filter(Boolean)
-    .map((orig) => ({ orig, norm: normalize(orig).replace(/\s+/g, '') }));
+    .map((orig) => ({ orig, norm: normalize(orig).replace(/\s+/g, '').replace(/\.+$/, '') }));
 }
 
 export function escapeRegex(s: string): string {

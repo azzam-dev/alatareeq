@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { expiredReminders, groupDone, groupDoneBy } from './doneGroups';
+import { countReminders, expiredReminders, finished, groupDone, groupDoneBy, withoutFinished } from './doneGroups';
 import type { Reminder, SpecificPlace } from './types';
 
 // الثلاثاء ١٥ سبتمبر ٢٠٢٦، الساعة ٦ مساءً
@@ -100,5 +100,27 @@ describe('«انتهى موعدها وما جبتها»', () => {
   });
   it('النشطة ما تدخل حتى لو فات موعدها', () => {
     expect(expiredReminders([{ ...expired('عيش', at(15, 8)), status: 'active' }])).toEqual([]);
+  });
+});
+
+describe('الحذف من «تمت»', () => {
+  const active: Reminder = { ...done('باقي', 'حليب', 0), status: 'active', doneAt: undefined };
+  const gone = { ...done('انتهى', 'عيش', at(15, 8)), expiredAt: at(15, 8) };
+  const rs = [active, done('a', 'خبز', at(15, 10)), done('b', 'دفتر', at(14, 10)), gone];
+  const ids = (list: Reminder[]) => list.map((r) => r.id);
+
+  it('المحدد بس', () => {
+    expect(ids(withoutFinished(rs, new Set(['a'])))).toEqual(['باقي', 'b', 'انتهى']);
+    expect(ids(withoutFinished(rs, new Set()))).toEqual(ids(rs));
+  });
+  it('الكل: اللي جبتها واللي انتهى موعدها، و«مذكرة» ما تنمس', () => {
+    expect(ids(finished(rs))).toEqual(['a', 'b', 'انتهى']);
+    expect(ids(withoutFinished(rs, new Set(ids(finished(rs)))))).toEqual(['باقي']);
+  });
+  it('تذكير رجع لـ«مذكرة» وهو محدد ما ينحذف', () => {
+    expect(ids(withoutFinished(rs, new Set(['باقي', 'b'])))).toEqual(['باقي', 'a', 'انتهى']);
+  });
+  it('العدد بالكلام', () => {
+    expect([1, 2, 3, 10, 11].map(countReminders)).toEqual(['تذكير واحد', 'تذكيرين', '3 تذاكير', '10 تذاكير', '11 تذكير']);
   });
 });

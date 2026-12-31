@@ -72,11 +72,15 @@ describe('قائمة اختيار الفئة', () => {
   it('الأساسية أول ثم الإضافية أبجديًا، وكل الفئات موجودة', () => {
     const { rest } = categoryPicker('', '');
     expect(labels(rest).slice(0, 10)).toEqual([
-      'صيدلية', 'بقالة', 'مكتبة', 'محطة وقود', 'مغسلة', 'شحن سيارات', 'أثاث', 'أحذية', 'أدوات منزلية', 'أسماك',
+      'صيدلية', 'بقالة', 'مكتبة', 'محطة وقود', 'مغسلة', 'شحن سيارات', 'أثاث', 'أحذية', 'أدوات صحية', 'أدوات منزلية',
     ]);
-    // ٥٥ فئة بدون عطور وحلويات (ما لها أماكن من TomTom)
-    expect(rest).toHaveLength(53);
-    expect(categoryPicker('', 'عطور').rest).toEqual([]);
+    // ٥٦ فئة بدون اللي ما لها محلات: عطور ونظارات وسجاد وستائر وشنط. الحلويات صارت تطلع
+    expect(rest).toHaveLength(51);
+    for (const q of ['عطور', 'بصريات', 'سجاد', 'ستائر', 'شنط']) expect(categoryPicker('', q).rest, q).toEqual([]);
+    expect(labels(categoryPicker('', 'حلويات').rest)).toEqual(['حلويات']);
+    expect(labels(categoryPicker('كيك', '').suggested)).toEqual(['حلويات']);
+    // «ثوب» ما نعرف ينغسل ولا ينشرى: الاثنين مقترحة
+    expect(labels(categoryPicker('ثوب', '').suggested)).toEqual(['مغسلة', 'ملابس']);
   });
   it('البحث بدون أقسام، وحرف واحد ما يدوّر', () => {
     expect(labels(categoryPicker('شامبو', 'شامبو').rest)).toEqual(['صيدلية', 'بقالة']);

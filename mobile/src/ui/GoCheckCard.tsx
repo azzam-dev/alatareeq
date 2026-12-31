@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, View } from 'react-native';
 import { reminderItems } from '../../../src/core/items';
 import { engine } from '../services/engine';
-import { store, useStore, type GoResult, type PendingGo } from '../state/store';
+import { store, useStore, type PendingGo } from '../state/store';
 import { placeWithBranch } from './format';
-import { Btn, HelpTitle } from './parts';
-import { C, S } from './theme';
+import { Btn, useCalm } from './parts';
+import { Text } from './Text';
+import { C, S, sheet } from './theme';
 
 interface Row { key: string; reminderId: string; item: string }
 
@@ -21,8 +22,10 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
       .flatMap((r) => reminderItems(r.title).map((item, i) => ({ key: `${r.id}#${i}`, reminderId: r.id, item }))),
     [reminders, pending],
   );
-  // يبدأ بدون ولا صح: لو ضغط «حفظ» بسرعة ما ينحسب شيء «حصلته» وهو ما حصله
+  // يبدأ بدون ولا صح: لو ضغط «حفظ» بسرعة ما ينحسب شيء «حصلته» وهو ما حصله. و«حفظ» بدون ولا صح ما يمشي (طلب صاحب المشروع): اللي ما حصل شي يضغط «لا»
   const [checked, setChecked] = useState<string[]>([]);
+  const [hint, setHint] = useState(false);
+  const calm = useCalm(pending.alertId);
 
   // خلّصها كلها يدويًا من القائمة، أو انحذفت: ما فيه شيء نسأل عنه
   useEffect(() => {
@@ -30,42 +33,54 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
   }, [rows.length]);
 
   if (!rows.length) return null;
-  const toggle = (key: string) => setChecked((c) => (c.includes(key) ? c.filter((x) => x !== key) : [...c, key]));
+  const toggle = (key: string) => {
+    setHint(false);
+    setChecked((c) => (c.includes(key) ? c.filter((x) => x !== key) : [...c, key]));
+  };
+  // من الصفوف نفسها مو من عدد `checked`: غرض معلّم ممكن ينحذف من القائمة والكرت مفتوح
+  const ready = rows.some((r) => checked.includes(r.key));
   const foundFor = (keys: string[]) => {
     const found: Record<string, string[]> = {};
     for (const r of rows) if (keys.includes(r.key)) (found[r.reminderId] ??= []).push(r.item);
     return found;
   };
 
+  // سؤال واحد تحت اسم المحل وبس، بدون سطر فوقه ولا زر «؟» جنبه (صاحب المشروع: «شيل السطر»، و«ما أبي كلام كثير بكل البطاقات»، و«؟ ؟» جنب بعض تلخبط)
   return (
     <View style={styles.card} accessibilityRole="alert">
-      <HelpTitle title="رحت له؟" help="اللي ما حصلته يبقى، وننبهك فيه بأي فرع." style={S.sub} />
       <Text style={[S.h2, { fontSize: 21 }]}>{placeWithBranch(pending.place)}</Text>
 
       {rows.length === 1 ? (
         <>
-          <Text style={S.text}>حصلت: {rows[0].item}؟</Text>
+          <Text style={S.text}>{pending.stopped ? `وقفت عنده، جبت ${rows[0].item}؟` : `حصلت: ${rows[0].item}؟`}</Text>
           <View style={S.row}>
-            <Btn title="تم" kind="primary" flex onPress={() => engine.confirmGo(foundFor([rows[0].key]))} />
-            <Btn title="ما تم" flex onPress={() => engine.confirmGo({})} />
+            <Btn title="نعم" kind="primary" flex onPress={calm(() => engine.confirmGo(foundFor([rows[0].key])))} />
+            <Btn title="لا" flex onPress={calm(() => engine.confirmGo({}))} />
           </View>
-          <ClosedLink />
+          {!pending.stopped && <ClosedLink calm={calm} />}
         </>
       ) : (
         <>
-          <Text style={S.text}>علّم اللي حصلته:</Text>
-          {rows.map((r) => {
+          <Text style={S.text}>{pending.stopped ? 'وقفت عنده، جبت شي؟' : 'حصلت أحد الأغراض هذي؟'}</Text>
+          {/* أغراض كثيرة: تنزل داخل البطاقة، والأزرار تبقى قدامه */}
+          <ScrollView style={styles.rows} contentContainerStyle={{ gap: 8 }}>{rows.map((r) => {
             const on = checked.includes(r.key);
             return (
               <Pressable key={r.key} accessibilityRole="checkbox" accessibilityState={{ checked: on }} onPress={() => toggle(r.key)}
                 style={[S.row, { paddingVertical: 4 }]}>
-                <View style={[styles.check, on && styles.checkOn]}>{on && <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>✓</Text>}</View>
+                <View style={[styles.check, on && styles.checkOn]}>{on && <Text style={{ color: C.on, fontWeight: '700' }}>✓</Text>}</View>
                 <Text style={[S.text, { flex: 1 }]}>{r.item}</Text>
               </Pressable>
             );
-          })}
-          <Btn title="حفظ" kind="primary" onPress={() => engine.confirmGo(foundFor(checked))} />
-          <ClosedLink />
+          })}</ScrollView>
+          <View style={S.row}>
+            <Btn title="حفظ" kind="primary" flex locked={!ready} onPress={calm(() => (ready ? engine.confirmGo(foundFor(checked)) : setHint(true)))} />
+            <Btn title="لا" flex onPress={calm(() => engine.confirmGo({}))} />
+          </View>
+          {hint && !ready && (
+            <Text accessibilityLiveRegion="polite" style={[S.sub, { color: C.warn, fontWeight: '600', textAlign: 'center' }]}>اختر اللي جبته أول</Text>
+          )}
+          {!pending.stopped && <ClosedLink calm={calm} />}
         </>
       )}
     </View>
@@ -73,35 +88,20 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
 }
 
 /** لقى المحل مسكّر نهائيًا: الأغراض تبقى وتنبه عند غيره، والمحل ما ينبه أبد */
-function ClosedLink() {
+function ClosedLink({ calm }: { calm: ReturnType<typeof useCalm> }) {
   return (
-    <Pressable accessibilityRole="button" hitSlop={8} onPress={() => engine.confirmGo({}, true)} style={{ alignSelf: 'center', paddingTop: 2 }}>
-      <Text style={[S.sub, { textDecorationLine: 'underline' }]}>المحل مقفل نهائيًا</Text>
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={calm(() => engine.confirmGo({}, true))} style={{ alignSelf: 'center', paddingTop: 2 }}>
+      <Text style={[S.sub, { textDecorationLine: 'underline' }]}>مقفل نهائيًا</Text>
     </Pressable>
   );
 }
 
-/** بعد الجواب: وش حصلت ووش باقي */
-export function GoResultToast({ result }: { result: GoResult }) {
-  return (
-    <View style={styles.card} accessibilityRole="alert">
-      <Text style={S.sub}>{placeWithBranch(result.place)}</Text>
-      {result.done.length > 0 && (
-        <Text style={[S.text, { color: C.brand, fontWeight: '700' }]}>✓ حصلت: {result.done.join('، ')}</Text>
-      )}
-      {result.notDone.length > 0 && (
-        <Text style={[S.text, { color: C.warn, fontWeight: '700' }]}>⏳ باقي: {result.notDone.join('، ')}</Text>
-      )}
-      <Btn title="تمام" onPress={() => store.setGoResult(null)} />
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   card: {
-    backgroundColor: C.card, borderRadius: 16, borderWidth: 2, borderColor: C.brand, padding: 14, gap: 8,
-    boxShadow: '0 4px 12px rgba(0,0,0,0.18)',
+    backgroundColor: C.card, borderRadius: 14, borderWidth: 2, borderColor: C.brand, padding: 14, gap: 8,
+    boxShadow: C.cardShadow,
   },
-  check: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
-  checkOn: { backgroundColor: C.brand, borderColor: C.brand },
-});
+  rows: { maxHeight: 230, flexGrow: 0 },
+  check: { width: 26, height: 26, borderRadius: 7, borderWidth: 2, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: C.brandFill, borderColor: C.brandFill },
+}));

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { cityOf } from './cities';
+import { cityAt, cityOf } from './cities';
+import { tokenize } from './normalize';
+import { cityInText, splitCity } from './parser';
 
 describe('مدينة المكان', () => {
   it('محلات حقيقية من المشاوير التجريبية', () => {
@@ -17,5 +19,25 @@ describe('مدينة المكان', () => {
   it('برا أي مدينة: بدون', () => {
     // الربع الخالي
     expect(cityOf({ lat: 20.5, lon: 50.5 })).toBeUndefined();
+  });
+});
+
+describe('المدينة في الكلام', () => {
+  it('كل أشكالها', () => {
+    for (const s of ['في الباحة', 'بالباحة', 'منطقة الباحة', 'في منطقة الباحة', 'بمنطقة الباحة', 'محافظة الباحة']) {
+      expect(cityAt(tokenize(s), 0), s).toMatchObject({ city: { name: 'الباحة' }, sure: true, words: tokenize(s).length });
+    }
+    expect(cityInText('بروست من بروست الصفا في بلجرشي بكرة')?.name).toBe('بلجرشي');
+    expect(cityInText('ملحمة ببريدة')?.name).toBe('بريدة');
+    expect(cityInText('مطعم في القصيم')?.name).toBe('بريدة');
+  });
+  it('كلمات لها معنى ثاني ما تنحسب مدينة', () => {
+    for (const s of ['كريم للوجه', 'هدية في الخميس', 'خبز بكرة', 'الخبر', 'مطعم الطائف']) expect(cityInText(s), s).toBeNull();
+  });
+  it('آخر اسم المحل', () => {
+    expect(splitCity('بروست الصفا الباحة')).toMatchObject({ name: 'بروست الصفا', city: { name: 'الباحة' } });
+    expect(splitCity('هرفي خميس مشيط')).toMatchObject({ name: 'هرفي', city: { name: 'خميس مشيط' } });
+    expect(splitCity('مطعم الطائف')).toEqual({ name: 'مطعم الطائف' });
+    expect(splitCity('دانكن')).toEqual({ name: 'دانكن' });
   });
 });

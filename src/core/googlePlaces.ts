@@ -1,13 +1,17 @@
-import { inTile, TILE_SEARCH_RADIUS_M, tileBounds, tileCenter, type TilePlace } from './placeTiles';
+import { isGroceryName } from './groceryName';
+import { inTile, TILE_SEARCH_RADIUS_M, tileCenter, type TilePlace } from './placeTiles';
 import type { CategoryId } from './types';
 
 /**
  * أماكن Google Places (New) بنفس مربعات TomTom (`placeTiles.ts`). الفروق من توثيق Google (٢٣ سبتمبر ٢٠٢٦):
- * - Nearby Search يرجّع ٢٠ نتيجة بالكثير وبدون صفحات: لو وصلها سؤال فيه كذا نوع نسأل عن كل نوع لحاله، ولو وصلها نوع
- *   لحاله نقسم المربع أرباع (`searchCircles`).
+ * - Nearby Search يرجّع ٢٠ نتيجة بالكثير وبدون صفحات. قرار صاحب المشروع (٢٤ ديسمبر ٢٠٢٦): طلب واحد لكل مربع فيه كل الفئات،
+ *   ولو وصل الـ٢٠ طلب ثاني بالكثير لأكثر فئة يستخدمها المستخدم (`extraCategory`)، والناقص من الباقي مقبول.
  * - شروط Google: بيانات المكان ما تنحفظ أكثر من ٣٠ يوم، ورقم المكان مستثنى.
  * - المجاني ٥٠٠٠ طلب Nearby Search Pro بالشهر، وبعدها ٣٢ دولار لكل ألف.
- * - الحسابات السعودية لازم عن طريق موزّع معتمد، فهذا المصدر ينتظر حساب صاحب المشروع، والافتراضي TomTom.
+ * - الحسابات السعودية لازم عن طريق موزّع معتمد. صاحب المشروع قرر (٨ ديسمبر ٢٠٢٦) ينتقل لـ Google بمفتاح التجربة (١٠٠ طلب باليوم)
+ *   لين يجيه مفتاح رسمي، وعارف إن شروط مفتاح التجربة تمنع الاستخدام الفعلي.
+ * - قاعدة صاحب المشروع «أي شك ما يطلع»: المكان اللي حالته غير «شغال» (أو بدون حالة) ما يطلع. «ممكن مغلق» اللي يطلع في تطبيق
+ *   Google Maps ما يوصل للمطوّرين (مو من قيم `businessStatus`).
  */
 
 export type PlacesProvider = 'tomtom' | 'google';
@@ -24,13 +28,11 @@ export const GOOGLE_MAX_TYPES = 50;
  * حقول الرد، وكلها من فئة Pro. أي حقل من فئة Enterprise (مثل التقييم أو ساعات الدوام) يغلّي كل الطلب
  * ومجانيه ١٠٠٠ بس، فلا تضيف حقل بدون ما تتأكد من فئته في توثيق Nearby Search.
  */
-export const GOOGLE_FIELD_MASK = 'places.id,places.displayName,places.location,places.types,places.addressComponents';
-/** نصف قطر ربع المربع (≈ ٧٥٠ × ٧٦٠ م): يغطي زواياه بهامش */
-export const QUARTER_RADIUS_M = 560;
+export const GOOGLE_FIELD_MASK = 'places.id,places.displayName,places.location,places.types,places.addressComponents,places.businessStatus';
 
 /**
- * أنواع Google لكل فئة (Table A في توثيق Place Types). `null` = ما لها نوع عند Google: عطور ونظارات.
- * «أدوات منزلية» و«حلويات» مخفية عند TomTom ولها أنواع هنا.
+ * أنواع Google لكل فئة (Table A في توثيق Place Types). `null` = ما لها نوع عند Google
+ * (راجعنا القائمة ٢٦ ديسمبر ٢٠٢٦، آخر تحديث لها ١٦ ديسمبر): وين تنبه بدالها في `placeSource.ts`.
  */
 export const GOOGLE_TYPES: Record<CategoryId, string[] | null> = {
   pharmacy: ['pharmacy', 'drugstore'],
@@ -72,8 +74,9 @@ export const GOOGLE_TYPES: Record<CategoryId, string[] | null> = {
   butcher: ['butcher_shop'],
   mall: ['shopping_mall'],
   gym: ['gym', 'fitness_center'],
-  // فئات TomTom الجديدة: أغلبها ما لها نوع عند Google
+  // فئات TomTom الجديدة: أغلبها ما لها نوع عند Google. `null` هنا لأن السيرفر ينسأل عن الفئة المربوطة فيها (`placeSource.ts`)
   produce: null,
+  spices: null,
   fish: null,
   carpets: null,
   curtains: null,
@@ -98,9 +101,21 @@ export function categoriesOfTypes(types: string[]): CategoryId[] {
     .map(([id]) => id);
 }
 
-/** أنواع Google لسؤال عن فئات (بدون تكرار) */
-export function googleTypesFor(categories: CategoryId[]): string[] {
-  return [...new Set(categories.flatMap((c) => GOOGLE_TYPES[c] ?? []))];
+/** فئات المكان من أنواعه، والبقالة من اسمه كمان (`groceryName.ts`) */
+function categoriesOf(types: string[], name: string): CategoryId[] {
+  const list = categoriesOfTypes(types);
+  return !list.includes('grocery') && isGroceryName(name) ? [...list, 'grocery'] : list;
+}
+
+/**
+ * نوع غلط نسأل عنه مع الفئة، ومن رده ما ناخذ إلا اللي اسمه يقول إنه منها: بقالات نوعها «مول». في نفس الطلب، فما يزيد طلب.
+ * «مكتب شركة» و«مستودع» لا: أغلبها موزعين، وتاخذ من الـ٢٠ نتيجة.
+ */
+const MISTYPED: Partial<Record<CategoryId, string[]>> = { grocery: ['shopping_mall'] };
+
+/** أنواع Google لسؤال عن فئات (بدون تكرار). `exact` = أنواع الفئة نفسها بس (الطلب الثاني لمنطقة مزحومة) */
+export function googleTypesFor(categories: CategoryId[], exact = false): string[] {
+  return [...new Set(categories.flatMap((c) => [...(GOOGLE_TYPES[c] ?? []), ...(exact ? [] : MISTYPED[c] ?? [])]))];
 }
 
 /** الفئات مجموعات بحيث أنواعها ٥٠ بالكثير لكل سؤال، والفئة اللي ما لها نوع تنشال */
@@ -125,18 +140,17 @@ export interface SearchCircle {
   radiusM: number;
 }
 
-/** دوائر البحث للمربع: دائرة وحدة حول وسطه، أو ٤ دوائر للأرباع لو دائرته وصلت حد الـ٢٠ */
-export function searchCircles(tile: string, quarters = false): SearchCircle[] {
-  if (!quarters) return [{ ...tileCenter(tile), radiusM: TILE_SEARCH_RADIUS_M }];
-  const b = tileBounds(tile);
-  const midLat = (b.south + b.north) / 2;
-  const midLon = (b.west + b.east) / 2;
-  return [
-    [(b.south + midLat) / 2, (b.west + midLon) / 2],
-    [(b.south + midLat) / 2, (midLon + b.east) / 2],
-    [(midLat + b.north) / 2, (b.west + midLon) / 2],
-    [(midLat + b.north) / 2, (midLon + b.east) / 2],
-  ].map(([lat, lon]) => ({ lat, lon, radiusM: QUARTER_RADIUS_M }));
+/** دائرة البحث للمربع: حول وسطه وتغطي زواياه */
+export function searchCircle(tile: string): SearchCircle {
+  return { ...tileCenter(tile), radiusM: TILE_SEARCH_RADIUS_M };
+}
+
+/**
+ * الطلب الثاني (والأخير) للمربع: لو الطلب المشترك وصل حد الـ٢٠، أكثر فئة يستخدمها المستخدم (أول `group`، التطبيق يرتبها).
+ * فئة وحدة وصلت الحد: نفس الطلب بيرجع نفس النتيجة، فما نعيده.
+ */
+export function extraCategory(group: CategoryId[], results: number): CategoryId | null {
+  return results >= GOOGLE_MAX_RESULTS && group.length > 1 ? group[0] : null;
 }
 
 /** مكان مثل ما يرجّعه Nearby Search بحقول `GOOGLE_FIELD_MASK` */
@@ -146,6 +160,8 @@ export interface GooglePlace {
   location?: { latitude?: number; longitude?: number };
   types?: string[];
   addressComponents?: { longText?: string; types?: string[] }[];
+  /** OPERATIONAL، CLOSED_TEMPORARILY، CLOSED_PERMANENTLY، FUTURE_OPENING */
+  businessStatus?: string;
 }
 
 /** الحي من العنوان («العليا»)، مثل `municipalitySubdivision` عند TomTom */
@@ -161,7 +177,7 @@ function branchOf(p: GooglePlace): string | undefined {
 
 /**
  * نتائج أسئلة Google لمربع ← أماكن كل فئة مطلوبة: اللي داخل المربع بس (الدائرة تطلع برّاه)، وبدون تكرار لو نفس المكان
- * رجع من ربعين، وكل فئة مطلوبة لها قائمة ولو فاضية عشان المربع ينحفظ «ما فيه» وما ينسأل عنه مرة ثانية.
+ * رجع من الطلبين، وكل فئة مطلوبة لها قائمة ولو فاضية عشان المربع ينحفظ «ما فيه» وما ينسأل عنه مرة ثانية.
  */
 export function googleToTile(results: GooglePlace[], tile: string, categories: CategoryId[]): Map<CategoryId, TilePlace[]> {
   const out = new Map<CategoryId, TilePlace[]>(categories.map((c) => [c, []]));
@@ -171,12 +187,38 @@ export function googleToTile(results: GooglePlace[], tile: string, categories: C
     const lat = p.location?.latitude;
     const lon = p.location?.longitude;
     if (!p.id || !name || lat === undefined || lon === undefined) continue;
+    // أي شك ما يطلع: مغلق مؤقتًا أو نهائيًا أو بيفتح بعدين، أو Google ما عطانا حالته
+    if (p.businessStatus !== 'OPERATIONAL') continue;
     if (seen.has(p.id) || !inTile(tile, lat, lon)) continue;
     seen.add(p.id);
     const branch = branchOf(p);
-    for (const category of categoriesOfTypes(p.types ?? [])) {
+    for (const category of categoriesOf(p.types ?? [], name)) {
       out.get(category)?.push({ id: `gp:${p.id}`, name, lat, lon, branch, category });
     }
+  }
+  return out;
+}
+
+/** فرع براند من البحث بالاسم (Text Search) */
+export interface BrandPlace {
+  id: string;
+  name: string;
+  lat: number;
+  lon: number;
+  branch?: string;
+  categories: CategoryId[];
+}
+
+/** نتائج البحث بالاسم ← فروع، بنفس قاعدة «أي شك ما يطلع». المطابقة بالاسم في التطبيق (`brandMatch.ts`) */
+export function googleToBrand(results: GooglePlace[]): BrandPlace[] {
+  const out: BrandPlace[] = [];
+  for (const p of results) {
+    const name = p.displayName?.text?.trim();
+    const lat = p.location?.latitude;
+    const lon = p.location?.longitude;
+    if (!p.id || !name || lat === undefined || lon === undefined || p.businessStatus !== 'OPERATIONAL') continue;
+    if (out.some((x) => x.id === `gp:${p.id}`)) continue;
+    out.push({ id: `gp:${p.id}`, name, lat, lon, branch: branchOf(p), categories: categoriesOf(p.types ?? [], name) });
   }
   return out;
 }

@@ -1,7 +1,8 @@
-import type { BBox, LatLon } from '../core/geo';
+import { distanceM, type BBox, type LatLon } from '../core/geo';
 import { BRAND_BY_ID, CATEGORIES } from '../core/lexicon';
 import { escapeRegex } from '../core/normalize';
 import { classifyPlace } from '../core/placeKind';
+import type { Leg, ViaPoint } from '../core/tripPlan';
 import type { CategoryId, Place, SpecificPlace } from '../core/types';
 
 // ——— Overpass: الأماكن حسب الفئة أو البراند ———
@@ -169,23 +170,88 @@ export function routeGeometry(from: LatLon, to: LatLon): Promise<RouteGeometry> 
   });
 }
 
+interface OsrmStep { name?: string; ref?: string; distance?: number; duration: number; geometry: { coordinates: [number, number][] }; maneuver: { type: string; modifier?: string } }
+interface OsrmLeg { distance: number; duration: number; steps: OsrmStep[] }
+
+function toLeg(l: OsrmLeg): Leg {
+  const path: LatLon[] = [];
+  const times: number[] = [];
+  const turns: number[] = [];
+  let before = 0;
+  for (const s of l.steps) {
+    if (s.maneuver.modifier === 'uturn' && s.maneuver.type !== 'depart' && s.maneuver.type !== 'arrive') turns.push(path.length);
+    // وقت الخطوة موزع على نقاطها بالمسافة
+    const pts = s.geometry.coordinates.map(([lon, lat]) => ({ lat, lon }));
+    const at = pts.map(() => 0);
+    for (let i = 1; i < pts.length; i++) at[i] = at[i - 1] + distanceM(pts[i - 1], pts[i]);
+    const total = at[at.length - 1] || 1;
+    path.push(...pts);
+    times.push(...at.map((d) => before + (s.duration * d) / total));
+    before += s.duration;
+  }
+  return {
+    distance: l.distance,
+    duration: l.duration,
+    uturn: turns.length > 0,
+    turns,
+    roads: l.steps.map((s) => ({ name: s.name || s.ref || '', meters: s.distance ?? 0 })),
+    coords: path,
+    times,
+  };
+}
+
+async function osrmLegs(points: ViaPoint[], extra: Record<string, string>): Promise<Leg[][]> {
+  const coords = points.map((p) => `${p.lon.toFixed(6)},${p.lat.toFixed(6)}`).join(';');
+  const params = new URLSearchParams({ overview: 'false', steps: 'true', geometries: 'geojson', ...extra });
+  if (points.some((p) => p.bearing !== undefined)) {
+    params.set('bearings', points.map((p) => (p.bearing === undefined ? '' : `${Math.round(p.bearing) % 360},45`)).join(';'));
+  }
+  const res = await fetchWithTimeout(`${OSRM}/${coords}?${params}`, 20000);
+  const json = await res.json();
+  if (json.code !== 'Ok' || !json.routes?.length) throw new Error(json.code ?? 'NoRoute');
+  return (json.routes as { legs: OsrmLeg[] }[]).map((r) => r.legs.map(toLeg));
+}
+
+/**
+ * مسار يمر بنقاط بالترتيب («رايح لوجهة» في تطبيق الجوال)، كل جزء لحاله: مسافته ووقته وخطه وهل فيه ديورة. `bearing` يلزم المسار يمر بالنقطة باتجاه السير، و
+ * `continue_straight=false` لأن الطلعة من المحل نفسه ممكن تكون بأي اتجاه (الموقف).
+ */
+export function routeLegs(points: ViaPoint[]): Promise<Leg[]> {
+  return queued(async () => (await osrmLegs(points, { continue_straight: 'false' }))[0]);
+}
+
+/** الطرق المختلفة بين نقطتين، الأسرع أول. OSRM أحيانًا ما يعطي إلا واحد */
+export function routeOptions(from: LatLon, to: LatLon): Promise<Leg[]> {
+  return queued(async () => (await osrmLegs([from, to], { alternatives: '3' })).map((legs) => legs[0]));
+}
+
+/** طريق يمر من نقطة ماشي، بدون ما يرجع منها */
+export function routeThrough(from: LatLon, pass: LatLon, to: LatLon): Promise<Leg[]> {
+  return queued(async () => (await osrmLegs([from, pass, to], { continue_straight: 'true' }))[0]);
+}
+
 // ——— Nominatim: البحث عن مكان محدد ———
 
 export interface SearchResult extends SpecificPlace {
+  /** حي أو مدينة، مو شارع ولا محل */
+  area?: boolean;
   sub: string;
 }
 
-export async function searchPlaces(q: string, near: LatLon | null): Promise<SearchResult[]> {
+/** `saudi`: داخل السعودية بس (خريطة اختيار الوجهة) */
+export async function searchPlaces(q: string, near: LatLon | null, saudi = false): Promise<SearchResult[]> {
   const params = new URLSearchParams({ format: 'jsonv2', q, limit: '8', 'accept-language': 'ar' });
   if (near) {
     const d = 0.35;
     params.set('viewbox', `${near.lon - d},${near.lat + d},${near.lon + d},${near.lat - d}`);
   }
+  if (saudi) params.set('countrycodes', 'sa');
   const res = await fetchWithTimeout(`https://nominatim.openstreetmap.org/search?${params}`, 10000);
   if (!res.ok) throw new Error(`Nominatim ${res.status}`);
-  const json = (await res.json()) as { osm_type: string; osm_id: number; lat: string; lon: string; name?: string; display_name: string }[];
+  const json = (await res.json()) as { osm_type: string; osm_id: number; lat: string; lon: string; name?: string; display_name: string; addresstype?: string }[];
   return json.map((r) => ({
     id: `${r.osm_type}/${r.osm_id}`,
+    area: ['neighbourhood', 'suburb', 'quarter', 'city_district', 'village', 'town', 'city'].includes(r.addresstype ?? ''),
     name: r.name || r.display_name.split('،')[0].split(',')[0],
     sub: r.display_name,
     lat: Number(r.lat),

@@ -1,34 +1,55 @@
 import { StatusBar } from 'expo-status-bar';
+import { useFonts } from 'expo-font';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, I18nManager, Platform, Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { targetLabel } from '../src/core/compose';
 import { deadlineAlerts } from '../src/core/deadline';
 import { joinItems } from '../src/core/items';
 import type { Reminder } from '../src/core/types';
+import { useBack } from './src/services/back';
 import { setupNotifications, syncDeadlineNotifications } from './src/services/device';
-import { engine, useEngine } from './src/services/engine';
+import { askReady, engine, isMoving, useEngine } from './src/services/engine';
+import { applyLook } from './src/services/look';
 import { store, useStore } from './src/state/store';
+import { startRecording, TripDetailsScreen } from './src/testing/screens';
+import { TEST_TOOLS } from './src/testing/tools';
 import { AddSheet } from './src/ui/AddSheet';
 import { AlertCard } from './src/ui/AlertCard';
+import { CrashGuard } from './src/ui/CrashGuard';
 import { DoneScreen } from './src/ui/DoneScreen';
-import { GoCheckCard, GoResultToast } from './src/ui/GoCheckCard';
+import { GoCheckCard } from './src/ui/GoCheckCard';
+import { Icon, type IconName } from './src/ui/Icon';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
+import { PlanScreen } from './src/ui/PlanScreen';
 import { deadlineNotification } from './src/ui/format';
 import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/ReminderEditor';
 import { SettingsScreen } from './src/ui/SettingsScreen';
-import { TripDetailsScreen } from './src/ui/TripDetailsScreen';
-import { C, ROW, S } from './src/ui/theme';
+import { FONTS, fontsReady, Text } from './src/ui/Text';
+import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'trip';
+type Screen = Tab | 'settings' | 'trip' | 'plan';
+
+// تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
+if (Platform.OS !== 'web') I18nManager.allowRTL(false);
+const LTR = Platform.OS === 'web' ? null : ({ flex: 1, direction: 'ltr' } as const);
 
 export function App() {
+  const [loaded, failed] = useFonts(FONTS);
+  fontsReady(loaded);
+  const dark = useStore((s) => s.dark);
+  // قبل ما ترسم الشاشات: كلها تنرسم من جديد مع `App` وتقرا الألوان الجديدة
+  paint(dark);
+  useEffect(() => applyLook(dark, C.bg), [dark]);
+  if (!loaded && !failed) return <View style={S.screen} />;
   return (
-    <SafeAreaProvider>
-      <StatusBar style="dark" />
-      <Root />
+    <SafeAreaProvider style={LTR}>
+      <StatusBar style={dark ? 'light' : 'dark'} />
+      <CrashGuard>
+        <Root />
+      </CrashGuard>
     </SafeAreaProvider>
   );
 }
@@ -37,26 +58,29 @@ function Root() {
   const hydrated = useStore((s) => s.hydrated);
   const onboarded = useStore((s) => s.onboarded);
   const pendingGo = useStore((s) => s.pendingGo);
-  const goResult = useStore((s) => s.goResult);
   const reminders = useStore((s) => s.reminders);
-  const { alerts } = useEngine();
+  const status = useEngine();
+  const { alerts } = status;
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [tripFrom, setTripFrom] = useState<'tab' | 'settings'>('settings');
+  // أكثر من واحد لو الجملة فيها كذا غرض بدون محل: محرر لكل واحد
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const setDraft = (d: Draft) => setDrafts([d]);
   const [adding, setAdding] = useState(false);
   // `learned`: فيها غرض محله من تفضيل المستخدم
   const [added, setAdded] = useState<{ rs: Reminder[]; learned: boolean } | null>(null);
   const learnNotice = useStore((s) => s.learnNotice);
 
-  // رسالة «حصلت / باقي» تحت الشاشة وتختفي لحالها. ما تشارك مكان التنبيه فوق،
-  // لأن تنبيه فرع ثاني عن الغرض الباقي يطلع غالبًا فورًا وورا بعض، فكانت تنحجب
-  const resultVisible = !!goResult && !pendingGo;
-  useEffect(() => {
-    if (!resultVisible) return;
-    const t = setTimeout(() => store.setGoResult(null), 8000);
-    return () => clearTimeout(t);
-  }, [resultVisible, goResult]);
+  const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
+  // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
+  const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
+  const overTab = screen === 'settings' || screen === 'trip';
+  useBack(() => openTab('notes'), onboarded && (screen === 'done' || (overTab && lastTab === 'done')));
+  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(leaveTrip, onboarded && screen === 'trip');
+  useBack(() => openTab('notes'), onboarded && screen === 'plan');
 
   useEffect(() => {
     if (!added) return;
@@ -78,6 +102,7 @@ function Root() {
       (alertId, action) => engine.respond(alertId, action),
       // إشعار الموعد يفتح «مذكرة»
       () => { setScreen('notes'); setLastTab('notes'); },
+      () => isMoving(engine.getSnapshot()),
     );
   }, []);
 
@@ -100,27 +125,36 @@ function Root() {
   }
 
   if (!onboarded) {
-    return <SafeAreaView style={S.screen}><Onboarding /></SafeAreaView>;
+    return <Onboarding />;
   }
 
-  const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
+  // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
+  const fresh = added?.rs.flatMap((r) => reminders.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
+
   const openSettings = () => setScreen('settings');
+  // نسخة التجربة بس: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
+  const openMap = TEST_TOOLS ? () => { startRecording(); setTripFrom('tab'); setScreen('trip'); } : undefined;
 
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
+      {/* سؤال «خلصت؟» ما يطلع وأنت تسوق. مكانه فوق الشاشة وهي تنزل تحته، فما يغطي شي وهو ينتظر الجواب */}
+      {!alerts[0] && pendingGo && askReady(status, pendingGo) && (
+        <View style={styles.askWrap}>
+          <GoCheckCard key={pendingGo.alertId} pending={pendingGo} />
+        </View>
+      )}
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && <NotesScreen onEdit={setDraft} onSettings={openSettings} />}
-        {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} />}
-        {screen === 'settings' && <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => setScreen('trip')} />}
-        {screen === 'trip' && <TripDetailsScreen onBack={() => setScreen('settings')} />}
-        {resultVisible && goResult ? (
-          <View style={styles.bottomWrap}>
-            <GoResultToast key={goResult.at} result={goResult} />
-          </View>
-        ) : learnNotice ? (
+        {screen === 'notes' && <NotesScreen onAdd={() => setAdding(true)} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} />}
+        {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
+        {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
+        {screen === 'settings' && (
+          <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+        )}
+        {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
+        {learnNotice ? (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
-              <Text style={[S.text, { color: '#FFFFFF', flex: 1 }]} numberOfLines={2}>
+              <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>
                 ✓ بنتذكر: {learnNotice.place.item} ← {targetLabel(learnNotice.place.target)}
               </Text>
               <Pressable
@@ -131,13 +165,13 @@ function Root() {
               </Pressable>
             </View>
           </View>
-        ) : added && (
+        ) : added && fresh.length > 0 && (
           <View style={styles.bottomWrap}>
             <View style={styles.toast} accessibilityRole="alert">
-              <Text style={[S.text, { color: '#FFFFFF', flex: 1 }]} numberOfLines={2}>
-                ✓ انضاف: {addedText(added.rs)}{added.learned ? ' · حسب تفضيلك' : ''}
+              <Text style={[S.text, { color: C.on, flex: 1 }]} numberOfLines={2}>
+                ✓ انضاف: {addedText(fresh)}{added.learned ? ' · حسب تفضيلك' : ''}
               </Text>
-              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { setDraft(draftFromReminder(added.rs[0])); setAdded(null); }}>
+              <Pressable accessibilityRole="button" hitSlop={10} onPress={() => { setDraft(draftFromReminder(fresh[0])); setAdded(null); }}>
                 <Text style={styles.toastAction}>تعديل</Text>
               </Pressable>
             </View>
@@ -145,29 +179,24 @@ function Root() {
         )}
       </View>
 
-      {alerts[0] ? (
+      {alerts[0] && (
         <View style={styles.alertWrap}>
-          <AlertCard key={alerts[0].id} alert={alerts[0]} queued={alerts.length - 1} />
-        </View>
-      ) : pendingGo && (
-        // سؤال «خلصت؟» ينتظر لين ما يكون فيه تنبيه وأنت تسوق
-        <View style={styles.alertWrap}>
-          <GoCheckCard key={pendingGo.alertId} pending={pendingGo} />
+          <AlertCard key={alerts[0].id} alert={alerts[0]} />
         </View>
       )}
 
       <SafeAreaView edges={['bottom']} style={styles.bar}>
         <View style={{ flexDirection: ROW, alignItems: 'center' }}>
-          <TabButton label="مذكرة" glyph="☰" on={screen === 'notes'} onPress={() => openTab('notes')} />
+          <TabButton label="مذكرة" icon="list" on={screen === 'notes'} onPress={() => openTab('notes')} />
           <View style={styles.plusSlot}>
             <Pressable
               accessibilityRole="button" accessibilityLabel="أضف تذكير" onPress={() => setAdding(true)}
               style={({ pressed }) => [styles.plus, pressed && { transform: [{ scale: 0.94 }] }]}
             >
-              <Text style={styles.plusText}>+</Text>
+              <Icon name="plus" size={26} color={C.on} />
             </Pressable>
           </View>
-          <TabButton label="تمت" glyph="✓" on={screen === 'done'} onPress={() => openTab('done')} />
+          <TabButton label="تمت" icon="check" on={screen === 'done'} onPress={() => openTab('done')} />
         </View>
       </SafeAreaView>
 
@@ -175,10 +204,10 @@ function Root() {
         <AddSheet
           onClose={() => setAdding(false)}
           onAdded={(rs, learned) => { setAdding(false); store.setLearnNotice(null); setAdded({ rs, learned }); }}
-          onNeedPlace={(d) => { setAdding(false); setDraft(d); }}
+          onNeedPlace={(list) => { setAdding(false); setDrafts(list); }}
         />
       )}
-      {draft && <ReminderEditor draft={draft} onClose={() => setDraft(null)} />}
+      {drafts[0] && <ReminderEditor key={drafts.length} draft={drafts[0]} onClose={() => setDrafts((l) => l.slice(1))} />}
     </SafeAreaView>
   );
 }
@@ -188,32 +217,29 @@ function addedText(rs: Reminder[]): string {
   return rs.length === 1 ? `${rs[0].title} · ${targetLabel(rs[0].target)}` : joinItems(rs.map((r) => r.title));
 }
 
-function TabButton({ label, glyph, on, onPress }: { label: string; glyph: string; on: boolean; onPress: () => void }) {
+function TabButton({ label, icon, on, onPress }: { label: string; icon: IconName; on: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="tab" accessibilityState={{ selected: on }} onPress={onPress} style={styles.tab}>
-      <Text style={[styles.tabGlyph, on && { color: C.brand }]}>{glyph}</Text>
+      <Icon name={icon} color={on ? C.brand : C.sub} />
       <Text style={[styles.tabText, on && { color: C.brand, fontWeight: '700' }]}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
+const styles = sheet(() => ({
   alertWrap: { position: 'absolute', top: 8, left: 12, right: 12, pointerEvents: 'box-none' },
-  // فوق زر + المرفوع عن الشريط
-  bottomWrap: { position: 'absolute', bottom: 40, left: 12, right: 12, pointerEvents: 'box-none' },
-  bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.card },
+  askWrap: { paddingTop: 8, paddingHorizontal: 12 },
+  bottomWrap: { position: 'absolute', bottom: 12, left: 12, right: 12, pointerEvents: 'box-none' },
+  bar: { borderTopWidth: 1, borderTopColor: C.line, backgroundColor: C.bg },
   tab: { flex: 1, alignItems: 'center', paddingVertical: 8, gap: 2 },
-  tabGlyph: { fontSize: 18, color: C.sub, lineHeight: 22 },
   tabText: { fontSize: 13, color: C.sub },
   plusSlot: { width: 84, alignItems: 'center' },
   plus: {
-    width: 60, height: 60, borderRadius: 30, backgroundColor: C.brand, alignItems: 'center', justifyContent: 'center',
-    marginTop: -26, borderWidth: 4, borderColor: C.bg, boxShadow: '0 4px 10px rgba(0,0,0,0.2)',
+    width: 64, height: 44, borderRadius: 10, backgroundColor: C.brandFill, alignItems: 'center', justifyContent: 'center',
   },
-  plusText: { color: '#FFFFFF', fontSize: 32, lineHeight: 36, fontWeight: '600' },
   toast: {
-    flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.ink, borderRadius: 14,
+    flexDirection: ROW, alignItems: 'center', gap: 12, backgroundColor: C.toast, borderRadius: 10,
     paddingHorizontal: 14, paddingVertical: 12,
   },
-  toastAction: { color: '#FFFFFF', fontWeight: '700', fontSize: 15, textDecorationLine: 'underline' },
-});
+  toastAction: { color: C.sand, fontWeight: '700', fontSize: 15, textDecorationLine: 'underline' },
+}));

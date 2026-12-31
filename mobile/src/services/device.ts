@@ -1,6 +1,6 @@
 import * as Notifications from 'expo-notifications';
 import * as Speech from 'expo-speech';
-import { Alert, AppState, Linking, Platform, Vibration } from 'react-native';
+import { Alert, AppState, Linking, Platform, Share, Vibration } from 'react-native';
 import { cityOf } from '../../../src/core/cities';
 import type { LatLon } from '../../../src/core/geo';
 import type { Settings } from '../../../src/core/types';
@@ -28,13 +28,15 @@ export function showNotice(title: string, message: string) {
 
 // ——— الإشعارات ———
 
+/** `expo-notifications` لـ iPhone وAndroid بس: في نسخة المتصفح ما يوصل إشعار أبد، فما نطلب إذنه ولا نوعد فيه */
+export const CAN_NOTIFY = Platform.OS !== 'web';
+
 type ActionHandler = (alertId: string, action: string) => void;
 
 /** أزرار كل نوع تنبيه (نفس أزرار بطاقة التنبيه داخل التطبيق) */
 const CATEGORIES: Record<string, { identifier: string; buttonTitle: string; foreground?: boolean }[]> = {
   pass: [
-    { identifier: 'go', buttonTitle: 'اذهب', foreground: true }, { identifier: 'done', buttonTitle: 'تم' },
-    { identifier: 'notHere', buttonTitle: 'مو هذا المحل' }, { identifier: 'later', buttonTitle: 'مو بهالمشوار' },
+    { identifier: 'go', buttonTitle: 'اذهب', foreground: true }, { identifier: 'notHere', buttonTitle: 'لا' },
   ],
 };
 
@@ -42,11 +44,15 @@ const CATEGORIES: Record<string, { identifier: string; buttonTitle: string; fore
  * والتطبيق مفتوح بطاقة التنبيه تكفي، فالإشعار ما يطلع كبانر إلا بالخلفية
  * أو لو طلبناه صراحة (زر «جرّب إشعار»). يرجع دالة إلغاء الاشتراك.
  */
-export function setupNotifications(onAction: ActionHandler, onOpenNotes: () => void): () => void {
+export function setupNotifications(onAction: ActionHandler, onOpenNotes: () => void, isDriving: () => boolean): () => void {
   try {
     Notifications.setNotificationHandler({
       handleNotification: async (n) => {
         const show = AppState.currentState !== 'active' || n.request.content.data?.forceShow === true;
+        // إشعار الموعد وأنت تسوق: يروح لمركز الإشعارات بدون بانر ولا صوت
+        if (n.request.content.data?.kind === DEADLINE_KIND && isDriving()) {
+          return { shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false };
+        }
         // والتطبيق مفتوح ما يروح شيء لمركز الإشعارات، وإلا تتكدس
         return { shouldShowBanner: show, shouldShowList: show, shouldPlaySound: show, shouldSetBadge: false };
       },
@@ -111,7 +117,11 @@ function serial(fn: () => Promise<unknown>): Promise<void> {
 export function notify(a: SystemAlert, delaySeconds = 0): Promise<void> {
   return serial(() => Notifications.scheduleNotificationAsync({
     identifier: a.identifier ?? a.alertId,
-    content: { title: a.title, body: a.body, categoryIdentifier: a.category, sound: true, data: { alertId: a.alertId, forceShow: !!a.forceShow } },
+    content: {
+      title: a.title, body: a.body, categoryIdentifier: a.category, sound: true, data: { alertId: a.alertId, forceShow: !!a.forceShow },
+      // المحل قدامك الحين: «تركيز القيادة» في iPhone يخفي الإشعار العادي
+      interruptionLevel: 'timeSensitive',
+    },
     trigger: delaySeconds > 0 ? { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: delaySeconds } : null,
   }));
 }
@@ -167,13 +177,23 @@ export function syncDeadlineNotifications(list: DeadlineNotification[]): Promise
 
 // ——— الصوت ———
 
+function speak(text: string) {
+  // على iPhone الإيقاف ثم النطق على طول يضيّع الجملة أحيانًا، فما نوقف إلا لو فيه كلام شغال
+  if (Platform.OS !== 'web' || window.speechSynthesis?.speaking) Speech.stop();
+  Speech.speak(text, { language: 'ar-SA', rate: 1 });
+}
+
+/** زر «جرّب الصوت»: نفس صوت التنبيه، حتى لو «اقرأ التنبيه بصوت» مطفي */
+export function testVoice() {
+  try { speak('أسواق التميمي بعد 700 متر، تحويلة دقيقتين. حليب'); } catch { /* تجاهل */ }
+}
+
 export function announce(s: Settings, spoken: string | null) {
+  // الشاشة مقفلة: الإشعار له صوته واهتزازه. والكلام ينتظر لين ينفتح التطبيق، فيطلع عن محل فات
+  if (Platform.OS !== 'web' && AppState.currentState !== 'active') return;
   try {
     if (s.sound) Vibration.vibrate([0, 180, 80, 180]);
-    if (s.speak && spoken) {
-      Speech.stop();
-      Speech.speak(spoken, { language: 'ar-SA', rate: 1 });
-    }
+    if (s.speak && spoken) speak(spoken);
   } catch { /* تجاهل */ }
 }
 
@@ -194,11 +214,38 @@ function openWebUrl(url: string) {
   Linking.openURL(url).catch(() => undefined);
 }
 
+/** زر «اذهب» في الإشعار يوصل والتطبيق توه ينفتح، والآيفون يرفض يفتح تطبيق ثاني لين يصير قدامك */
+function whenActive(fn: () => void) {
+  if (AppState.currentState === 'active') { fn(); return; }
+  const sub = AppState.addEventListener('change', (st) => {
+    if (st !== 'active') return;
+    sub.remove();
+    fn();
+  });
+}
+
 /** يفتح خرائط Google على المكان ويبدأ الملاحة (تطبيق Google Maps لو موجود، وإلا المتصفح) */
 export function openInGoogleMaps(p: LatLon) {
   const url = `https://www.google.com/maps/dir/?api=1&destination=${p.lat.toFixed(6)},${p.lon.toFixed(6)}&travelmode=driving`;
   if (Platform.OS === 'web') { openWebUrl(url); return; }
+  whenActive(() => { Linking.openURL(url).catch(() => undefined); });
+}
+
+/** يفتح رابط مشوار كامل بنقاط توقفه (`googleMapsUrl` في `src/core/tripPlan.ts`) */
+export function openRoute(url: string) {
+  if (Platform.OS === 'web') { openWebUrl(url); return; }
   Linking.openURL(url).catch(() => undefined);
+}
+
+/** ينسخ الرابط في المتصفح، وفي Expo Go يفتح قائمة المشاركة (فيها «نسخ»). `false` = المتصفح رفض */
+export async function copyLink(url: string): Promise<boolean> {
+  try {
+    if (Platform.OS === 'web') await navigator.clipboard.writeText(url);
+    else await Share.share({ message: url });
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -207,10 +254,10 @@ export function openInGoogleMaps(p: LatLon) {
  * والاسم لحاله ممكن يفتح فرع ثاني. المدينة من الإحداثيات (`cityOf`) لأن أماكن TomTom فيها الحي بس.
  * الدقيق ١٠٠٪ يجي مع رقم المكان من Google Places.
  */
-export function openPlaceInGoogleMaps(p: LatLon & { name: string; branch?: string }) {
+export function openPlaceInGoogleMaps(p: LatLon & { name: string; original?: string; branch?: string }) {
   const ll = `${p.lat.toFixed(6)},${p.lon.toFixed(6)}`;
   // العنوان المعروض فيه النوع قبل الاسم («صيدلية · كنوز»)، والبحث يبي الاسم بس، ومعه الفرع يضيّق الفروع
-  const name = p.name.split(' · ').pop()?.trim() ?? '';
+  const name = p.original ?? p.name.split(' · ').pop()?.trim() ?? '';
   const city = cityOf(p);
   const q = encodeURIComponent([name, p.branch, city !== p.branch ? city : undefined].filter(Boolean).join(' '));
   const web = name

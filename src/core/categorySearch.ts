@@ -1,6 +1,6 @@
 import { CATEGORIES, ITEM_CATEGORIES, type CategoryDef } from './lexicon';
 import { normalize } from './normalize';
-import { hasPlaceSource } from './placeTiles';
+import { hasPlaceSource } from './placeSource';
 import { categoriesFor } from './reminderInput';
 
 /** الكلمة وصيغتها بدون «ال»: «الصيدلية» تطابق «صيدلية» */
@@ -49,7 +49,7 @@ const collate = (a: string, b: string) => normalize(a).localeCompare(normalize(b
 /**
  * بدون بحث: المناسبة لعنوان التذكير أول («شامبو» ← صيدلية، بقالة)، وبعدها الباقي: الست الأساسية ثم الإضافية أبجديًا.
  * مع بحث (حرفين أو أكثر): نتيجة `searchCategories` كاملة بترتيبها، بدون أقسام.
- * الفئات اللي ما لها أماكن من TomTom (عطور، حلويات، أدوات منزلية) ما تطلع لين نلقى لها حل.
+ * الفئات اللي ما لها محلات (`placeSource.ts`: عطور، نظارات، سجاد، ستائر، شنط) ما تطلع: يكتب اسم المحل بدالها.
  */
 export function categoryPicker(title: string, query: string): CategoryPickerList {
   if (normalize(query).replace(/\s+/g, '').length >= 2) {
