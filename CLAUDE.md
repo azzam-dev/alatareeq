@@ -115,7 +115,7 @@ npm --prefix mobile run web      # نفس التطبيق في المتصفح ل�
 | `src/services/places.ts` | `tilePlaces`: مربعات الأماكن من السيرفر (`FUNCTION` = `nearby-places-google`، محفوظة في الجوال ٣٠ يوم) للسواقة والمشوار التجريبي، و`branchOf`. مسارات المشوار التجريبي في `src/testing/trials.ts` (المسار بس). |
 | `src/testing/`, `metro.config.js` | **كل شي للاختبار:** المشوار التجريبي (`routePlayer.ts`، `trials.ts`)، وتسجيل المشاوير وخريطته، والأمثلة. ينبني في نسخة التجربة (`tajriba`) بس، و`main` والآب ستور ياخذون `tools.ts` و`screens.tsx` الفاضية. **لا تستورد ملف ثاني من هالمجلد من برا**، وأي أداة جديدة تنضاف في `*.on` وفاضية في الثاني (قرار صاحب المشروع: `main` فيه الأساسي بس). |
 | `src/services/driveLocation.ts`, `src/core/locationPower.ts` | الموقع في تطبيق iPhone، والشاشة مقفلة بعد. يهدا وهو واقف ويوقف بدون أغراض (`restIfIdle` في المحرك). |
-| `src/services/homeScreen.ts`, `public/` | الرابط كأنه تطبيق: الإضافة للشاشة الرئيسية، و`sw.js`، والأيقونات، و`privacy.html` (لو تغيّر شي يطلع من الجوال عدّلها هي و`SENT` في الإعدادات). |
+| `src/services/homeScreen.ts`, `public/` | الرابط كأنه تطبيق: الإضافة للشاشة الرئيسية، و`sw.js`، والأيقونات، و`privacy.html` و`terms.html` (لو تغيّر شي يطلع من الجوال عدّل السياسة بالعربي والإنجليزي و`SENT` في `ui/LegalScreen.tsx`، والتاريخ. قسم Google في القوانين لازم يبقى). |
 | `store/app-store.md`, `eas.json`, `plugins/` | كل اللي يحتاجه الآب ستور وصفحته. |
 | `src/core/goWatch.ts` (في الجذر) | بعد «اذهب»: وقف عند المحل ولا تجاوزه؟ `trackGo` في المحرك يرجّع أغراضه للتنبيه لو تجاوزه. |
 | `src/services/back.ts` | سهم الرجوع في المتصفح: `useBack(close, open)` في كل نافذة (`Modal`) وشاشة. نافذة جديدة بدونه = السهم يطلع من التطبيق وهي مفتوحة. |

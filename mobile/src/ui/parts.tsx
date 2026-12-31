@@ -215,6 +215,16 @@ export function Fold({ title, start = false, children }: { title: string; start?
   );
 }
 
+/** سطر يفتح شاشة ثانية */
+export function OpenRow({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [S.row, { justifyContent: 'space-between' }, pressed && { opacity: 0.6 }]}>
+      <Text style={S.text}>{title}</Text>
+      <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>افتح</Text>
+    </Pressable>
+  );
+}
+
 export function Stepper({ label, hint, show, onMinus, onPlus }: { label: string; hint?: string; show: string; onMinus: () => void; onPlus: () => void }) {
   const [open, setOpen] = useState(false);
   return (

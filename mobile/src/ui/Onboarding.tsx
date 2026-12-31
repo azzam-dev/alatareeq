@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { CAN_NOTIFY, requestNotifications } from '../services/device';
 import { engine } from '../services/engine';
 import { LOCKED_ALERTS } from '../services/driveLocation';
+import { openLink, PRIVACY_URL } from '../links';
 import { store } from '../state/store';
 import { DEMO as TRY } from '../testing/screens';
 import { AlertCard } from './AlertCard';
@@ -74,6 +75,10 @@ export function Onboarding() {
                   <Text style={styles.say}>عشان يوصلك التنبيه وترد عليه بضغطة.</Text>
                 </>
               )}
+              {/* نظام حماية البيانات: السياسة قدامه قبل ما نقرا موقعه */}
+              <Pressable accessibilityRole="button" onPress={() => openLink(PRIVACY_URL)} hitSlop={10} style={{ marginTop: 10 }}>
+                <Text style={[styles.say, { textDecorationLine: 'underline' }]}>سياسة الخصوصية</Text>
+              </Pressable>
             </>
           )}
 

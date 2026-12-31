@@ -12,15 +12,15 @@ import { brandPlaces } from '../services/brandPlaces';
 import { tilePlaces } from '../services/places';
 import { alwaysAllowed, askAlways, LOCKED_ALERTS, type AlwaysState } from '../services/driveLocation';
 import { forgetMine, undoClosed, useMyClosed } from '../services/closedPlaces';
+import { forgetDevice } from '../services/deviceId';
 import { useHomeScreen } from '../services/homeScreen';
-import { voiceSupported } from '../services/voiceInput';
-import { CONTACT_EMAIL, PRIVACY_URL } from '../links';
+import { CONTACT_EMAIL, openLink } from '../links';
 import { store, useStore } from '../state/store';
-import { TEST_SENT, TestSection, VERSION_TEXT } from '../testing/screens';
+import { TestSection, VERSION_TEXT } from '../testing/screens';
 import { TEST_TOOLS } from '../testing/tools';
 import { formatClock } from './format';
 import { HomeBtn } from './HomeBtn';
-import { Btn, Fold, LinkBtn, Rows, ScreenHeader, Stepper, ToggleRow } from './parts';
+import { Btn, LinkBtn, OpenRow, Rows, ScreenHeader, Stepper, ToggleRow } from './parts';
 import { Text } from './Text';
 import { C, S } from './theme';
 import app from '../../app.json';
@@ -39,7 +39,7 @@ const hourOf = (hhmm: string) => Number(hhmm.split(':')[0]) || 0;
 const hhmm = (h: number) => `${String((h + 24) % 24).padStart(2, '0')}:00`;
 const clock = (hhmmText: string) => formatClock(new Date(2026, 0, 1, hourOf(hhmmText)).getTime());
 
-export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip: () => void }) {
+export function SettingsScreen({ onBack, onLegal, onTrip }: { onBack: () => void; onLegal: () => void; onTrip: () => void }) {
   const s = useStore((st) => st.settings);
   const dark = useStore((st) => st.dark);
   const learned = useLearned();
@@ -92,6 +92,7 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
     engine.forget();
     planner.clear();
     forgetMine();
+    forgetDevice();
     brandPlaces.forget();
     tilePlaces.forget();
     store.resetAll();
@@ -150,11 +151,8 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
       <Text style={[S.h2, GROUP]}>بياناتك</Text>
       <Rows>
         <Text style={S.text}>أغراضك محفوظة على جوالك بس.</Text>
-        <Fold title="وش نرسل من جوالك؟">
-          {[...SENT, ...(voiceSupported ? [SENT_VOICE] : []), ...TEST_SENT].map((line) => <Text key={line} style={S.sub}>{line}</Text>)}
-        </Fold>
-        <LinkBtn title="سياسة الخصوصية" onPress={() => { Linking.openURL(PRIVACY_URL).catch(() => undefined); }} />
-        {CONTACT_EMAIL !== '' && <LinkBtn title="تواصل معنا" onPress={() => { Linking.openURL(`mailto:${CONTACT_EMAIL}`).catch(() => undefined); }} />}
+        <OpenRow title="السياسة والقوانين" onPress={onLegal} />
+        {CONTACT_EMAIL !== '' && <LinkBtn title="تواصل معنا" onPress={() => openLink(`mailto:${CONTACT_EMAIL}`)} />}
         <DangerLink title="احذف كل بياناتي" onPress={reset} />
       </Rows>
 
@@ -164,15 +162,6 @@ export function SettingsScreen({ onBack, onTrip }: { onBack: () => void; onTrip:
     </ScrollView>
   );
 }
-
-/** نفس كل اللي يطلع من الجوال، كل حالة بسطر */
-const SENT = [
-  'وأنت تسوق: منطقتك التقريبية (مربع 1.5 كم) وأنواع المحلات اللي تحتاجها، مو أغراضك.',
-  'لو كتبت اسم محل: اسمه ومنطقتك (مربع 12 كم)، أو موقعك لو ما لقيناه فيها.',
-  'في «رايح لوجهة»: بداية مشوارك ووجهتك ومحلاتك، لـ OpenStreetMap وGoogle عشان الطريق ووقته.',
-  'لو بلّغت إن محل مقفل: المحل ومكانه، ورقم عشوائي لجوالك.',
-];
-const SENT_VOICE = 'لو قلت غرضك بصوتك: متصفح جوالك يحوّله لكلام (ممكن عن طريق Apple أو Google)، وحنا ما نسجّله.';
 
 /** وش تغيّر في التنبيهات من استخدامه (`src/core/alertLearning.ts`). `null` = ما تغيّر شي، فما يبان */
 function useLearned(): string | null {

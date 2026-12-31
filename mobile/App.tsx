@@ -20,6 +20,7 @@ import { CrashGuard } from './src/ui/CrashGuard';
 import { DoneScreen } from './src/ui/DoneScreen';
 import { GoCheckCard } from './src/ui/GoCheckCard';
 import { Icon, type IconName } from './src/ui/Icon';
+import { LegalScreen } from './src/ui/LegalScreen';
 import { NotesScreen } from './src/ui/NotesScreen';
 import { Onboarding } from './src/ui/Onboarding';
 import { PlanScreen } from './src/ui/PlanScreen';
@@ -30,7 +31,7 @@ import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'trip' | 'plan';
+type Screen = Tab | 'settings' | 'legal' | 'trip' | 'plan';
 
 // تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
 if (Platform.OS !== 'web') I18nManager.allowRTL(false);
@@ -76,10 +77,11 @@ function Root() {
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
   const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
-  const overTab = screen === 'settings' || screen === 'trip';
+  const overTab = screen === 'settings' || screen === 'legal' || screen === 'trip';
   useBack(() => openTab('notes'), onboarded && (screen === 'done' || (overTab && lastTab === 'done')));
-  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(() => setScreen(lastTab), onboarded && (screen === 'settings' || screen === 'legal' || (screen === 'trip' && tripFrom === 'settings')));
   useBack(leaveTrip, onboarded && screen === 'trip');
+  useBack(() => setScreen('settings'), onboarded && screen === 'legal');
   useBack(() => openTab('notes'), onboarded && screen === 'plan');
 
   useEffect(() => {
@@ -148,8 +150,9 @@ function Root() {
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && <DoneScreen onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
-          <SettingsScreen onBack={() => setScreen(lastTab)} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
+        {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
         {screen === 'trip' && <TripDetailsScreen onBack={leaveTrip} />}
         {learnNotice ? (
           <View style={styles.bottomWrap}>

@@ -5,65 +5,96 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>سياسة الخصوصية · عالطريق</title>
 <link rel="icon" href="/icons/icon-192.png?v=2">
-<style>
-  :root { color-scheme: light dark; --bg: #F6F3F1; --ink: #2B2735; --sub: #675F73; --brand: #65588A; --line: #DDD5D9; }
-  @media (prefers-color-scheme: dark) { :root { --bg: #1D1A1F; --ink: #FAF7F5; --sub: #D4CDD7; --brand: #D3C8F2; --line: #4A4350; } }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.8 -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }
-  main { max-width: 640px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 20px calc(48px + env(safe-area-inset-bottom)); }
-  h1 { font-size: 26px; line-height: 1.4; } h2 { font-size: 19px; margin: 28px 0 6px; } p, ul { margin: 6px 0; } ul { padding-inline-start: 22px; }
-  a { color: var(--brand); } small { color: var(--sub); } hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }
-</style>
+<link rel="stylesheet" href="/legal.css">
 </head>
+<!-- كل سطر هنا مطابق للكود. تغيّر شي يطلع من الجوال؟ عدّل هنا (عربي وإنجليزي) و`SENT` في `mobile/src/ui/LegalScreen.tsx`.
+     ناقص وينتظر صاحب المشروع: قسم «مين المسؤول» (اسمه وإيميله). نظام حماية البيانات (١٢ و١٣) وأبل (1.5، 5.1.1) يطلبونه. -->
 <body>
 <main>
-  <a href="/">رجوع لعالطريق</a>
+  <nav><a href="/">رجوع لعالطريق</a><a href="/terms.html">قوانين الاستخدام</a><a href="#en" lang="en">English</a></nav>
   <h1>سياسة الخصوصية</h1>
   <small>آخر تحديث: ٣١ ديسمبر ٢٠٢٦</small>
-  <p>عالطريق بدون حساب وبدون إعلانات، وما يتتبعك ولا يبيع بياناتك.</p>
+  <p>عالطريق يذكّرك بأغراضك وأنت تسوق. بدون حساب وبدون إعلانات، وما نبيع بياناتك ولا نتتبعك.</p>
 
   <h2>وش يبقى في جوالك</h2>
-  <p>أغراضك وإعداداتك واختياراتك. ما ترتفع لنا.</p>
+  <p>أغراضك وإعداداتك واختياراتك وآخر وجهة. ما ترتفع لنا، وتبقى لين تحذفها. والمحلات اللي جبناها لك تبقى في جوالك ٣٠ يوم بالكثير.</p>
 
   <h2>وش يطلع من جوالك، وليش</h2>
   <ul>
-    <li><b>وأنت تسوق:</b> منطقتك التقريبية (مربع ١٫٥ كم) وأنواع المحلات اللي تحتاجها، عشان نجيب المحلات اللي قدامك. أغراضك نفسها ما تطلع.</li>
+    <li><b>وأنت تسوق أو تخطط مشوار:</b> منطقتك التقريبية (مربع ١٫٥ كم) وأنواع المحلات اللي تحتاجها، عشان نجيب المحلات. أغراضك نفسها ما تطلع.</li>
     <li><b>لو كتبت اسم محل:</b> اسمه ومنطقتك (مربع ١٢ كم)، أو موقعك لو ما لقيناه فيها.</li>
+    <li><b>لو بحثت في الخريطة:</b> اللي كتبته وموقعك أو المكان اللي تدوّر حوله، عشان يطلع لك الأقرب. والخريطة نفسها تطلب صور المكان اللي تشوفه.</li>
     <li><b>في «رايح لوجهة»:</b> بداية مشوارك ووجهتك والمحلات اللي اخترتها، عشان نحسب الطريق ووقته.</li>
-    <li><b>لو بلّغت إن محل مقفل:</b> المحل ومكانه، ورقم عشوائي لجوالك، وبصمة من عنوان شبكتك. نحفظها عشان ما ننبه عنه.</li>
+    <li><b>لو بلّغت إن محل مقفل وأنت عنده:</b> المحل ومكانه، ورقم عشوائي لجوالك، وبصمة من عنوان شبكتك (مو العنوان نفسه). عشان ينشال من تنبيهات الناس، وما يتكرر بلاغك.</li>
     <li><b>لو قلت غرضك بصوتك في المتصفح:</b> المتصفح يحوّله لكلام، وممكن يرسله لـApple أو Google. حنا ما نسجّله.</li>
   </ul>
+  <p>عنوان شبكتك يوصل لكل خدمة تحت، مثل أي موقع تفتحه.</p>
+
+  <h2>على أي أساس</h2>
+  <p>موافقتك: ما نقرا موقعك إلا لو سمحت، والباقي يطلع لما تستخدم ميزته بنفسك. كله اختياري، بس بدون الموقع ما نقدر ننبهك وأنت تسوق.</p>
 
   <h2>الموقع</h2>
-  <p>نستخدمه عشان ننبهك عن المحلات بس. على iPhone يشتغل والشاشة مقفلة لو عندك أغراض، ويوقف لو ما عندك. ما نحفظ مسارك. تقدر تقفله من إعدادات الجوال أي وقت.</p>
+  <p>نستخدمه عشان ننبهك عن المحلات ونحسب طريقك بس. في المتصفح يشتغل والصفحة مفتوحة. وفي تطبيق iPhone يشتغل والشاشة مقفلة لو عندك أغراض، ويوقف لو ما عندك. مسارك ما نحفظه عندنا.</p>
 
-  <h2>مين يشارك في الخدمة</h2>
-  <p>Supabase (السيرفر)، وGoogle Maps Platform (المحلات ووقت الطريق)، وOpenStreetMap وOSRM وOpenFreeMap (الخرائط والطرق)، وVercel (الموقع). كل واحد يوصله اللي يحتاجه لطلبك بس، وعنوان شبكتك مثل أي موقع تفتحه.</p>
+  <h2>وش ينحفظ عندنا، وكم</h2>
+  <ul>
+    <li><b>بلاغ المحل المقفل</b> بس، ومعه الرقم العشوائي وبصمة الشبكة. يبقى لين تسحبه.</li>
+    <li>طلبات المحلات والطرق ما نربطها فيك. ومزوّدي الخدمة عندهم سجلات تشغيل لها مدة يحددونها هم.</li>
+  </ul>
 
-  <h2>الحذف</h2>
-  <p>«احذف كل بياناتي» في الإعدادات يمسح كل شي في جوالك. وبلاغ المحل تشيله من «محلات بلّغت إنها مقفلة».</p>
+  <h2>مين يوصله، ووين</h2>
+  <p>كل واحد يوصله اللي يحتاجه لطلبك بس. واستخدامك يعني إن هالبيانات تنتقل وتتعالج خارج المملكة:</p>
+  <ul>
+    <li><a href="https://supabase.com/privacy">Supabase</a>: السيرفر، وقاعدة بياناته في الهند.</li>
+    <li><a href="https://policies.google.com/privacy">Google</a>: المحلات ووقت الطريق، ومن سيرفرنا مو من جوالك. ولو ضغطت «اذهب» تفتح خرائط Google بالمحل.</li>
+    <li><a href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap</a>: صور الخريطة والبحث فيها.</li>
+    <li>OSRM: حساب الطرق.</li>
+    <li><a href="https://openfreemap.org/privacy/">OpenFreeMap</a>: أسماء الأماكن على الخريطة.</li>
+    <li><a href="https://vercel.com/legal/privacy-policy">Vercel</a>: استضافة الموقع.</li>
+  </ul>
+
+  <h2>حقوقك</h2>
+  <p>لك تعرف وش نجمع وليش، وتشوف بياناتك وتاخذ نسخة منها، وتصححها، وتطلب حذفها، وتسحب موافقتك متى ما بغيت. وهذي بيدك الحين:</p>
+  <ul>
+    <li><b>تسحب موافقتك:</b> اقفل الموقع من إعدادات الجوال أو المتصفح.</li>
+    <li><b>تسحب بلاغ:</b> الإعدادات، «محلات بلّغت إنها مقفلة»، ثم ✕. ينحذف من عندنا.</li>
+    <li><b>تحذف كل شي في جوالك:</b> الإعدادات، «احذف كل بياناتي». اسحب بلاغاتك قبلها: بعدها ما نعرف أي بلاغ لك.</li>
+  </ul>
+  <p>ولو شفت إن حقك ضاع، تقدر تشتكي للهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا) خلال ٩٠ يوم من ما عرفت.</p>
+
+  <h2>لو تغيرت</h2>
+  <p>نعدّل هالصفحة والتاريخ اللي فوق.</p>
 
   <hr>
 
-  <div lang="en" dir="ltr">
+  <div lang="en" dir="ltr" id="en">
     <h1>Privacy Policy</h1>
-    <small>Last updated: December 31, 2026</small>
-    <p>Alatareeq (عالطريق) reminds you of errands when you drive near a suitable store. It has no accounts, no ads, no tracking, and does not sell data.</p>
+    <small>Last updated: December 31, 2026. The Arabic text above is the original.</small>
+    <p>Alatareeq (عالطريق) reminds you of errands while you drive. No accounts, no ads, no tracking, and we do not sell data.</p>
     <h2>Stays on your phone</h2>
-    <p>Your errands, settings and choices. They are not uploaded to us.</p>
+    <p>Your errands, settings, choices and last destination. They are not uploaded to us and stay until you delete them. Store results are kept on your phone for up to 30 days.</p>
     <h2>Leaves your phone, and why</h2>
     <ul>
-      <li><b>While driving:</b> your approximate area (a 1.5 km square) and the types of stores you need, to find stores ahead. The errands themselves are not sent.</li>
+      <li><b>While driving or planning a trip:</b> your approximate area (a 1.5 km square) and the types of stores you need, to find stores. The errands themselves are not sent.</li>
       <li><b>If you type a store name:</b> that name and your area (a 12 km square), or your location if it is not found there.</li>
+      <li><b>If you search the map:</b> what you typed and your location or the place you search around, to show the nearest. The map also requests images of the place you view.</li>
       <li><b>When planning a trip:</b> the start, the destination and the stores you chose, to calculate the route and its time.</li>
-      <li><b>If you report a closed store:</b> the store and its location, a random number for your phone, and a hash of your network address. We keep these so the store is no longer suggested.</li>
+      <li><b>If you report a closed store while you are there:</b> the store and its location, a random number for your phone, and a hash of your network address (not the address itself), so the store is no longer suggested to people and a report is not counted twice.</li>
       <li><b>If you use voice input in the browser:</b> the browser turns speech into text and may send it to Apple or Google. We do not record it.</li>
     </ul>
+    <p>Your network address reaches each service below, as with any website you open.</p>
+    <h2>Basis</h2>
+    <p>Your consent: we read your location only if you allow it, and the rest is sent when you use its feature. All of it is optional, but without location we cannot alert you while driving.</p>
     <h2>Location</h2>
-    <p>Used only to alert you about stores. On iPhone it works with the screen locked while you have errands, and stops when you have none. We do not store your route. You can turn it off in the phone's settings at any time.</p>
-    <h2>Services involved</h2>
-    <p>Supabase (server), Google Maps Platform (stores and travel time), OpenStreetMap, OSRM and OpenFreeMap (maps and routes), and Vercel (website). Each receives only what your request needs, and your network address, as with any website you open.</p>
-    <h2>Deletion</h2>
-    <p>"احذف كل بياناتي" (Delete all my data) in Settings erases everything on your phone. A closed store report can be removed from the list of stores you reported in Settings.</p>
+    <p>Used only to alert you about stores and to calculate your route. In a browser it works while the page is open. In the iPhone app it works with the screen locked while you have errands, and stops when you have none. We do not store your route on our server.</p>
+    <h2>What we store, and for how long</h2>
+    <p>Only closed store reports, with the random number and the network hash, until you withdraw them. Store and route requests are not linked to you. Our providers keep operational logs for periods they set.</p>
+    <h2>Who receives it, and where</h2>
+    <p>Each receives only what your request needs. Using the app means this data is transferred and processed outside the Kingdom: <a href="https://supabase.com/privacy">Supabase</a> (server, with its database in India), <a href="https://policies.google.com/privacy">Google</a> (stores and travel time, sent from our server; tapping «اذهب» opens Google Maps), <a href="https://osmfoundation.org/wiki/Privacy_Policy">OpenStreetMap</a> (map images and search), OSRM (routes), <a href="https://openfreemap.org/privacy/">OpenFreeMap</a> (place names on the map) and <a href="https://vercel.com/legal/privacy-policy">Vercel</a> (website hosting).</p>
+    <h2>Your rights</h2>
+    <p>You may know what we collect and why, see your data and get a copy, correct it, ask for deletion, and withdraw consent at any time. Turn off location in the phone or browser settings; withdraw a report in Settings with ✕, which deletes it from our server; and "احذف كل بياناتي" (Delete all my data) in Settings erases everything on your phone. Withdraw your reports first: afterwards we cannot tell which reports were yours. You may also complain to the Saudi Data and AI Authority (SDAIA) within 90 days of learning of a violation.</p>
+    <h2>Changes</h2>
+    <p>We update this page and the date above.</p>
   </div>
 </main>
 </body>
