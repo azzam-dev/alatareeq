@@ -6,6 +6,8 @@ import { Road } from './Road';
 import { Text } from './Text';
 import { C, sheet } from './theme';
 
+/** الرسم يدخل هالقد تحت اللوحة، عشان ما يبان خط رفيع مكان ما ينصب الشارع فيها */
+const UNDER = 2;
 /** كمبيوتر أو جوال بالعرض: الشارع نص الشاشة والكلام جنبه، بدل ما يتمدد */
 const isWide = (w: number, h: number) => w >= 640 && w > h;
 export const SAY = 'يذكّرك بأغراضك وأنت تسوق';
@@ -33,10 +35,10 @@ export function Board({ title, say, onBack, foot, legal, children }: { title: st
     </View>
   );
   const picture = (
-    <View style={wide ? { flex: 1.35 } : board.art} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setArt({ width: w, height: h }); }}>
+    <View style={wide ? { flex: 1.35 } : board.art} onLayout={(e) => { const { width: w, height: h } = e.nativeEvent.layout; if (w && h) setArt({ width: w, height: wide ? h : h - UNDER }); }}>
       {wide
         ? <Road width={width} height={height} scale={Math.min(width / 380, height / 414)} color={C.road} />
-        : <Road width={width} height={height} scale={Math.min(width / 424, height / 460)} mid={height * 0.475} color={C.road} join />}
+        : <Road width={width} height={height} scale={Math.min(width / 424, height / 460)} mid={height * 0.475} color={C.road} join={UNDER} />}
       {onBack && (
         <Pressable accessibilityRole="button" onPress={onBack} hitSlop={14} style={[board.back, { top: inset.top + 18 }]}><Text style={board.backText}>رجوع</Text></Pressable>
       )}
@@ -70,7 +72,7 @@ const rtl = { textAlign: 'right', writingDirection: 'rtl' } as const;
 
 export const board = sheet(() => ({
   page: { flex: 1, backgroundColor: C.board },
-  art: { flexGrow: 1, minHeight: 150 },
+  art: { flexGrow: 1, minHeight: 150, marginBottom: -UNDER },
   back: { position: 'absolute', right: 22 },
   backText: { color: C.on, fontSize: 17, fontWeight: '600', lineHeight: 26 },
   panel: { backgroundColor: C.road, paddingHorizontal: 24, paddingTop: 14 },

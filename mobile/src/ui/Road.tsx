@@ -28,11 +28,11 @@ function Arc({ x, r, turn, cut: [l, t, cw, ch], color }: { x: number; r: number;
 }
 
 /**
- * يعبّي مكانه (`width` في `height`)، ووسط اللفّة عند `mid` من فوق. `join`: ينصب تحت في لوحة بنفس لونه بزوايا ناعمة.
+ * يعبّي مكانه (`width` في `height`)، ووسط اللفّة عند `mid` من فوق. `join`: ينصب تحت في لوحة بنفس لونه بزوايا ناعمة، ويكمل تحتها هالقد.
  * القياسات كلها أرقام صحيحة على الشبكة، والتكبير والكسور بـ`transform` بس: المتصفح يقرّب مكان كل مربع لأقرب بكسل، فلو ضربناها بالمقاس
  * طلعت نتوءات عند الوصلات.
  */
-export function Road({ width, height, scale: s, mid = height / 2, color = C.on, join }: { width: number; height: number; scale: number; mid?: number; color?: string; join?: boolean }) {
+export function Road({ width, height, scale: s, mid = height / 2, color = C.on, join }: { width: number; height: number; scale: number; mid?: number; color?: string; join?: number }) {
   const cx = (LEFT + RIGHT) / 2;
   const down = (y: number) => ({ position: 'absolute' as const, left: 0, top: 0, width: 0, height: 0, transform: [{ translateY: y }] });
   const line = { position: 'absolute' as const, left: LEFT - cx, width: WIDE, height: FAR, backgroundColor: color };
@@ -40,14 +40,14 @@ export function Road({ width, height, scale: s, mid = height / 2, color = C.on, 
   const loop = { x: STOP_X - cx, r: LOOP, color, cut: [1, 0, 1, 2] as [number, number, number, number] };
   const foot = (height - mid) / s;
   const soft = Math.round(Math.max(0, Math.min(26 / s, foot - BEND_Y)));
-  /** زاوية ناعمة برا الشارع: ربع حلقة داخلها فاضي، وتدخل ٢ تحت الشارع وتحت اللوحة عشان ما يبان بينهم خط */
+  /** زاوية ناعمة برا الشارع: ربع حلقة داخلها فاضي، وتدخل تحت الشارع وتحت اللوحة عشان ما يبان بينهم خط */
   const corner = (right: boolean) => (
-    <View style={{ position: 'absolute', left: right ? LEFT + WIDE - 2 - cx : LEFT - soft - cx, top: -soft, width: soft + 2, height: soft + 2, overflow: 'hidden' }}>
+    <View style={{ position: 'absolute', left: right ? LEFT + WIDE - 2 - cx : LEFT - soft - cx, top: -soft, width: soft + 2, height: soft + 8, overflow: 'hidden' }}>
       <View style={{ position: 'absolute', left: (right ? soft + 2 : 0) - 2 * soft, top: -2 * soft, width: 4 * soft, height: 4 * soft, borderRadius: 2 * soft, borderWidth: soft, borderColor: color }} />
     </View>
   );
   return (
-    <View style={{ position: 'absolute', left: 0, top: 0, width, height, overflow: 'hidden', pointerEvents: 'none' }} aria-hidden>
+    <View style={{ position: 'absolute', left: 0, top: 0, width, height: height + (join ?? 0), overflow: 'hidden', pointerEvents: 'none' }} aria-hidden>
       <View style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, transform: [{ translateX: width / 2 }, { translateY: mid }, { scale: s }] }}>
         <View style={down(-BEND_Y)}>
           <View style={[line, { top: 1 - FAR }]} />
