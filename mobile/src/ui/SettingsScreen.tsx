@@ -2,6 +2,7 @@ import * as Location from 'expo-location';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { AppState, Linking, Platform, Pressable, ScrollView, View } from 'react-native';
 import { learningText, NO_LEARNING, settleIfOver } from '../../../src/core/alertLearning';
+import type { ReportStatus } from '../../../src/core/closedReports';
 import { targetLabel } from '../../../src/core/compose';
 import type { Settings } from '../../../src/core/types';
 import { savedName } from '../../../src/core/readableName';
@@ -11,7 +12,7 @@ import { planner } from '../services/planner';
 import { brandPlaces } from '../services/brandPlaces';
 import { tilePlaces } from '../services/places';
 import { alwaysAllowed, askAlways, LOCKED_ALERTS, type AlwaysState } from '../services/driveLocation';
-import { forgetMine, undoClosed, useMyClosed } from '../services/closedPlaces';
+import { askAnswers, forgetMine, undoClosed, useMyClosed } from '../services/closedPlaces';
 import { forgetDevice } from '../services/deviceId';
 import { useHomeScreen } from '../services/homeScreen';
 import { CONTACT_EMAIL, openLink } from '../links';
@@ -205,30 +206,43 @@ function DangerLink({ title, onPress }: { title: string; onPress: () => void }) 
   );
 }
 
-/** محلات بلّغت إنها مقفلة نهائيًا (`services/closedPlaces.ts`)، وترجّعها لو غلطت */
+/** بلاغات «مقفل نهائيًا» ورد الدعم عليها (`services/closedPlaces.ts`)، ويسحبها لو غلط */
 function ClosedPlaces() {
   const mine = useMyClosed();
   const list = useMemo(() => Object.entries(mine).sort((a, b) => b[1].at - a[1].at), [mine]);
+  useEffect(() => { void askAnswers(); }, []);
   if (!list.length) return null;
   return (
     <>
       <View style={[GROUP, { gap: 2 }]}>
-        <Text style={S.h2}>محلات بلّغت إنها مقفلة</Text>
-        <Text style={S.sub}>ما ننبهك عنها. لو غلطت اضغط ✕.</Text>
+        <Text style={S.h2}>بلاغاتك</Text>
+        <Text style={S.sub}>المحل يبقى لين يتأكد الدعم.</Text>
       </View>
       <View style={[S.list, { paddingVertical: 14, gap: 12 }]}>
-        {list.map(([id, r]) => (
-          <View key={id} style={[S.row, { justifyContent: 'space-between', gap: 12 }]}>
-            <Text style={[S.text, { flex: 1 }]}>{savedName(r.title ?? r.name)}</Text>
-            <Pressable accessibilityRole="button" accessibilityLabel={`رجّع ${savedName(r.title ?? r.name)}`} hitSlop={10} onPress={() => undoClosed(id)}>
-              <Text style={{ color: C.sub, fontSize: 18, fontWeight: '700' }}>✕</Text>
-            </Pressable>
-          </View>
-        ))}
+        {list.map(([id, r]) => {
+          const name = savedName(r.title ?? r.name);
+          const [say, color] = !r.sent ? ['ما انرسل بعد', C.sub] : ANSWER[r.status]();
+          return (
+            <View key={id} style={[S.row, { gap: 12 }]}>
+              <Text style={[S.text, { flex: 1 }]}>{name}</Text>
+              <Text style={[S.sub, { color, fontWeight: '600' }]}>{say}</Text>
+              <Pressable accessibilityRole="button" accessibilityLabel={r.status === 'wait' ? `اسحب بلاغ ${name}` : `شيل ${name} من القائمة`} hitSlop={10} onPress={() => undoClosed(id)}>
+                <Text style={{ color: C.sub, fontSize: 18, fontWeight: '700' }}>✕</Text>
+              </Pressable>
+            </View>
+          );
+        })}
       </View>
     </>
   );
 }
+
+/** رد الدعم بكلمة. دوال عشان اللون يتبع الوضع الداكن */
+const ANSWER: Record<ReportStatus, () => [string, string]> = {
+  wait: () => ['عند الدعم', C.warn],
+  closed: () => ['مقفل، انشال', C.brand],
+  open: () => ['فاتح، باقي', C.brand],
+};
 
 /** «الغرض ← المحل» اللي اختاره المستخدم بنفسه في المحرر (`src/core/learned.ts`). ما يبان إلا لو فيه شي */
 function Preferences() {

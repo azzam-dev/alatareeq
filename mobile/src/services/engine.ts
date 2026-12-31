@@ -124,7 +124,7 @@ const ALT_RADIUS_M = 5000;
 const ALT_TTL_MS = 5 * 60_000;
 /** أقل من كذا (م/ث) نعتبرك واقف */
 const MOVING_MS = 3;
-/** بلاغ «المحل مقفل» والجوال في هالمسافة من المحل: ينشال عند الكل */
+/** بلاغ «المحل مقفل» والجوال في هالمسافة من المحل: نقول للدعم إنه كان عنده */
 const AT_PLACE_M = 150;
 /** احتياط بالساعة الحقيقية لو وقف وقت المشوار (ما فيه تحديثات موقع) */
 const STALE_REAL_MS = 15 * 60_000;
@@ -819,7 +819,7 @@ class Engine {
         break;
       case 'notHere':
       case 'closed':
-        // «مو هذا المحل»: هالفرع ما ينبه بهالمشوار. «المحل مقفل»: ما ينبه أبد، وينشال عند الكل بعد ٣ تبليغات.
+        // «مو هذا المحل» و«المحل مقفل»: هالفرع ما ينبه بهالمشوار. والبلاغ يروح للدعم، والمحل يبقى لين يرد (`closedPlaces.ts`).
         // وفي الحالتين الأغراض تنبه عند غيره
         if (a.place) {
           this.hiddenPlaces.add(a.place.id);
@@ -873,13 +873,13 @@ class Engine {
    * جواب «خلصت؟» بعد «اذهب». اللي تم يتسكّر ومعه المكان؛ واللي ما تم يرجع مثل ما كان بالضبط:
    * ما نستبعد المكان ولا البراند، لأن الغرض ممكن يكون في فرع ثاني أو حتى في نفس الفرع بعدين.
    * found: لكل تذكير، الأغراض اللي حصلها (بنفس نصوص `reminderItems`)
-   * closed: لقى المحل مسكّر نهائيًا: ما ينبه عليه أبد، وما نكتب «ما حصلته فيه»
+   * closed: لقى المحل مسكّر نهائيًا: بلاغ للدعم (ومعه `note`)، وما ينبه عليه بهالمشوار، وما نكتب «ما حصلته فيه»
    */
-  confirmGo(found: Record<string, string[]>, closed = false) {
+  confirmGo(found: Record<string, string[]>, closed = false, note?: string) {
     const p = store.get().pendingGo;
     if (!p) return;
     if (closed) {
-      reportClosed({ ...p.place, name: p.place.original ?? p.place.name }, this.atPlace(p.place), p.place.name);
+      reportClosed({ ...p.place, name: p.place.original ?? p.place.name }, this.atPlace(p.place), p.place.name, note);
       tripLog.event(this.engineNow(), 'closed', `بلّغت إن ${p.place.name} مقفل`);
     }
     const now = Date.now();

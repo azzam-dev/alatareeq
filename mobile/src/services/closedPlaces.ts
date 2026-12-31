@@ -1,47 +1,37 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { canReport, readReports, sharedId, withAnswers, type MyReports } from '../../../src/core/closedReports';
 import { sameStore, type StorePoint } from '../../../src/core/sameStore';
 import { deviceId } from './deviceId';
 import { fetchWithin } from './net';
 
 /**
- * «المحل مقفل نهائيًا»: مصادر الأماكن ما تعرف دايم إن المحل سكّر. قاعدة صاحب المشروع «أي شك ما يطلع»: اللي بلّغت عنه ينشال
- * عندك فورًا، ولو بلّغت والجوال عند المحل (١٥٠ م) ينشال عند الكل من بلاغ واحد (دالة `closed-places`). البلاغ من بعيد عندك بس.
- * رقم المحل يختلف بين TomTom وGoogle، فنطابق كمان بالمكان والاسم (`sameStore`): بلاغ «محطة اليمامة» من TomTom يمسكها عند Google.
- * الأماكن المحددة يدويًا (`sp:`) عندك بس، لأن رقمها ما يعرفه غيرك.
+ * «المحل مقفل نهائيًا»: بلاغ يروح للدعم، والمحل يبقى عند الكل وعند المبلّغ لين يرد (قاعدة صاحب المشروع ٣١ ديسمبر ٢٠٢٦). اللي يأكد الدعم إنه مقفل
+ * ينشال عند الكل (دالة `closed-places`، وصفحة الدعم `public/support.html`). حالة البلاغ في `src/core/closedReports.ts`، وتبان في الإعدادات.
+ * رقم المحل يختلف بين TomTom وGoogle، فنطابق كمان بالمكان والاسم (`sameStore`).
  */
 
 const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
 const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 const MINE_KEY = 'alatareeq:closed:mine';
 const ALL_KEY = 'alatareeq:closed:all';
-/** نحدّث قائمة الكل كل ٦ ساعات بالكثير */
+/** نحدّث قائمة الكل وردود الدعم كل ٦ ساعات بالكثير */
 const REFRESH_MS = 6 * 3_600_000;
-
-export interface MyReport {
-  /** اسمه عند المصدر، للمطابقة */
-  name: string;
-  /** اللي انعرض له وقت البلاغ («بقالة» لو اسمه ما ينقرا) */
-  title?: string;
-  at: number;
-  /** وصل السيرفر (وإلا نحاول مرة ثانية)، أو ما ينرسل أصلًا (من بعيد) */
-  sent: boolean;
-  lat?: number;
-  lon?: number;
-  /** بلّغ والجوال عند المحل: ينرسل للسيرفر وينشال عند الكل */
-  onSite?: boolean;
-}
+/** فتح الإعدادات يسأل عن الرد، بس مو كل ثانية */
+const ASK_MS = 60_000;
 
 /** محل يتشيك عليه: رقمه، ومكانه واسمه للمطابقة بين المصادر */
 export interface PlaceRef extends StorePoint {
   id: string;
+  branch?: string;
 }
 
-let mine: Record<string, MyReport> = {};
+let mine: MyReports = {};
 let all = new Set<string>();
 /** المقفلة عند الكل بمكانها واسمها */
 let allPoints: StorePoint[] = [];
 let allAt = 0;
+let askedAt = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
@@ -59,18 +49,19 @@ async function call(body: Record<string, unknown>): Promise<Record<string, unkno
   }
 }
 
-const shared = (id: string) => id.startsWith('tt:') || id.startsWith('gp:');
-
-function saveMine() {
+function setMine(next: MyReports) {
+  if (next === mine) return;
+  mine = next;
   AsyncStorage.setItem(MINE_KEY, JSON.stringify(mine)).catch(() => undefined);
+  emit();
 }
 
 async function refreshAll() {
+  allAt = Date.now();
   const j = await call({ action: 'list' });
   if (!Array.isArray(j?.closed)) return;
   all = new Set(j.closed as string[]);
   allPoints = pointsOf(j.places);
-  allAt = Date.now();
   AsyncStorage.setItem(ALL_KEY, JSON.stringify({ ids: [...all], points: allPoints, at: allAt })).catch(() => undefined);
   emit();
 }
@@ -82,75 +73,78 @@ function pointsOf(list: unknown): StorePoint[] {
     .map((p) => ({ name: p.name as string, lat: p.lat as number, lon: p.lon as number }));
 }
 
-/** تبليغات من عند المحل ما وصلت السيرفر (بدون نت وقتها) */
+/** ردود الدعم على اللي لسا ينتظر */
+export async function askAnswers() {
+  if (Date.now() - askedAt < ASK_MS || !Object.values(mine).some((r) => r.sent && r.status === 'wait')) return;
+  askedAt = Date.now();
+  const j = await call({ action: 'status', device: await deviceId() });
+  const next = withAnswers(mine, j?.reports, Date.now());
+  const removed = Object.entries(next).some(([id, r]) => r.status === 'closed' && mine[id]?.status !== 'closed');
+  setMine(next);
+  if (removed) await refreshAll();
+}
+
+async function send(id: string) {
+  const r = mine[id];
+  if (!r || r.sent) return;
+  const { name, branch, note, lat, lon, onSite } = r;
+  const j = await call({ action: 'report', placeId: id, name, branch, note, lat, lon, onSite: !!onSite, device: await deviceId() });
+  // لو سحبه قبل ما يوصل الرد ما نرجّعه
+  if (!j?.ok || !mine[id]) return;
+  setMine(withAnswers({ ...mine, [id]: { ...mine[id], sent: true } }, [{ id, status: j.status ?? 'wait' }], Date.now()));
+}
+
+/** بلاغات ما وصلت السيرفر (بدون نت وقتها، أو وصل حد اليوم) */
 async function resend() {
-  const device = await deviceId();
-  for (const [id, r] of Object.entries(mine)) {
-    if (r.sent || !shared(id) || !r.onSite) continue;
-    if (await call({ action: 'report', placeId: id, name: r.name, lat: r.lat, lon: r.lon, device })) {
-      mine = { ...mine, [id]: { ...r, sent: true } };
-      saveMine();
-    }
-  }
+  for (const id of Object.keys(mine)) await send(id);
 }
 
 void (async () => {
   try {
-    // تبليغ صار قبل ما يخلص التحميل يبقى
-    const reports = Object.entries((JSON.parse((await AsyncStorage.getItem(MINE_KEY)) ?? '{}') ?? {}) as Record<string, MyReport>);
-    mine = { ...Object.fromEntries(reports.filter(([, r]) => typeof r?.name === 'string')), ...mine };
+    // بلاغ صار قبل ما يخلص التحميل يبقى
+    mine = { ...readReports(JSON.parse((await AsyncStorage.getItem(MINE_KEY)) ?? '{}'), Date.now()), ...mine };
     const saved = JSON.parse((await AsyncStorage.getItem(ALL_KEY)) ?? 'null') as { ids: string[]; points?: unknown; at: number } | null;
     if (saved) { all = new Set(saved.ids); allPoints = pointsOf(saved.points); allAt = saved.at; }
   } catch { /* تخزين تالف: نبدأ فاضي */ }
   emit();
   if (Date.now() - allAt > REFRESH_MS) void refreshAll();
-  void resend();
+  await resend();
+  await askAnswers();
 })();
 
-/** المحل مقفل: بلّغت عنه أنت، أو انبلّغ عنه من عنده، برقمه أو بمكانه واسمه */
+/** أكد الدعم إنه مقفل، برقمه أو بمكانه واسمه. البلاغ اللي ينتظر ما يشيله */
 export function isClosed(p: PlaceRef): boolean {
-  if (Date.now() - allAt > REFRESH_MS) { allAt = Date.now(); void refreshAll(); }
-  if (mine[p.id] || all.has(p.id)) return true;
-  for (const r of Object.values(mine)) {
-    if (r.lat !== undefined && r.lon !== undefined && sameStore(p, { name: r.name, lat: r.lat, lon: r.lon })) return true;
-  }
-  return allPoints.some((q) => sameStore(p, q));
+  if (Date.now() - allAt > REFRESH_MS) { void refreshAll(); void askAnswers(); }
+  const id = sharedId(p.id) ?? p.id;
+  return all.has(id) || mine[id]?.status === 'closed' || allPoints.some((q) => sameStore(p, q));
 }
 
-/** onSite: الجوال عند المحل (يحسبها المحرك من الموقع الحقيقي)، فالبلاغ يشيله عند الكل */
-export function reportClosed(p: PlaceRef, onSite: boolean, title?: string) {
-  const { id, name, lat, lon } = p;
-  if (mine[id]) return;
-  const send = shared(id) && onSite;
-  mine = { ...mine, [id]: { name, title, lat, lon, onSite, at: Date.now(), sent: !send } };
-  saveMine();
-  emit();
-  if (!send) return;
-  void deviceId().then(async (device) => {
-    // لو رجع عنه قبل ما يوصل الرد، ما نرجّعه
-    if (await call({ action: 'report', placeId: id, name, lat, lon, device }) && mine[id]) {
-      mine = { ...mine, [id]: { ...mine[id], sent: true } };
-      saveMine();
-    }
-  });
+/** محل نقدر نرسل عنه بلاغ، وما عليه بلاغ منه ينتظر */
+export const reportable = (id: string): boolean => canReport(mine, id);
+
+/** onSite: الجوال عند المحل (يحسبها المحرك من الموقع الحقيقي)، يفيد الدعم وهو يتأكد */
+export function reportClosed(p: PlaceRef, onSite: boolean, title?: string, note?: string) {
+  const id = sharedId(p.id);
+  if (!id || !canReport(mine, id)) return;
+  const { name, branch, lat, lon } = p;
+  setMine({ ...mine, [id]: { name, title, branch, note: note?.trim() || undefined, lat, lon, onSite, at: Date.now(), sent: false, status: 'wait' } });
+  void send(id);
 }
 
-/** غلطت: يرجع عندك فورًا، وتبليغك ينشال من السيرفر (لو بلّغ عنه غيرك من عنده يبقى مقفل عند الكل) */
+/** يسحب بلاغه (أو يشيله من القائمة بعد الرد): ينحذف من الجوال ومن السيرفر. رد الدعم نفسه يبقى */
 export function undoClosed(id: string) {
-  mine = Object.fromEntries(Object.entries(mine).filter(([k]) => k !== id));
-  saveMine();
-  emit();
-  if (shared(id)) void deviceId().then((device) => call({ action: 'undo', placeId: id, device })).then(() => refreshAll());
+  setMine(Object.fromEntries(Object.entries(mine).filter(([k]) => k !== id)));
+  void deviceId().then((device) => call({ action: 'undo', placeId: id, device }));
 }
 
-/** «احذف كل بياناتي»: تبليغاتك تنمسح من الجوال، واللي وصل السيرفر يبقى للكل */
+/** «احذف كل بياناتي»: بلاغاتك تنمسح من الجوال، واللي وصل السيرفر يبقى للدعم */
 export function forgetMine() {
   mine = {};
   AsyncStorage.removeItem(MINE_KEY).catch(() => undefined);
   emit();
 }
 
-/** تبليغاتك (للإعدادات). `mine` كائن جديد مع كل تغيير */
-export function useMyClosed(): Record<string, MyReport> {
+/** بلاغاتك (للإعدادات). `mine` كائن جديد مع كل تغيير */
+export function useMyClosed(): MyReports {
   return useSyncExternalStore((fn) => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => mine);
 }

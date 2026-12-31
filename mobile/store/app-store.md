@@ -60,6 +60,7 @@ npx eas-cli submit -p ios --profile production
 | Coarse Location | المحلات اللي قدامه | لا | لا |
 | Search History | اسم المحل اللي يكتبه | لا | لا |
 | Device ID | رقم عشوائي مع بلاغ المحل المقفل | لا | لا |
+| Customer Support | ملاحظة بلاغ المحل المقفل للدعم | لا | لا |
 
 ## ملاحظات للمراجع (Notes for Review)
 
