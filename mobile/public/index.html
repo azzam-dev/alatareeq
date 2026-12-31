@@ -8,7 +8,8 @@
     <meta name="description" content="اكتب أغراضك وانساها، وننبهك لما تقرّب من محلها." />
     <!-- ينفتح كأنه تطبيق من الشاشة الرئيسية (الإضافة: `src/services/homeScreen.ts`، وبدون نت: `sw.js`) -->
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <!-- `?v` يزيد لو تغير الشعار باسمه نفسه (هنا وفي `manifest.webmanifest` و`privacy.html`): `sw.js` يحفظ الأيقونات، فبدونه يبقى القديم في الجوالات -->
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="عالطريق" />
@@ -55,6 +56,6 @@
       عالطريق يحتاج JavaScript. فعّله من إعدادات المتصفح.
     </noscript>
     <!-- The root element for your Expo app. -->
-    <div id="root"><img class="boot" src="/icons/icon-192.png" alt="" /></div>
+    <div id="root"><img class="boot" src="/icons/icon-192.png?v=2" alt="" /></div>
   </body>
 </html>

@@ -17,7 +17,7 @@
 npm run dev      # خادم التطوير (--host عشان تفتحه من الجوال)
 npm test         # vitest على src/core فقط
 npm run build    # tsc -b ثم vite build ← dist/
-npm run icons    # يولّد أيقونات PNG من نفس تصميم public/icons/icon.svg
+npm run icons    # يولّد أيقونات PNG: الدركسون للويب القديم، و«اللفّة» لتطبيق الجوال
 npm run functions # ينسخ ملفات src/core اللي تحتاجها دوال Supabase لـ supabase/functions/_shared (قبل أي نشر)
 ```
 
