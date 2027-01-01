@@ -473,11 +473,15 @@ const sameKey = (word: string, key: string) => word === key || (key.length >= 4 
  * اسم المحل لهالبراند فعلًا؟ لازم يبدأ به: قبله نوعه بس («مكتبة جرير»، «أسواق التميمي»)، فـ«حلويات جرير» و«صيدلية جواهر الدواء» و«مواقف
  * أسواق العثيم» محلات ثانية. وبعده أي شي (الحي، رقم الفرع) إلا نوع محل ثاني («لولو للورود»، «بنده كافيه»).
  */
-function isKnown(name: string, b: KnownBrand): boolean {
+const isKnown = (name: string, b: KnownBrand): boolean => knownIn(readParts(name), b);
+
+/** أجزاء الاسم بكلماتها. القراءة هي الثقيلة وما تتغير من براند لبراند، فتنقرا مرة للاسم */
+const readParts = (name: string): string[][] => partsOf(name).map(rawWords);
+
+function knownIn(parts: string[][], b: KnownBrand): boolean {
   const own = (kinds: CategoryId[]) => kinds.some((k) => b.def.kinds.includes(k));
   let first = true;
-  for (const part of partsOf(name)) {
-    const words = rawWords(part);
+  for (const words of parts) {
     let i = 0;
     let typed = false;
     for (; i < words.length; i++) {
@@ -512,7 +516,8 @@ function elsewhere(next: string | undefined, def: BrandDef, own: (kinds: Categor
 
 /** البراندات المعروفة لمحل من اسمه، وأسماء البراند عند TomTom */
 export function knownBrandsOf(names: string[]): string[] {
-  return KNOWN.filter((b) => names.some((n) => isKnown(n, b))).map((b) => b.def.id);
+  const read = names.map(readParts);
+  return KNOWN.filter((b) => read.some((parts) => knownIn(parts, b))).map((b) => b.def.id);
 }
 
 /** براند معروف في القاموس من كلام المستخدم («الباندا» ← بنده). «حلويات جرير» مو جرير */
