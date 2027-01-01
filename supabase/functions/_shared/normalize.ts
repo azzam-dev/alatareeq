@@ -51,3 +51,8 @@ export function tokenize(text: string): Tok[] {
 export function escapeRegex(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/** مفتاح الغرض: مطبّع وبدون «ال» في أول كل كلمة («القهوة» = «قهوة») */
+export function itemKey(item: string): string {
+  return normalize(item).split(/\s+/).filter(Boolean).map((w) => w.replace(/^ال(?=..)/, '')).join(' ');
+}

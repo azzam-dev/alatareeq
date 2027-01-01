@@ -11,6 +11,7 @@ import { goToGoogle, returned } from './googleSignIn';
 import { brandPlaces } from './brandPlaces';
 import { forgetMine } from './closedPlaces';
 import { forgetDevice } from './deviceId';
+import { itemPlaces } from './itemPlaces';
 import { tilePlaces } from './places';
 import { planner } from './planner';
 import { forgetSupport } from './supportChat';
@@ -178,6 +179,7 @@ export function emptyPhone() {
   forgetDevice();
   brandPlaces.forget();
   tilePlaces.forget();
+  itemPlaces.forget();
   store.clearMine();
 }
 

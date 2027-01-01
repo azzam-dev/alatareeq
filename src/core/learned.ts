@@ -1,5 +1,5 @@
 import { sameWord } from './itemGuess';
-import { normalize } from './normalize';
+import { itemKey } from './normalize';
 import type { Target } from './types';
 
 /**
@@ -20,10 +20,7 @@ export interface LearnedPlace {
 /** مفتاح الغرض ← تفضيله */
 export type Learned = Record<string, LearnedPlace>;
 
-/** مفتاح الغرض: مطبّع وبدون «ال» في أول كل كلمة («القهوة» = «قهوة») */
-export function itemKey(item: string): string {
-  return normalize(item).split(/\s+/).filter(Boolean).map((w) => w.replace(/^ال(?=..)/, '')).join(' ');
-}
+export { itemKey };
 
 export function learnedTarget(learned: Learned, item: string): Target | null {
   const key = itemKey(item);

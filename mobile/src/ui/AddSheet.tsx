@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, View } from 'react-native';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { errandTitle, targetLabel } from '../../../src/core/compose';
@@ -9,8 +9,10 @@ import { CATEGORY_BY_ID } from '../../../src/core/lexicon';
 import { categoriesFor, readReminders, type ReminderInput } from '../../../src/core/reminderInput';
 import type { CategoryId, Reminder, Target } from '../../../src/core/types';
 import { urgentFromText } from '../../../src/core/priority';
+import { asUser } from '../services/account';
 import { useBack } from '../services/back';
 import { family } from '../services/family';
+import { itemPlaces } from '../services/itemPlaces';
 import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
 import { BrandAsk, useBrandCheck } from './BrandAsk';
@@ -20,8 +22,11 @@ import { EXAMPLES } from './samples';
 import { Text, TextInput } from './Text';
 import { C, S, sheet } from './theme';
 
-/** `brandText`: قال «لا» على هالاسم، فيطلع في المحرر يصلحه. `said`: قال «اسم محل»، وهذا اللي كتبه */
-type Asked = ReminderInput & { brandText?: string; said?: string };
+/**
+ * `brandText`: قال «لا» على هالاسم، فيطلع في المحرر يصلحه. `said`: قال «اسم محل»، وهذا اللي كتبه.
+ * `tried`: سألنا عنه Haiku، و`likely` الأقرب عنده لو ما هو متأكد. `refusedStore`: قال «لا» على «اسم محل؟»
+ */
+type Asked = ReminderInput & { brandText?: string; said?: string; tried?: true; likely?: CategoryId[]; refusedStore?: true };
 
 const OTHER_PLACE = 'اكتب اسم المحل بشكل ثاني، أو اختر نوعه من «فئة».';
 export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير اللي لها محل. اختر وين تبي أذكرك.';
@@ -29,7 +34,7 @@ export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير ا�
 /**
  * نافذة الإضافة من زر + تحت. لو فهمنا الغرض ومكانه نحفظ مباشرة،
  * وإلا نفتح المحرر يختار فيه المستخدم وين («أتصل على أبوي» ما ينحفظ بدون محل).
- * غرض ما نعرفه نسأل «من وين؟» بأزرار، ونحفظ الجواب (`src/core/itemGuess.ts`).
+ * غرض ما يعرفه القاموس نسأل عنه Haiku (`services/itemPlaces.ts`)، ولو ما عرفه أو تعطل نسأل «من وين؟» بأزرار ونحفظ الجواب (`src/core/itemGuess.ts`).
  * لو فيها اسم محل («دونات من دنكن») نسأله «تقصد: دانكن دونتس؟» أول، و«لا» تفتح المحرر. ولو ممكن يكون اسم محل («بروست الصفا») نسأله قبلها.
  */
 export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
@@ -52,7 +57,7 @@ export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
     // غيّر الجملة والسؤال ظاهر: نقراها من أول
     if (shared) family.remove(early.current.list.map((r) => r.id)); else for (const r of early.current.list) store.deleteReminder(r.id);
     early.current = { list: [], learned: false };
-    setText(v); setWaiting(null); setMaybe(null); setWhere(null); reset();
+    stopLooking(); setText(v); setWaiting(null); setMaybe(null); setWhere(null); reset();
   };
   const voice = useVoiceInput(edit);
   /** جملة فيها براند، تنتظر «نعم» أو «لا» */
@@ -61,12 +66,17 @@ export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
   const [maybe, setMaybe] = useState<Asked | null>(null);
   /** غرض ما نعرفه: «من وين؟» بأزرار، والجواب ينحفظ فما نسأل عنه مرة ثانية */
   const [where, setWhere] = useState<Asked | null>(null);
+  /** ننتظر Haiku: أسماء الأغراض. `look` رقم السؤال، فجواب سؤال انلغى ما يدخل */
+  const [looking, setLooking] = useState<string | null>(null);
+  const look = useRef(0);
+  const stopLooking = () => { look.current++; setLooking(null); };
+  useEffect(() => () => { look.current++; }, []);
 
   /** `null`: ما لمس الزر، فيشتغل لحاله لو كتب «خبز مستعجل» */
   const [flag, setFlag] = useState<boolean | null>(null);
   const urgent = shared === true && (flag ?? urgentFromText(text));
 
-  const calm = useCalm(maybe?.maybeStore ?? '');
+  const calm = useCalm(maybe?.maybeStore ?? looking ?? '');
 
   const submit = () => {
     const raw = text.trim();
@@ -80,8 +90,10 @@ export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
   /** نسأل عن محل محل («حليب من بنده وبنادول من النهدي» سؤالين)، ولما تخلص الأسئلة نحفظ */
   const next = (raw: string, all: Asked[]) => {
     reset();
+    stopLooking();
     setMaybe(null);
     setWhere(null);
+    all = all.map(fromHaiku);
     const known = all.filter((i) => !i.needsPlace && !i.maybeStore && i.otherwise === undefined);
     const inputs = known.length < all.length ? all.filter((i) => !known.includes(i)) : all;
     if (known.length && inputs !== all) {
@@ -100,6 +112,14 @@ export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
       return;
     }
     const unknown = inputs.find((i) => i.askPlace);
+    const fresh = inputs.filter((i) => i.askPlace && !i.tried && itemPlaces.asks(i.title, asUser)).map((i) => i.title);
+    if (fresh.length) {
+      setWaiting({ raw, inputs });
+      setLooking(joinItems(fresh));
+      const n = look.current;
+      void itemPlaces.ask(fresh, asUser).then(() => { if (n === look.current) next(raw, inputs.map((i) => tried(fromHaiku(i)))); });
+      return;
+    }
     if (unknown) {
       setWaiting({ raw, inputs });
       setWhere(unknown);
@@ -210,8 +230,13 @@ export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
               <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
               <View style={S.row}>
                 <Btn title="نعم" kind="primary" onPress={calm(() => findStore())} flex />
-                <Btn title="لا" onPress={calm(() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined, askPlace: i.needsPlace || undefined } : i))))} flex />
+                <Btn title="لا" onPress={calm(() => next(waiting.raw, waiting.inputs.map((i) => (i.maybeStore === maybe.maybeStore ? { ...i, maybeStore: undefined, refusedStore: true as const, askPlace: i.needsPlace || undefined } : i))))} flex />
               </View>
+            </View>
+          ) : waiting && looking ? (
+            <View style={S.card}>
+              <Text style={S.h2}>أشوف وين ينباع «{looking}»…</Text>
+              <Btn title="أختار أنا" onPress={calm(() => next(waiting.raw, waiting.inputs.map(tried)))} />
             </View>
           ) : waiting && where ? (
             <WhereAsk input={where} onPick={choose} onStore={() => findStore({ ...where, maybeStore: where.title })}
@@ -231,13 +256,25 @@ export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
   );
 }
 
+const tried = (i: Asked): Asked => (i.askPlace ? { ...i, tried: true } : i);
+
+/** جواب Haiku المحفوظ في الجوال: عرف محله ← ينضاف، واسم محل ← «اسم محل؟»، ومو متأكد ← اقتراحاته أول الأزرار */
+function fromHaiku(i: Asked): Asked {
+  const a = i.askPlace && !i.tried ? itemPlaces.known(i.title) : null;
+  if (!a) return i;
+  if (a.kind === 'item') return { ...i, target: { kind: 'category', categories: a.shops }, needsPlace: false, askPlace: undefined };
+  // قال «لا» قبل على «اسم محل؟»: ما نعيدها
+  if (a.kind === 'store' && !i.refusedStore) return { ...i, tried: true, askPlace: undefined, maybeStore: i.title };
+  return { ...i, tried: true, likely: a.shops };
+}
+
 /** غرض ما نعرفه: أربع أماكن، و«اسم محل»، و«نوع ثاني» يفتح المحرر */
 function WhereAsk({ input, onPick, onStore, onOther }: { input: Asked; onPick: (c: CategoryId) => void; onStore: () => void; onOther: () => void }) {
   const choices = useMemo(() => {
     const { reminders } = store.get();
     const used = [...new Set(reminders.flatMap((r) => (r.target?.kind === 'category' ? r.target.categories : [])))];
-    return placeChoices(input.title, rankCategories(used, reminders).slice(0, 2));
-  }, [input.title]);
+    return placeChoices(input.title, [...(input.likely ?? []), ...rankCategories(used, reminders).slice(0, 2)]);
+  }, [input.title, input.likely]);
   const calm = useCalm(input.title);
   return (
     <View style={S.card}>
