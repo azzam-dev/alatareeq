@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Modal, Pressable, ScrollView, View } from 'react-native';
 import { familyActive, familyDone, familyErrands, isLocked, isUrgent } from '../../../src/core/family';
 import { dots } from '../../../src/core/readableName';
@@ -12,6 +12,7 @@ import { formatWhen, isOverdue, placeWithBranch, reminderMeta } from './format';
 import { Icon } from './Icon';
 import { Btn, NavRow, Panel, ScreenHeader, useCalm } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
+import { useMinute } from './still';
 import { Text } from './Text';
 import { C, S, sheet } from './theme';
 
@@ -19,9 +20,11 @@ export type FamilyPage = 'create' | 'join' | 'code' | 'people';
 export const offline = () => showNotice('ما وصلنا', 'شيّك على النت وجرّب.');
 
 /** «العائلة» في «مذكرة»: بداية لو ما عنده، وإلا القائمة المشتركة */
-export function FamilyNotes({ tabs, onSettings, onEdit, onPage }: { tabs: ReactNode; onSettings: () => void; onEdit: (d: Draft) => void; onPage: (p: FamilyPage) => void }) {
+export const FamilyNotes = memo(function FamilyNotes({ tabs, onSettings, onEdit, onPage }: { dark: boolean; tabs: ReactNode; onSettings: () => void; onEdit: (d: Draft) => void; onPage: (p: FamilyPage) => void }) {
   const f = useFamily();
-  const { gpsError } = useEngine();
+  const gpsError = useEngine((st) => st.gpsError);
+  // «مستعجل» ينتهي والقفل ينفك بالوقت
+  useMinute();
   const { user } = useAccount();
   const items = useMemo(() => familyErrands(f), [f]);
   const list = familyActive(items, Date.now());
@@ -72,7 +75,7 @@ export function FamilyNotes({ tabs, onSettings, onEdit, onPage }: { tabs: ReactN
       {locked && <LockedBox r={locked} canDelete={locked.family!.mine || f.owner} onClose={() => setHeld(null)} />}
     </View>
   );
-}
+});
 
 function Waiting() {
   const [busy, setBusy] = useState(false);
@@ -138,7 +141,7 @@ function LockedBox({ r, canDelete, onClose }: { r: Reminder; canDelete: boolean;
 const dayName = (day: string) => formatWhen(new Date(`${day}T12:00:00`).getTime(), false);
 
 /** «تمت» العائلة: مين جابه وبأي يوم، بدون ساعة ولا محل */
-export function FamilyDone({ tabs, onSettings }: { tabs: ReactNode; onSettings: () => void }) {
+export const FamilyDone = memo(function FamilyDone({ tabs, onSettings }: { dark: boolean; tabs: ReactNode; onSettings: () => void }) {
   const f = useFamily();
   const days = useMemo(() => familyDone(familyErrands(f)), [f]);
   return (
@@ -170,7 +173,7 @@ export function FamilyDone({ tabs, onSettings }: { tabs: ReactNode; onSettings: 
       ))}
     </ScrollView>
   );
-}
+});
 
 const styles = sheet(() => ({
   row: { paddingVertical: 12, gap: 10 },

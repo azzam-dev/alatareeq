@@ -1033,6 +1033,13 @@ export function isMoving(st: EngineStatus): boolean {
 
 export const engine = new Engine();
 
-export function useEngine(): EngineStatus {
-  return useSyncExternalStore(engine.subscribe, engine.getSnapshot);
+/**
+ * اللي تحتاجه الشاشة من المحرك بس. المحرك يتحدث مع كل موقع (كل ثانية وهو يسوق)، فلو أخذت حالته كاملة انرسمت الشاشة كلها كل ثانية.
+ * `select` يرجّع قيمة عادية أو نفس الكائن، مو كائن جديد (مثل `useStore`).
+ */
+export function useEngine<T>(select: (st: EngineStatus) => T): T {
+  return useSyncExternalStore(engine.subscribe, () => select(engine.getSnapshot()));
 }
+
+/** كل شي ومع كل موقع: لأدوات الاختبار بس */
+export const useEngineLive = (): EngineStatus => useEngine((st) => st);

@@ -68,7 +68,9 @@ export function SettingsScreen({ onBack, onLegal, onTrip, onSupport, onAccount, 
   }, [refresh]);
 
   // المتصفح يسأل عن الموقع بنافذته، والجواب يوصل بعد ما نطلبه: نحدّث الحالة لما يوصل
-  const { source, waitingFix, gpsError } = useEngine();
+  const source = useEngine((st) => st.source);
+  const waitingFix = useEngine((st) => st.waitingFix);
+  const gpsError = useEngine((st) => st.gpsError);
   useEffect(() => { void refresh(); }, [refresh, source, waitingFix, gpsError]);
 
   const askGeo = async () => {

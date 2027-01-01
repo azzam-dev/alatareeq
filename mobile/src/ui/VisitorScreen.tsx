@@ -48,7 +48,7 @@ export function VisitorScreen({ onTour }: { onTour: () => void }) {
         <Text style={[S.text, { flex: 1, fontWeight: '600' }]}>{mine.length ? 'أغراضك باقية. سجّل ونكمل ننبهك.' : 'تتفرج الحين، وهذي أمثلة.'}</Text>
         <Text style={[S.text, { color: C.brand, fontWeight: '700' }]}>سجّل</Text>
       </Pressable>
-      <BottomBar on="notes" onNotes={() => undefined} onAdd={ask} onDone={ask} />
+      <BottomBar dark={isDark()} on="notes" onNotes={() => undefined} onAdd={ask} onDone={ask} />
       {join && <JoinSheet onClose={() => setJoin(false)} />}
     </SafeAreaView>
   );

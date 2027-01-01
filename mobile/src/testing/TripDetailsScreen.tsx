@@ -4,7 +4,7 @@ import { formatDistance, placeTitle } from '../../../src/core/compose';
 import { distanceM } from '../../../src/core/geo';
 import type { Settings } from '../../../src/core/types';
 import { DOT, dots } from '../../../src/core/readableName';
-import { useEngine, type EngineStatus } from '../services/engine';
+import { useEngineLive, type EngineStatus } from '../services/engine';
 import { candText, fetchTileRows, liveMap, summarize, type TileRow } from './tripDetails';
 import { useTripLogs, useTripLogOn, type TripLog } from './tripLog';
 import { useStore } from '../state/store';
@@ -29,7 +29,7 @@ const LIVE_EVERY_MS = 800;
 export function TripDetailsScreen({ onBack }: { onBack: () => void }) {
   const on = useTripLogOn();
   const { current, history } = useTripLogs();
-  const status = useThrottled(useEngine(), LIVE_EVERY_MS);
+  const status = useThrottled(useEngineLive(), LIVE_EVERY_MS);
   const settings = useStore((s) => s.settings);
   const watching = status.source !== 'none';
   const trips = useMemo(() => (current ? [current, ...history] : history), [current, history]);

@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import { useFonts } from 'expo-font';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, I18nManager, Platform, Pressable, View } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { targetLabel } from '../src/core/compose';
@@ -39,6 +39,7 @@ import { SignInScreen } from './src/ui/SignInScreen';
 import { SupportScreen } from './src/ui/SupportScreen';
 import { TourAsk, TourGuide } from './src/ui/TourScreen';
 import { VisitorScreen } from './src/ui/VisitorScreen';
+import { useSame } from './src/ui/still';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
@@ -73,8 +74,10 @@ function Root() {
   const pendingGo = useStore((s) => s.pendingGo);
   const reminders = useStore((s) => s.reminders);
   const all = useAll();
-  const status = useEngine();
-  const { alerts } = status;
+  const dark = useStore((s) => s.dark);
+  // المحرك يتحدث كل ثانية وهو يسوق: ناخذ التنبيه والسؤال بس، عشان ما ينرسم التطبيق كله معه
+  const alert = useEngine((st) => st.alerts[0]);
+  const asking = useEngine((st) => !st.alerts[0] && !!pendingGo && askReady(st, pendingGo));
   const { ready, entry } = useAccount();
   // شاشة الدخول قدام كل شي، وتحتها التطبيق يبدأ من أوله
   const signIn = CAN_SIGN_IN && entry === 'ask';
@@ -91,7 +94,7 @@ function Root() {
   const [tripFrom, setTripFrom] = useState<'tab' | 'settings'>('settings');
   // أكثر من واحد لو الجملة فيها كذا غرض بدون محل: محرر لكل واحد
   const [drafts, setDrafts] = useState<Draft[]>([]);
-  const setDraft = (d: Draft) => setDrafts([d]);
+  const setDraft = useSame((d: Draft) => setDrafts([d]));
   const [adding, setAdding] = useState<ListName | null>(null);
   // ما ينحفظ: التطبيق يفتح دايم على «مذكرتي»، عشان ما ينكتب شي خاص عند أهله بالغلط
   const [list, setList] = useState<ListName>('mine');
@@ -102,7 +105,7 @@ function Root() {
   const [added, setAdded] = useState<{ rs: Reminder[]; learned: boolean } | null>(null);
   const learnNotice = useStore((s) => s.learnNotice);
 
-  const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
+  const openTab = useSame((t: Tab) => { setScreen(t); setLastTab(t); });
   // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
   const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
   const overTab = screen === 'settings' || screen === 'account' || screen === 'support' || screen === 'legal' || screen === 'trip';
@@ -171,10 +174,28 @@ function Root() {
     if (hydrated && ready && inside) void engine.resumeGps();
   }, [hydrated, ready, inside]);
 
+  // أزرار «مذكرة» و«تمت» و«العائلة»: ثابتة، فنافذة تنفتح أو رسالة تطلع ما ترسم القائمة من جديد
+  const openSettings = useSame(() => setScreen('settings'));
+  // نسخة التجربة بس: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
+  const toMap = useSame(() => { startRecording(); setTripFrom('tab'); setScreen('trip'); });
+  const openMap = TEST_TOOLS ? toMap : undefined;
+  const openPlan = useSame(() => setScreen('plan'));
+  const openSupport = useSame(() => { setSupportFrom('notes'); setScreen('support'); });
+  const openFamily = useSame((p: FamilyPage) => { setFamilyPage(p); setFromPeople(false); setScreen('family'); });
+  const showFamily = CAN_SIGN_IN && list === 'family';
+  // للي قدامه: وهو في قائمة العائلة تنكتب لهم
+  const add = useSame(() => setAdding(showFamily && home.state === 'in' && (screen === 'notes' || screen === 'done') ? 'family' : 'mine'));
+  const toNotes = useSame(() => openTab('notes'));
+  const toDone = useSame(() => openTab('done'));
+  const pickList = useSame((v: ListName) => { setList(v); if (v === 'family') void family.sync(); });
+  const dot = home.asking.length > 0 && list === 'mine';
+  // بدون حسابات (نسخة بدون إعداد Google، وتطبيق الجوال): بدون عائلة، والعنوان مثل قبل
+  const tabs = useMemo(() => (CAN_SIGN_IN ? <ListTabs value={list} dot={dot} onChange={pickList} /> : undefined), [list, dot, dark]);
+
   // حركة الدخول تسلّم لأول شاشة، ولو جاء تنبيه ما تغطيه
   const drawn = hydrated && ready;
   useEffect(() => { if (drawn) openingReady(); }, [drawn]);
-  const alerting = alerts.length > 0;
+  const alerting = !!alert;
   useEffect(() => { if (alerting) { cutOpening(); if (touring) endTour(); } }, [alerting]);
 
   if (!drawn) {
@@ -194,32 +215,21 @@ function Root() {
   // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
   const fresh = added?.rs.flatMap((r) => all.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
 
-  const openSettings = () => setScreen('settings');
-  // نسخة التجربة بس: الخريطة الحية من 🗺 فوق، وتشغّل تسجيل المشوار لو كان مطفي (المسار والمربعات منه)
-  const openMap = TEST_TOOLS ? () => { startRecording(); setTripFrom('tab'); setScreen('trip'); } : undefined;
-
-  // بدون حسابات (نسخة بدون إعداد Google، وتطبيق الجوال): بدون عائلة، والعنوان مثل قبل
-  const tabs = CAN_SIGN_IN ? <ListTabs value={list} dot={home.asking.length > 0 && list === 'mine'} onChange={(v) => { setList(v); if (v === 'family') void family.sync(); }} /> : undefined;
-  const showFamily = CAN_SIGN_IN && list === 'family';
-  const openFamily = (p: FamilyPage) => { setFamilyPage(p); setFromPeople(false); setScreen('family'); };
-  // للي قدامه: وهو في قائمة العائلة تنكتب لهم
-  const add = () => setAdding(showFamily && home.state === 'in' && (screen === 'notes' || screen === 'done') ? 'family' : 'mine');
-
   return (
     <SafeAreaView style={S.screen} edges={['top', 'left', 'right']}>
       {/* سؤال «خلصت؟» ما يطلع وأنت تسوق. مكانه فوق الشاشة وهي تنزل تحته، فما يغطي شي وهو ينتظر الجواب */}
-      {!alerts[0] && pendingGo && askReady(status, pendingGo) && (
+      {asking && pendingGo && (
         <View style={styles.askWrap}>
           <GoCheckCard key={pendingGo.alertId} pending={pendingGo} />
         </View>
       )}
       <View style={{ flex: 1 }}>
-        {screen === 'notes' && showFamily && <FamilyNotes tabs={tabs} onSettings={openSettings} onEdit={setDraft} onPage={openFamily} />}
-        {screen === 'done' && showFamily && <FamilyDone tabs={tabs} onSettings={openSettings} />}
+        {screen === 'notes' && showFamily && <FamilyNotes dark={dark} tabs={tabs} onSettings={openSettings} onEdit={setDraft} onPage={openFamily} />}
+        {screen === 'done' && showFamily && <FamilyDone dark={dark} tabs={tabs} onSettings={openSettings} />}
         {screen === 'family' && <FamilyScreen page={familyPage} onBack={() => (familyPage === 'code' && fromPeople ? setFamilyPage('people') : leaveFamily())} onPage={(p) => { setFromPeople(familyPage === 'people'); setFamilyPage(p); }} />}
-        {screen === 'notes' && !showFamily && <NotesScreen tabs={tabs} onAdd={add} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={() => setScreen('plan')} onSupport={() => { setSupportFrom('notes'); setScreen('support'); }} />}
+        {screen === 'notes' && !showFamily && <NotesScreen dark={dark} tabs={tabs} onAdd={add} onEdit={setDraft} onSettings={openSettings} onMap={openMap} onPlan={openPlan} onSupport={openSupport} />}
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
-        {screen === 'done' && !showFamily && <DoneScreen tabs={tabs} onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
+        {screen === 'done' && !showFamily && <DoneScreen dark={dark} tabs={tabs} onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
           <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTour={() => { openTab('notes'); setList('mine'); setTouring(true); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
@@ -261,15 +271,15 @@ function Root() {
         )}
       </View>
 
-      {alerts[0] && (
+      {alert && (
         <View style={styles.alertWrap}>
-          <AlertCard key={alerts[0].id} alert={alerts[0]} />
+          <AlertCard key={alert.id} alert={alert} />
         </View>
       )}
 
       {/* «الدعم» و«العائلة» بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
       {screen === 'support' || screen === 'family' ? <SafeAreaView edges={['bottom']} /> : (
-        <BottomBar on={screen === 'notes' || screen === 'done' ? screen : null} onNotes={() => openTab('notes')} onAdd={add} onDone={() => openTab('done')} />
+        <BottomBar dark={dark} on={screen === 'notes' || screen === 'done' ? screen : null} onNotes={toNotes} onAdd={add} onDone={toDone} />
       )}
 
       {adding && (

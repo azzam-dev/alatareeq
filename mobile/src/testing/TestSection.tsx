@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { formatDetour, formatDistance } from '../../../src/core/compose';
 import { CAN_NOTIFY, notify, showNotice } from '../services/device';
-import { engine, useEngine, type CandView } from '../services/engine';
+import { engine, useEngine, useEngineLive, type CandView } from '../services/engine';
 import { Btn, Chip, Chips, Fold, ToggleRow } from '../ui/parts';
 import { Text } from '../ui/Text';
 import { S } from '../ui/theme';
@@ -12,7 +12,7 @@ import { TRIALS, type TrialId } from './trials';
 
 /** أدوات المختبرين، مقفلة. تبقى مفتوحة والمشوار التجريبي شغال عشان يوقفه */
 export function TestSection({ onTrip, notifOn }: { onTrip: () => void; notifOn: boolean }) {
-  const running = useEngine().source === 'test';
+  const running = useEngine((st) => st.source) === 'test';
   return (
     <Fold title="مشوار تجريبي وأدوات الاختبار" start={running}>
       <View style={{ gap: 18 }}>
@@ -59,7 +59,7 @@ const CAND_STATUS: Record<CandView['status'], string> = {
 
 /** «جرّب بدون ما تسوق»: مشوار على شارع العليا بأماكن حقيقية، بسرعة تختارها */
 function TrialTrip() {
-  const status = useEngine();
+  const status = useEngineLive();
   const [mult, setMult] = useState(5);
   const [trial, setTrial] = useState<TrialId>('olaya');
   const running = status.source === 'test' && status.test;

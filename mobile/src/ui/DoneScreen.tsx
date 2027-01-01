@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { memo, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { countReminders, expiredReminders, finished, groupDone, groupDoneBy, type DoneGroup, type DoneSort } from '../../../src/core/doneGroups';
 import type { Reminder } from '../../../src/core/types';
@@ -19,7 +19,7 @@ type SortBy = 'date' | DoneSort;
  * («خبز، صامولي · بنده»)، وتنفرز بالفئة أو بالمكان؛ و«انتهى موعدها وما جبتها» بزر «رجّعها» بالأحدث دائمًا.
  * الحذف كله ورا 🗑 فوق يسار (طلب صاحب المشروع): بعد ما يضغطه بس تصير الدوائر للاختيار، ومكانه زر يحذف المحدد، أو الكل لو ما حدد شي.
  */
-export function DoneScreen({ tabs, onEdit, onSettings, onMap }: { tabs?: ReactNode; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void }) {
+export const DoneScreen = memo(function DoneScreen({ tabs, onEdit, onSettings, onMap }: { dark: boolean; tabs?: ReactNode; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void }) {
   const reminders = useStore((s) => s.reminders);
   const [showOlder, setShowOlder] = useState(false);
   // ما ينحفظ: كل ما تفتح «تمت» يبدأ بالتاريخ
@@ -137,7 +137,7 @@ export function DoneScreen({ tabs, onEdit, onSettings, onMap }: { tabs?: ReactNo
       )}
     </View>
   );
-}
+});
 
 /** وضع التحديد: الصف كامل يحدد */
 interface Picking {

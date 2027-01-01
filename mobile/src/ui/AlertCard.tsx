@@ -13,7 +13,7 @@ const NO_ACTIONS: Action[] = [{ action: 'notHere', label: 'مو هذا المح�
 
 /** وأنت تسوق ضغطة وحدة تكفي: «لا» = مو هذا المحل، والغرض ينبه عند غيره */
 export function AlertCard({ alert }: { alert: ActiveAlert }) {
-  const moving = isMoving(useEngine());
+  const moving = useEngine(isMoving);
   const [no, setNo] = useState(false);
   const calm = useCalm(no ? 'no' : '');
   const bg = C.sign;

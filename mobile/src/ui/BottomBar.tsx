@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Pressable, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Icon, type IconName } from './Icon';
@@ -6,7 +7,7 @@ import { spot, type Spot } from './tourSpots';
 import { C, ROW, sheet } from './theme';
 
 /** الشريط اللي تحت: «مذكرة» و+ و«تمت». الزائر يشوف نفسه (`VisitorScreen`) */
-export function BottomBar({ on, onNotes, onAdd, onDone }: { on: 'notes' | 'done' | null; onNotes: () => void; onAdd: () => void; onDone: () => void }) {
+export const BottomBar = memo(function BottomBar({ on, onNotes, onAdd, onDone }: { dark: boolean; on: 'notes' | 'done' | null; onNotes: () => void; onAdd: () => void; onDone: () => void }) {
   return (
     <SafeAreaView edges={['bottom']} style={styles.bar}>
       <View style={{ flexDirection: ROW, alignItems: 'center' }}>
@@ -23,7 +24,7 @@ export function BottomBar({ on, onNotes, onAdd, onDone }: { on: 'notes' | 'done'
       </View>
     </SafeAreaView>
   );
-}
+});
 
 function TabButton({ label, icon, on, onPress, at }: { at?: Spot; label: string; icon: IconName; on: boolean; onPress: () => void }) {
   return (

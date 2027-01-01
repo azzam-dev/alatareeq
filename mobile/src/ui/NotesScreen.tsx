@@ -1,5 +1,5 @@
 import * as Location from 'expo-location';
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
 import { countReminders } from '../../../src/core/doneGroups';
 import { namesLine, notesList, type NotesView } from '../../../src/core/notesView';
@@ -17,19 +17,10 @@ import { HomeBtn } from './HomeBtn';
 import { Icon } from './Icon';
 import { ConfirmBox, IconBtn, ScreenHeader, SectionHead } from './parts';
 import { draftFromReminder, type Draft } from './ReminderEditor';
+import { useMinute, useSame } from './still';
 import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
 import { TripModeCard } from './TripModeCard';
-
-/** الشاشة مفتوحة وما تغيّر شي: «آخر موعد اليوم» لازم يصير «فات موعده» لحاله */
-function useMinute(): number {
-  const [minute, setMinute] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setMinute((m) => m + 1), 60_000);
-    return () => clearInterval(t);
-  }, []);
-  return minute;
-}
 
 const priorityColor = (p: Priority) => ({ high: C.high, normal: C.normal, low: C.low })[p];
 
@@ -38,18 +29,22 @@ const priorityColor = (p: Priority) => ({ high: C.high, normal: C.normal, low: C
  * الحذف ورا السلة اللي جنب العدد (طلب صاحب المشروع). هذي أغراض لسا ما انجابت، فالحذف شكله غير «تم»: السطر ينشطب بالأحمر وعليه ✕ مو ✓، وما فيه
  * «احذف الكل» بضغطة: «حدد الكل» أول، ثم «احذف»، ثم تأكيد فيه العدد والأسماء.
  */
-export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, onSupport }: {
-  tabs?: ReactNode; onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void; onSupport: () => void;
+export const NotesScreen = memo(function NotesScreen({ dark, tabs, onAdd, onEdit, onSettings, onMap, onPlan, onSupport }: {
+  dark: boolean; tabs?: ReactNode; onAdd: () => void; onEdit: (d: Draft) => void; onSettings: () => void; onMap?: () => void; onPlan: () => void; onSupport: () => void;
 }) {
   const answered = useNewAnswer();
   const reminders = useStore((s) => s.reminders);
   const planning = useStore((s) => s.tripMode) === 'plan';
   const saveFailed = useStore((s) => s.saveFailed);
-  const status = useEngine();
+  const source = useEngine((st) => st.source);
+  const mode = useEngine((st) => st.mode);
+  const waitingFix = useEngine((st) => st.waitingFix);
+  const gpsError = useEngine((st) => st.gpsError);
+  const moving = useEngine(isMoving);
   const web = useWebDrive();
   const home = useHomeScreen();
   // ملاحظات قبل ما تمشي بس
-  const parked = !planning && status.source === 'gps' && !isMoving(status);
+  const parked = !planning && source === 'gps' && !moving;
   // ما ينحفظ: كل ما تفتح «مذكرة» تبدأ بـ«الكل»
   const [view, setView] = useState<NotesView>('all');
 
@@ -57,15 +52,15 @@ export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, on
   const { now, later } = useMemo(() => notesList(reminders, view, Date.now()), [reminders, view, minute]);
   const empty = !reminders.some((r) => r.status === 'active');
 
-  const watching = status.source === 'test' || (!planning && status.source !== 'none');
-  const statusText = status.source === 'test' ? trialStatus(status.mode)
+  const watching = source === 'test' || (!planning && source !== 'none');
+  const statusText = source === 'test' ? trialStatus(mode)
     : planning ? 'رايح لوجهة، والتنبيهات موقفة'
-    : status.source === 'gps' ? (status.waitingFix ? 'ننتظر موقعك' : MODE_TEXT[status.mode])
+    : source === 'gps' ? (waitingFix ? 'ننتظر موقعك' : MODE_TEXT[mode])
       : 'المراقبة متوقفة';
-  const open = (r: Reminder) => onEdit(draftFromReminder(r));
+  const open = useSame((r: Reminder) => onEdit(draftFromReminder(r)));
 
   // قال «بعدين» في الترحيب، أو قفل الموقع: بدونه ما يوصل ولا تنبيه، و«المراقبة متوقفة» لحالها ما تقول وش يسوي
-  const off = !planning && !empty && status.source === 'none' && !status.gpsError;
+  const off = !planning && !empty && source === 'none' && !gpsError;
   const [geo, setGeo] = useState<'ask' | 'denied' | null>(null);
   useEffect(() => {
     if (!off) { setGeo(null); return; }
@@ -83,14 +78,13 @@ export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, on
   const shown = [...now, ...later];
   // اللي قدامه في الخانة بس: ما ينحذف شي ما يشوفه
   const chosen = picking ? shown.filter((r) => picked.has(r.id)) : [];
-  const pick: Picking | undefined = picking ? {
-    has: (r) => picked.has(r.id),
-    toggle: (r) => {
-      const next = new Set(picked);
-      if (!next.delete(r.id)) next.add(r.id);
-      setPicked(next);
-    },
-  } : undefined;
+  const toggle = useSame((r: Reminder) => {
+    const next = new Set(picked);
+    if (!next.delete(r.id)) next.add(r.id);
+    setPicked(next);
+  });
+  const pick: Picking | undefined = picking ? { has: (r) => picked.has(r.id), toggle } : undefined;
+  const list = { dark, minute, onOpen: open, pick };
   // ينحفظ لما يضغط «احذف»: اللي ينحذف هو نفسه المكتوب في التأكيد
   const [asking, setAsking] = useState<Reminder[] | null>(null);
 
@@ -105,8 +99,8 @@ export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, on
           />
           <TripModeCard onPlan={onPlan} />
           {saveFailed && <Text style={S.note}>الذاكرة مليانة، وآخر تغيير ما انحفظ.</Text>}
-          {!planning && status.gpsError && <Text style={S.note}>{status.gpsError}</Text>}
-          {answered && !isMoving(status) && (
+          {!planning && gpsError && <Text style={S.note}>{gpsError}</Text>}
+          {answered && !moving && (
             <View style={[S.list, S.row, { justifyContent: 'space-between', paddingVertical: 4 }]}>
               <Text style={[S.text, { flex: 1 }]}>الدعم رد عليك.</Text>
               <Pressable accessibilityRole="button" onPress={onSupport} hitSlop={4} style={styles.action}>
@@ -155,7 +149,7 @@ export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, on
           {empty ? (
             <BlankPage onAdd={onAdd} />
           ) : now.length > 0 ? (
-            <List items={now} onOpen={open} pick={pick} />
+            <List items={now} {...list} />
           ) : view === 'deadline' && later.length === 0 ? (
             <View>
               <Text style={S.empty}>ولا غرض له موعد.</Text>
@@ -167,7 +161,7 @@ export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, on
           {later.length > 0 && (
             <View style={{ gap: 8 }}>
               <SectionHead title="لاحقًا" count={later.length} />
-              <List items={later} onOpen={open} pick={pick} />
+              <List items={later} {...list} />
             </View>
           )}
         </View>
@@ -181,7 +175,7 @@ export function NotesScreen({ tabs, onAdd, onEdit, onSettings, onMap, onPlan, on
       )}
     </View>
   );
-}
+});
 
 /** وضع الحذف: السطر كامل يحدد، وما فيه «تم» ولا فتح */
 interface Picking {
@@ -256,21 +250,24 @@ function BlankPage({ onAdd }: { onAdd: () => void }) {
   );
 }
 
-function List({ items, onOpen, pick }: { items: Reminder[]; onOpen: (r: Reminder) => void; pick?: Picking }) {
+/** اللي يغيّر شكل السطر غير الغرض نفسه: الوضع، والوقت («فات موعده»). السطور عليها `memo`، فاللي ما تغيّر ما ينرسم من جديد */
+interface Look { dark: boolean; minute: number }
+
+function List({ items, onOpen, pick, ...look }: Look & { items: Reminder[]; onOpen: (r: Reminder) => void; pick?: Picking }) {
   return (
     <View style={S.list}>
       {items.map((r, i) => (pick
-        ? <PickRow key={r.id} r={r} first={i === 0} on={pick.has(r)} onPress={() => pick.toggle(r)} />
-        : <Row key={r.id} r={r} first={i === 0} onOpen={() => onOpen(r)} />))}
+        ? <PickRow key={r.id} r={r} first={i === 0} on={pick.has(r)} onPress={pick.toggle} {...look} />
+        : <Row key={r.id} r={r} first={i === 0} onOpen={onOpen} {...look} />))}
     </View>
   );
 }
 
-function PickRow({ r, first, on, onPress }: { r: Reminder; first: boolean; on: boolean; onPress: () => void }) {
+const PickRow = memo(function PickRow({ r, first, on, onPress }: Look & { r: Reminder; first: boolean; on: boolean; onPress: (r: Reminder) => void }) {
   return (
     <Pressable
       accessibilityRole="checkbox" accessibilityState={{ checked: on }} aria-checked={on} accessibilityLabel={`حدد ${r.title || 'تذكير'} للحذف`}
-      onPress={onPress} style={[S.row, styles.row, !first && { borderTopWidth: 1, borderTopColor: C.line }]}
+      onPress={() => onPress(r)} style={[S.row, styles.row, !first && { borderTopWidth: 1, borderTopColor: C.line }]}
     >
       <View style={[styles.check, on && styles.checkBad]}>{on && <Icon name="close" size={16} color={C.on} />}</View>
       <View style={{ flex: 1 }}>
@@ -279,16 +276,16 @@ function PickRow({ r, first, on, onPress }: { r: Reminder; first: boolean; on: b
       </View>
     </Pressable>
   );
-}
+});
 
-function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => void }) {
+const Row = memo(function Row({ r, first, onOpen }: Look & { r: Reminder; first: boolean; onOpen: (r: Reminder) => void }) {
   const markDone = () => store.updateReminder(r.id, { status: 'done', doneAt: Date.now(), notFoundAt: undefined });
   const overdue = isOverdue(r);
   return (
     <View style={[S.row, styles.row, !first && { borderTopWidth: 1, borderTopColor: C.line }]}>
       <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: false }} accessibilityLabel={`تم ${r.title}`}
         onPress={markDone} hitSlop={8} style={styles.check} />
-      <Pressable accessibilityRole="button" onPress={onOpen} style={{ flex: 1 }}>
+      <Pressable accessibilityRole="button" onPress={() => onOpen(r)} style={{ flex: 1 }}>
         <View style={[S.row, { gap: 8 }]}>
           <View
             style={[styles.dot, { backgroundColor: priorityColor(r.priority ?? 'normal') }]}
@@ -317,7 +314,7 @@ function Row({ r, first, onOpen }: { r: Reminder; first: boolean; onOpen: () => 
       )}
     </View>
   );
-}
+});
 
 const styles = sheet(() => ({
   // خلفيته بعرض الشاشة: لما يثبت فوق ما تبان القائمة من تحته
