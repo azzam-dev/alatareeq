@@ -1,14 +1,10 @@
 import { StyleSheet, Text as RNText, TextInput as RNTextInput, type TextInputProps, type TextProps } from 'react-native';
 
 /**
- * خط التطبيق: IBM Plex Sans Arabic (رخصة OFL، الملفات في `assets/fonts`). كل كلام في الواجهة يستورد `Text` و`TextInput` من هنا، مو من
+ * خط التطبيق: IBM Plex Sans Arabic (رخصة OFL، الملفات في `fonts.ts`). كل كلام في الواجهة يستورد `Text` و`TextInput` من هنا، مو من
  * `react-native`: الخط المضاف له ملف لكل وزن، فالوزن يختار الملف.
  */
-export const FONTS = {
-  'Plex-400': require('../../assets/fonts/IBMPlexSansArabic_400Regular.ttf'),
-  'Plex-600': require('../../assets/fonts/IBMPlexSansArabic_600SemiBold.ttf'),
-  'Plex-700': require('../../assets/fonts/IBMPlexSansArabic_700Bold.ttf'),
-};
+export { FONTS } from './fonts';
 
 let ready = false;
 /** الخط ما وصل (نسخة المتصفح بدون نت): يبقى خط الجوال، والتطبيق يفتح عادي */

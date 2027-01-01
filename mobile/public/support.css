@@ -1,8 +1,8 @@
 /* صفحة الدعم. نفس ألوان `mobile/src/ui/theme.ts` */
 :root { color-scheme: light dark; --bg: #F6F3F1; --card: #FFFEFD; --ink: #2B2735; --sub: #675F73; --line: #DDD5D9; --soft: #EDE8EB; --on: #FFFEFD; --brand: #65588A; --fill: #65588A; --bad: #AE3B36; --red: #AE3B36; --tint: #ECE7F2; }
 @media (prefers-color-scheme: dark) { :root { --bg: #1D1A1F; --card: #29252D; --ink: #FAF7F5; --sub: #D4CDD7; --line: #4A4350; --soft: #29252D; --on: #484055; --brand: #D3C8F2; --fill: #675A8F; --bad: #FCC3BC; --red: #B03F3A; --tint: #363044; } }
-@font-face { font-family: Plex; font-weight: 400; src: url(/fonts/plex-400.ttf); font-display: swap; }
-@font-face { font-family: Plex; font-weight: 700; src: url(/fonts/plex-700.ttf); font-display: swap; }
+@font-face { font-family: Plex; font-weight: 400; src: url(/fonts/sans-400.v1.woff2); font-display: swap; }
+@font-face { font-family: Plex; font-weight: 700; src: url(/fonts/sans-700.v1.woff2); font-display: swap; }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 Plex, -apple-system, system-ui, Tahoma, sans-serif; }
 main { max-width: 460px; margin: 0 auto; padding: calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
