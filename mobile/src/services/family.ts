@@ -10,10 +10,15 @@ import { call, REFUSED, send } from './familyServer';
 
 /**
  * مذكرة العائلة في الجوال: كل شي يسويه يبان عنده على طول وينكتب في `ops`، ثم يرتفع بالترتيب. بدون نت يبقى لين يرجع.
- * نسأل السيرفر كل `POLL_MS` والتطبيق قدامه بس. **نفس المدة وهو يسوق وهو واقف**: لو أسرعنا وهو يسوق صار السيرفر يعرف مين يسوق الحين.
+ * نسأل السيرفر كل `POLL_MS` والتطبيق قدامه بس، وكل `LIVE_MS` و«العائلة» نفسها قدامه: الغرض الجديد يبان خلال ثانيتين.
+ * **نفس المدة وهو يسوق وهو واقف**: لو أسرعنا وهو يسوق صار السيرفر يعرف مين يسوق الحين. السرعة من الشاشة المفتوحة بس.
  * الطلبات هنا الغرض بس: وين هو ووين راح ما ينذكر أبد.
  */
 const POLL_MS = 15_000;
+/** بعد كل رد بهالمدة نسأل من جديد. السؤال اللي ما فيه جديد رده صغير وما يرسم الشاشة */
+const LIVE_MS = 1_500;
+/** ما تغيّر شي هالمدة والشاشة مفتوحة: نرجع لـ`POLL_MS`. جوال منسي على «العائلة» ما يصرف بطارية ولا نت */
+const LIVE_FOR_MS = 5 * 60_000;
 /** تنبيه عن غرض للعائلة: لازم نسختنا أجدد من كذا، يمكن أحد سبقه */
 const FRESH_MS = 5_000;
 /** وننتظر السيرفر كذا بالكثير، ثم ننبه باللي عندنا (بدون نت) */
@@ -24,6 +29,10 @@ let running: Promise<boolean> | null = null;
 let again = false;
 let syncedAt = 0;
 let askedAt = 0;
+/** «العائلة» قدامه الحين، وآخر مرة تغيّر فيها شي */
+let watched = false;
+let stirredAt = 0;
+let liveTimer: ReturnType<typeof setTimeout> | undefined;
 
 // ——— رسالة لحظية: «انجاب بنادول: فهد» ———
 export interface Notice { text: string; at: number }
@@ -76,6 +85,7 @@ async function round(): Promise<boolean> {
   const old = store.get().family;
   const next = readFamily(r.value, old, isCategory, syncedAt);
   if (!next) return true;
+  stirredAt = syncedAt;
   const was = familyErrands(old);
   const now = familyErrands(next);
   const news = familyNews(was, now, going());
@@ -99,6 +109,8 @@ function sync(): Promise<boolean> {
   running = round().catch(() => false).then((ok) => {
     running = null;
     if (again) { again = false; return sync(); }
+    // ما وصلنا السيرفر: ننتظر دور `POLL_MS`، ما نلح عليه
+    if (ok) live();
     return ok;
   });
   return running;
@@ -106,9 +118,19 @@ function sync(): Promise<boolean> {
 
 const visible = () => Phone.currentState !== 'background' && (typeof document === 'undefined' || document.visibilityState !== 'hidden');
 
+const canAsk = () => visible() && !!user?.who() && store.get().family.state !== 'none';
+
+/** السؤال الجاي بسرعة، لو «العائلة» قدامه. الرد يجدول اللي بعده، فما يتراكم على نت بطيء */
+function live() {
+  clearTimeout(liveTimer);
+  if (!watched || Date.now() - stirredAt > LIVE_FOR_MS) return;
+  liveTimer = setTimeout(() => { if (watched && canAsk()) void sync(); }, LIVE_MS);
+}
+
 /** يصير عنده على طول، ويرتفع */
 function push(op: FamilyOp) {
   if (op.k !== 'save' && !op.ids.length) return;
+  stirredAt = Date.now();
   store.setFamily((f) => (f.state === 'in' ? { ...f, ops: [...f.ops, op] } : f));
   void sync();
 }
@@ -140,13 +162,20 @@ export const family = {
   start(u: typeof asUser) {
     if (user) return;
     user = u;
-    const poll = () => { if (visible() && user?.who() && store.get().family.state !== 'none') void sync(); };
+    const poll = () => { if (canAsk()) void sync(); };
     setInterval(poll, POLL_MS);
-    Phone.addEventListener('change', (st) => { if (st === 'active') poll(); });
+    Phone.addEventListener('change', (st) => { if (st === 'active') { stirredAt = Date.now(); poll(); } });
     if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('online', poll);
     void sync();
   },
   sync,
+  /** «العائلة» انفتحت قدامه أو راح عنها */
+  watch(on: boolean) {
+    watched = on;
+    if (!on) { clearTimeout(liveTimer); return; }
+    stirredAt = Date.now();
+    void sync();
+  },
 
   /** قبل ما ننبه عن غرض للعائلة: نتأكد إنه باقي. `false` = انتظر الموقع الجاي */
   ready(): boolean {

@@ -187,7 +187,10 @@ function Root() {
   const add = useSame(() => setAdding(showFamily && home.state === 'in' && (screen === 'notes' || screen === 'done') ? 'family' : 'mine'));
   const toNotes = useSame(() => openTab('notes'));
   const toDone = useSame(() => openTab('done'));
-  const pickList = useSame((v: ListName) => { setList(v); if (v === 'family') void family.sync(); });
+  const pickList = useSame((v: ListName) => setList(v));
+  // «العائلة» قدامه: جديد أهله يبان على طول
+  const watching = inside && (screen === 'family' || (showFamily && (screen === 'notes' || screen === 'done')));
+  useEffect(() => { if (watching) { family.watch(true); return () => family.watch(false); } }, [watching]);
   const dot = home.asking.length > 0 && list === 'mine';
   // بدون حسابات (نسخة بدون إعداد Google، وتطبيق الجوال): بدون عائلة، والعنوان مثل قبل
   const tabs = useMemo(() => (CAN_SIGN_IN ? <ListTabs value={list} dot={dot} onChange={pickList} /> : undefined), [list, dot, dark]);
