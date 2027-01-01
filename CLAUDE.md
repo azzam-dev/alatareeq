@@ -44,7 +44,8 @@ npm run functions # ينسخ ملفات src/core اللي تحتاجها دوا�
 - **ما فيه `export default`** في المشروع كله — تصدير بالاسم دائمًا، واستيراد نسبي، والأنواع بـ `import type`.
 - **الأخطاء ما تُرمى للواجهة**: الخدمة تمسكها وتحوّلها لنص عربي في الحالة (`gpsError`, `placesError`, `cache.error`).
   ووصول التخزين وواجهات الجهاز دائمًا داخل `try/catch` مع تجاهل صامت، لأن المتصفح يرفضها أحيانًا.
-- **الحالة**: `store` خارجي + `useStore(selector)` عبر `useSyncExternalStore`، والمحرك له لقطة خاصة `useEngine()`.
+- **الحالة**: `store` خارجي + `useStore(selector)` عبر `useSyncExternalStore`، والمحرك له لقطة خاصة `useEngine(select)`: خذ منها اللي تحتاجه بس، لأنها تتغير مع كل موقع. واللي مغلّف بـ`memo` ياخذ `dark` ودوال ثابتة (`useSame` في `ui/still.ts`)، وإلا ما يتبدل لونه أو ينرسم كل مرة.
+- **الخط:** تطبيق الجوال TTF من `assets/fonts` (`ui/fonts.ts`)، والويب WOFF2 من `public/fonts` (`ui/fonts.web.ts`، يولّدها `scripts/make-web-fonts.py`). غيّرت ملف؟ غيّر رقمه `v1` هناك وفي `vercel.json` و`support.css`.
 - **الاختبارات**: `src/core/*.test.ts` فقط، بـ Vitest في بيئة node، بأسماء عربية، وبوقت ثابت (`NOW`) بدل `Date.now()`.
   ما فيه mocks ولا شبكة في الاختبارات — لأن كل شيء قابل للاختبار صافي أصلًا.
 - **النصوص العربية مكتوبة مباشرة في الكود** (ما فيه طبقة i18n)، والتواريخ دائمًا `ar-SA-u-nu-latn-ca-gregory`.
