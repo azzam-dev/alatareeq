@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, View } from 'react-native';
 import type { ReportStatus } from '../../../src/core/closedReports';
 import { answerFor, faqs, FRONT, HELLO, smallTalk } from '../../../src/core/faq';
@@ -17,7 +17,7 @@ import { formatClock, formatWhen } from './format';
 import { Icon } from './Icon';
 import { Btn, ConfirmBox, IconBtn, LinkBtn, OpenRow, ScreenHeader } from './parts';
 import { Text, TextInput } from './Text';
-import { C, ROW, S, sheet } from './theme';
+import { C, isDark, ROW, S, sheet } from './theme';
 
 /** والمحادثة مفتوحة: يمكن الدعم يرد الحين */
 const LIVE_MS = 20_000;
@@ -192,8 +192,8 @@ function Chat({ onBack, asked, setAsked }: { onBack: () => void; asked: Asked[];
   const row = (x: ChatItem) => {
     switch (x.type) {
       case 'day': return <Text style={styles.event}>{formatWhen(x.at, false)}</Text>;
-      case 'hello': return <Bubble who="رد آلي" text={HELLO} />;
-      case 'message': return <Bubble me={!x.support} who={x.support ? 'الدعم' : undefined} kind={x.kind && kindLabel(x.kind)} text={x.body} at={x.at} />;
+      case 'hello': return <Bubble dark={isDark()} who="رد آلي" text={HELLO} />;
+      case 'message': return <Bubble dark={isDark()} me={!x.support} who={x.support ? 'الدعم' : undefined} kind={x.kind && kindLabel(x.kind)} text={x.body} at={x.at} />;
       case 'state': return x.status === 'done' ? <Text style={styles.event}>خلصت المحادثة.</Text>
         : <Text style={styles.event}>وصل الدعم. الرد يطلع لك هنا.</Text>;
       case 'report': return <Report id={x.place} />;
@@ -202,8 +202,8 @@ function Chat({ onBack, asked, setAsked }: { onBack: () => void; asked: Asked[];
         const problem = sending === x.id && send.problem && <Text style={[S.sub, { color: C.bad }]} accessibilityRole="alert">{send.problem}</Text>;
         return (
           <View style={{ gap: 10 }}>
-            <Bubble me text={x.asked.q} at={x.at} />
-            <Bubble who="رد آلي" text={x.asked.a ?? 'ما عندي جواب لهذا.'}>
+            <Bubble dark={isDark()} me text={x.asked.q} at={x.at} />
+            <Bubble dark={isDark()} who="رد آلي" text={x.asked.a ?? 'ما عندي جواب لهذا.'}>
               {x.asked.a === null && <View style={{ marginTop: 8, minWidth: 200 }}><Btn title={busy ? 'لحظة…' : 'أرسله للدعم'} kind="primary" disabled={send.busy} onPress={() => void pass(x.asked)} /></View>}
             </Bubble>
             {x.asked.a !== null && !x.asked.talk && <LinkBtn title={busy ? 'لحظة…' : 'ما نفعك؟ أرسله للدعم'} onPress={() => void pass(x.asked)} />}
@@ -244,7 +244,8 @@ function Chat({ onBack, asked, setAsked }: { onBack: () => void; asked: Asked[];
   );
 }
 
-function Bubble({ me, who, kind, text, at, children }: { me?: boolean; who?: string; kind?: string; text: string; at?: number; children?: React.ReactNode }) {
+/** `memo`: وهو يكتب ما تنرسم الرسايل كلها مع كل حرف */
+const Bubble = memo(function Bubble({ me, who, kind, text, at, children }: { dark: boolean; me?: boolean; who?: string; kind?: string; text: string; at?: number; children?: React.ReactNode }) {
   return (
     <View style={{ gap: 3, alignItems: me ? 'flex-start' : 'flex-end' }}>
       {who && <Text style={[S.sub, styles.who, who === 'الدعم' && { color: C.brand, fontWeight: '700' }]}>{who}</Text>}
@@ -256,7 +257,7 @@ function Bubble({ me, who, kind, text, at, children }: { me?: boolean; who?: str
       </View>
     </View>
   );
-}
+});
 
 /** بلاغ «مقفل نهائيًا» ورد الدعم عليه (`services/closedPlaces.ts`)، ويسحبه لو غلط */
 function Report({ id }: { id: string }) {
