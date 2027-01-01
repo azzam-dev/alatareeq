@@ -183,7 +183,7 @@ function speak(text: string) {
   Speech.speak(text, { language: 'ar-SA', rate: 1 });
 }
 
-/** زر «جرّب الصوت»: نفس صوت التنبيه، حتى لو «اقرأ التنبيه بصوت» مطفي */
+/** أول ما يشغّل «اقرأ التنبيه بصوت»: نفس صوت التنبيه */
 export function testVoice() {
   try { speak('أسواق التميمي بعد 700 متر، تحويلة دقيقتين. حليب'); } catch { /* تجاهل */ }
 }

@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, View } from 'react-native';
+import { canReport, sharedId } from '../../../src/core/closedReports';
 import { reminderItems } from '../../../src/core/items';
+import { useMyClosed } from '../services/closedPlaces';
 import { engine } from '../services/engine';
-import { store, useStore, type PendingGo } from '../state/store';
+import { store, useAll, type PendingGo } from '../state/store';
+import { ClosedSheet } from './ClosedSheet';
 import { placeWithBranch } from './format';
 import { Btn, useCalm } from './parts';
 import { Text } from './Text';
@@ -15,7 +18,7 @@ interface Row { key: string; reminderId: string; item: string }
  * («أشتري خبز وصامولي وزبادي»). اللي ما حصله يرجع للتنبيهات مثل ما كان.
  */
 export function GoCheckCard({ pending }: { pending: PendingGo }) {
-  const reminders = useStore((s) => s.reminders);
+  const reminders = useAll();
   const rows = useMemo<Row[]>(
     () => reminders
       .filter((r) => pending.reminderIds.includes(r.id) && r.status === 'active')
@@ -32,6 +35,10 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
     if (!rows.length) store.setPendingGo(null);
   }, [rows.length]);
 
+  /** نافذة البلاغ مفتوحة */
+  const [asking, setAsking] = useState(false);
+  const mine = useMyClosed();
+
   if (!rows.length) return null;
   const toggle = (key: string) => {
     setHint(false);
@@ -45,6 +52,11 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
     return found;
   };
 
+  // بلاغه السابق عند الدعم: نقول له، بدل زر ما يسوي شي. ومحل حدده بيده ما فيه أحد يراجعه، فما له بلاغ
+  const closedLink = pending.stopped || !sharedId(pending.place.id) ? null : canReport(mine, pending.place.id)
+    ? <ClosedLink onPress={calm(() => setAsking(true))} />
+    : <Text style={[S.sub, { textAlign: 'center' }]}>بلاغك عند الدعم</Text>;
+
   // سؤال واحد تحت اسم المحل وبس، بدون سطر فوقه ولا زر «؟» جنبه (صاحب المشروع: «شيل السطر»، و«ما أبي كلام كثير بكل البطاقات»، و«؟ ؟» جنب بعض تلخبط)
   return (
     <View style={styles.card} accessibilityRole="alert">
@@ -57,7 +69,7 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
             <Btn title="نعم" kind="primary" flex onPress={calm(() => engine.confirmGo(foundFor([rows[0].key])))} />
             <Btn title="لا" flex onPress={calm(() => engine.confirmGo({}))} />
           </View>
-          {!pending.stopped && <ClosedLink calm={calm} />}
+          {closedLink}
         </>
       ) : (
         <>
@@ -80,17 +92,20 @@ export function GoCheckCard({ pending }: { pending: PendingGo }) {
           {hint && !ready && (
             <Text accessibilityLiveRegion="polite" style={[S.sub, { color: C.warn, fontWeight: '600', textAlign: 'center' }]}>اختر اللي جبته أول</Text>
           )}
-          {!pending.stopped && <ClosedLink calm={calm} />}
+          {closedLink}
         </>
+      )}
+      {asking && (
+        <ClosedSheet name={placeWithBranch(pending.place)} onClose={() => setAsking(false)} onSend={(note) => engine.confirmGo({}, true, note)} />
       )}
     </View>
   );
 }
 
-/** لقى المحل مسكّر نهائيًا: الأغراض تبقى وتنبه عند غيره، والمحل ما ينبه أبد */
-function ClosedLink({ calm }: { calm: ReturnType<typeof useCalm> }) {
+/** لقى المحل مسكّر نهائيًا: بلاغ للدعم، والأغراض تبقى وتنبه عند غيره */
+function ClosedLink({ onPress }: { onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" hitSlop={8} onPress={calm(() => engine.confirmGo({}, true))} style={{ alignSelf: 'center', paddingTop: 2 }}>
+    <Pressable accessibilityRole="button" hitSlop={8} onPress={onPress} style={{ alignSelf: 'center', paddingTop: 2 }}>
       <Text style={[S.sub, { textDecorationLine: 'underline' }]}>مقفل نهائيًا</Text>
     </Pressable>
   );

@@ -1,0 +1,8 @@
+/* صفحات «السياسة والقوانين»: privacy.html وterms.html */
+:root { color-scheme: light dark; --bg: #F6F3F1; --ink: #2B2735; --sub: #675F73; --brand: #65588A; --line: #DDD5D9; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1D1A1F; --ink: #FAF7F5; --sub: #D4CDD7; --brand: #D3C8F2; --line: #4A4350; } }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.8 -apple-system, system-ui, "Segoe UI", Tahoma, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: calc(24px + env(safe-area-inset-top)) 20px calc(48px + env(safe-area-inset-bottom)); }
+h1 { font-size: 26px; line-height: 1.4; } h2 { font-size: 19px; margin: 28px 0 6px; } p, ul { margin: 6px 0; } ul { padding-inline-start: 22px; } li { margin: 4px 0; }
+nav { display: flex; gap: 18px; flex-wrap: wrap; }
+a { color: var(--brand); } small { color: var(--sub); } hr { border: 0; border-top: 1px solid var(--line); margin: 40px 0; }

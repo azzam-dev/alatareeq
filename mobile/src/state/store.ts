@@ -3,11 +3,13 @@ import { useSyncExternalStore } from 'react';
 import { AppState as Phone, Platform } from 'react-native';
 import { NO_LEARNING, type AlertLearning } from '../../../src/core/alertLearning';
 import { withoutFinished } from '../../../src/core/doneGroups';
+import { familyErrands, NO_FAMILY, savedFamily, type Family } from '../../../src/core/family';
 import { cleanTitle, splitItems } from '../../../src/core/items';
 import type { Learned, LearnedPlace } from '../../../src/core/learned';
 import { isCategory } from '../../../src/core/lexicon';
 import { savedAsk, savedLearned, savedLearning, savedReminders, savedSettings } from '../../../src/core/savedState';
 import { savedDark } from '../services/look';
+import { CAN_SIGN_IN } from '../services/signInWays';
 import { DEFAULT_SETTINGS, type Reminder, type Settings, type SpecificPlace } from '../../../src/core/types';
 
 /** ضغط «اذهب» وننتظر نسأله «خلصت؟» لما يرجع للتطبيق */
@@ -37,7 +39,10 @@ export interface LearnNotice {
 export type TripMode = 'alerts' | 'plan';
 
 export interface AppState {
+  /** «مذكرتي» بس. مع أغراض العائلة: `store.all` */
   reminders: Reminder[];
+  /** مذكرة العائلة (`services/family.ts`). ما تدخل حساب صاحب الجوال (`accountDoc.ts`)، وتنمسح لما يطلع منه */
+  family: Family;
   tripMode: TripMode;
   settings: Settings;
   /** الوضع الداكن (زر في الإعدادات) */
@@ -52,8 +57,12 @@ export interface AppState {
   /** أسئلة «رحت له؟» و«جبت شي؟» اللي تنتظر دورها بعد `pendingGo`. محفوظة: المتصفح يقفل الصفحة لما تفتح الخرائط */
   asks: PendingGo[];
   onboarded: boolean;
+  /** انعرضت عليه «تبي جولة سريعة؟» (`ui/TourScreen.tsx`) */
+  toured: boolean;
   /** انقرت البيانات من الجهاز. قبلها ما نحفظ شيء عشان ما نمسح المحفوظ بحالة فاضية */
   hydrated: boolean;
+  /** ما لقينا محفوظ سليم وقت ما فتح: قائمته فاضية لأنها ضاعت، مو لأنه حذفها (`services/account.ts`) */
+  blank: boolean;
   /** الجوال رفض يحفظ (الذاكرة مليانة): القائمة على الشاشة بس وتضيع لو انقفل التطبيق */
   saveFailed: boolean;
 }
@@ -92,12 +101,12 @@ const SPARE_KEYS = [
   'alatareeq:triplog:current', 'alatareeq:plan:v1',
 ];
 
-const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed'> = {
-  reminders: [], tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
-  pendingGo: null, asks: [], onboarded: false,
+const EMPTY: Omit<AppState, 'hydrated' | 'saveFailed' | 'blank'> = {
+  reminders: [], family: NO_FAMILY, tripMode: 'alerts', settings: DEFAULT_SETTINGS, dark: false, learned: {}, alertLearning: NO_LEARNING, learnNotice: null,
+  pendingGo: null, asks: [], onboarded: false, toured: false,
 };
 
-let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false, saveFailed: false };
+let state: AppState = { ...EMPTY, dark: savedDark(), hydrated: false, saveFailed: false, blank: false };
 const listeners = new Set<() => void>();
 let saveTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -121,8 +130,8 @@ function flush() {
 function write() {
   clearTimeout(saveTimer);
   saveTimer = undefined;
-  const { reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded } = state;
-  const raw = JSON.stringify({ reminders, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
+  const { reminders, family, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured } = state;
+  const raw = JSON.stringify({ reminders, family, tripMode, settings, dark, learned, alertLearning, pendingGo, asks, onboarded, toured, itemTitles: ITEM_TITLES, passOnly: PASS_ONLY, oneItem: ONE_ITEM });
   // في المتصفح ينحفظ فورًا، فما ننتظر شي قبله
   AsyncStorage.setItem(KEY, raw).catch(() => makeRoom(raw)).then(() => saved(raw, false), () => saved(raw, true));
 }
@@ -145,7 +154,7 @@ async function makeRoom(raw: string) {
 /** التطبيق مفتوح في نافذتين: نافذة ما درت عن الثانية كانت تكتب فوقها وتضيّع اللي انضاف فيها */
 function sync(raw: string | null) {
   if (!state.hydrated || raw === lastRaw || saveTimer !== undefined) return;
-  if (raw === null) { lastRaw = null; state = { ...EMPTY, hydrated: true, saveFailed: false }; emit(); return; }
+  if (raw === null) { lastRaw = null; state = { ...EMPTY, hydrated: true, saveFailed: false, blank: true }; emit(); return; }
   try {
     const { next } = read(raw);
     lastRaw = raw;
@@ -166,7 +175,7 @@ function watchPage() {
 }
 
 /** يقرا المحفوظ وينظفه. `migrated`: تغيّر شي لازم ينحفظ. يرمي خطأ لو النص نفسه خربان */
-function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | 'learnNotice'>; migrated: boolean } {
+function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | 'blank' | 'learnNotice'>; migrated: boolean } {
   const s = JSON.parse(raw) as Record<string, unknown> | null;
   if (typeof s !== 'object' || s === null) throw new Error('محفوظ مو معروف');
   const now = Date.now();
@@ -194,6 +203,7 @@ function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | '
     migrated: (clean || passOnly || oneItem) && reminders.length > 0,
     next: {
       reminders,
+      family: savedFamily(s.family, isCategory, now),
       tripMode: s.tripMode === 'plan' ? 'plan' : 'alerts',
       dark: s.dark === true,
       // «من كم بعيد نبدأ نشيك؟» و«وش يعتبر قدامك؟» و«أقصى تأخير» و«تنبيهات كل مشوار» انشالوا من الإعدادات، فـ`savedSettings`
@@ -204,12 +214,23 @@ function read(raw: string): { next: Omit<AppState, 'hydrated' | 'saveFailed' | '
       pendingGo,
       asks,
       onboarded: s.onboarded === true,
+      // مستخدم من قبل الجولة: يعرف التطبيق. ولو صار فيه تسجيل ينعرض عليه مرة، مثل كل من يدخل حساب أول مرة
+      toured: typeof s.toured === 'boolean' ? s.toured : s.onboarded === true && !CAN_SIGN_IN,
     },
   };
 }
 
+let both: { reminders: Reminder[]; family: Family; out: Reminder[] } | null = null;
+
 export const store = {
   get: () => state,
+  /** «مذكرتي» والباقي من مذكرة العائلة: كل اللي ممكن يجيبه. نفس المصفوفة لين يتغير شي */
+  all(): Reminder[] {
+    const { reminders, family } = state;
+    if (family.state !== 'in') return reminders;
+    if (both?.reminders !== reminders || both.family !== family) both = { reminders, family, out: [...reminders, ...familyErrands(family).filter((r) => r.status === 'active')] };
+    return both.out;
+  },
   subscribe(fn: () => void) {
     listeners.add(fn);
     return () => listeners.delete(fn);
@@ -231,8 +252,8 @@ export const store = {
         lastRaw = raw;
         migrated = got.migrated;
         state = { ...state, ...got.next };
-      } else state = { ...state, dark: false };
-    } catch { state = { ...state, dark: false }; /* تخزين تالف: نبدأ من جديد */ }
+      } else state = { ...state, dark: false, blank: true };
+    } catch { state = { ...state, dark: false, blank: true }; /* تخزين تالف: نبدأ من جديد */ }
     state = { ...state, hydrated: true };
     watchPage();
     if (migrated) persist();
@@ -259,6 +280,10 @@ export const store = {
   /** الحذف من «تمت» */
   deleteFinished(ids: ReadonlySet<string>) {
     store.set((s) => ({ ...s, reminders: withoutFinished(s.reminders, ids) }));
+  },
+  setFamily(update: (f: Family) => Family) {
+    const family = update(state.family);
+    if (family !== state.family) store.set((s) => ({ ...s, family }));
   },
   setSettings(patch: Partial<Settings>) {
     store.set((s) => ({ ...s, settings: { ...s.settings, ...patch } }));
@@ -302,14 +327,22 @@ export const store = {
     saveTimer = undefined;
     lastRaw = null;
     AsyncStorage.removeItem(KEY).catch(() => undefined);
-    state = { ...EMPTY, hydrated: true, saveFailed: false };
+    state = { ...EMPTY, hydrated: true, saveFailed: false, blank: true };
     emit();
+  },
+  /** طلع من حسابه: أغراضه واختياراته وإعداداته تنشال من الجوال، والشكل والترحيب يبقون */
+  clearMine() {
+    store.set((s) => ({ ...s, reminders: [], family: NO_FAMILY, tripMode: 'alerts', settings: DEFAULT_SETTINGS, learned: {}, alertLearning: NO_LEARNING, learnNotice: null, pendingGo: null, asks: [] }));
+    flush();
   },
 };
 
 export function useStore<T>(select: (s: AppState) => T): T {
   return useSyncExternalStore(store.subscribe, () => select(state));
 }
+
+/** «مذكرتي» وأغراض العائلة سوا */
+export const useAll = (): Reminder[] => useSyncExternalStore(store.subscribe, store.all);
 
 export function uid(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

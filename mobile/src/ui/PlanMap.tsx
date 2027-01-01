@@ -28,7 +28,7 @@ export function PlanMap({ data, fitKey }: PlanMapProps) {
       ref={ref}
       originWhitelist={['*']}
       // عنوان حقيقي عشان خوادم خرائط OpenStreetMap تقبل الطلب (ترفض بدون Referer)
-      source={{ html, baseUrl: 'https://alatareeq-948m.vercel.app/' }}
+      source={{ html, baseUrl: 'https://ala-tareeq.vercel.app/' }}
       onLoadEnd={() => setReady(true)}
       style={[{ flex: 1 }, mapBack()]}
     />

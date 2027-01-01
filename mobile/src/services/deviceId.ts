@@ -20,3 +20,9 @@ export function deviceId(): Promise<string> {
   })();
   return cached;
 }
+
+/** «احذف كل بياناتي»: اللي بعدها رقم جديد، فما ينربط بالقديم */
+export function forgetDevice() {
+  cached = null;
+  AsyncStorage.multiRemove([KEY, OLD_KEY]).catch(() => undefined);
+}

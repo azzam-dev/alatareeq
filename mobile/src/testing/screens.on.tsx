@@ -18,13 +18,6 @@ export const trialStatus = (mode: EngineMode) => `مشوار تجريبي · ${M
 
 export const VERSION_TEXT: string | null = 'نسخة التجربة';
 
-/** آخر خطوة في الترحيب */
-export const DEMO: { head: string; say: string; go: string; later: string; start: () => void } | null = {
-  head: 'جرّبه وأنت جالس',
-  say: 'فيه مشوار تجريبي في الإعدادات، يمشّيك على شارع العليا. لو قرّبت من محل يطلع لك كذا:',
-  go: 'أضف أمثلة وابدأ', later: 'أبدأ بتذاكيري', start: addSamples,
-};
-
 /** تحت «اكتب أول غرض» في «مذكرة» الفاضية */
 export function BlankSamples() {
   return (
@@ -37,4 +30,7 @@ export function BlankSamples() {
   );
 }
 
-export const TEST_SENT: string[] = ['لو شغّلت «سجّل مشاويري»: مسارك والمحلات وردودك.'];
+/** السياسة نفسها للرسمي وما تذكر التسجيل، فنسخة التجربة تقوله هنا */
+export const TEST_SENT: string[] = [
+  'نسخة التجربة بس: لو شغّلت «سجّل مشاويري» أو فتحت الخريطة من فوق، مسارك الدقيق والمحلات وردودك والرقم العشوائي لجوالك ترتفع لنا وتبقى عندنا بدون مدة. تقفله من أدوات الاختبار في الإعدادات.',
+];

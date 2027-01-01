@@ -9,6 +9,20 @@ import { branchOf } from '../services/places';
 
 const LOCALE = 'ar-SA-u-nu-latn-ca-gregory';
 
+/**
+ * تجهيز صيغة التاريخ أثقل من كتابته، و`toLocale…` يجهزها من جديد مع كل سطر في القائمة. نجهزها مرة لكل صيغة، ومن جديد لو تغير توقيت الجوال
+ */
+const formats = new Map<string, Intl.DateTimeFormat>();
+function write(ts: number, opts: Intl.DateTimeFormatOptions): string {
+  const d = new Date(ts);
+  // وقت خربان: `format` يرمي خطأ و`toLocale…` ما يرمي
+  if (Number.isNaN(d.getTime())) return d.toLocaleString();
+  const key = `${new Date().getTimezoneOffset()}${JSON.stringify(opts)}`;
+  let f = formats.get(key);
+  if (!f) formats.set(key, f = new Intl.DateTimeFormat(LOCALE, opts));
+  return f.format(d);
+}
+
 /** حالة المحرك بكلمتين («مذكرة» والخريطة الحية) */
 export const MODE_TEXT: Record<EngineMode, string> = {
   driving: 'نراقب طريقك',
@@ -27,14 +41,14 @@ function dayDiff(ts: number, now = new Date()): number {
 }
 
 export function formatClock(ts: number): string {
-  return new Date(ts).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' });
+  return write(ts, { hour: 'numeric', minute: '2-digit' });
 }
 
 export function formatWhen(ts: number, withClock = true): string {
   const d = dayDiff(ts);
   const day = d === 0 ? 'اليوم' : d === 1 ? 'بكرة' : d === -1 ? 'أمس'
     // سنة ثانية تنكتب: «1/1/2030» كان يبان كأنه هالسنة
-    : new Date(ts).toLocaleDateString(LOCALE, Math.abs(d) > 300 ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'short' });
+    : write(ts, Math.abs(d) > 300 ? { day: 'numeric', month: 'short', year: 'numeric' } : { weekday: 'long', day: 'numeric', month: 'short' });
   return withClock ? `${day} ${formatClock(ts)}` : day;
 }
 

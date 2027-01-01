@@ -33,6 +33,15 @@
       ]
     },
     {
+      "source": "/",
+      "headers": [
+        {
+          "key": "Link",
+          "value": "</fonts/sans-400.v1.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin, </fonts/sans-600.v1.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin, </fonts/sans-700.v1.woff2>; rel=preload; as=font; type=\"font/woff2\"; crossorigin"
+        }
+      ]
+    },
+    {
       "source": "/sw.js",
       "headers": [
         {

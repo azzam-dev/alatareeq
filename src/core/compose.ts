@@ -63,7 +63,7 @@ export function placeTitle(place: Place, sep = ' · '): string {
 }
 
 /** متر أو كيلو للنطق */
-function spokenDistance(m: number): string {
+export function spokenDistance(m: number): string {
   return m < 975 ? `${Math.max(50, Math.round(m / 50) * 50)} متر` : `${(m / 1000).toFixed(1).replace(/\.0$/, '')} كيلو`;
 }
 

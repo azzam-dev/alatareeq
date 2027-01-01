@@ -12,7 +12,7 @@ export function applyLook(dark: boolean, bg: string): void {
     const root = document.documentElement.style;
     root.backgroundColor = dark ? bg : '';
     root.colorScheme = dark ? 'dark' : '';
-    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]:not(#opening-tint)');
     if (!dark) { meta?.remove(); return; }
     if (!meta) {
       meta = document.createElement('meta');

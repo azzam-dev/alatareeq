@@ -24,4 +24,8 @@ config.resolver.resolveRequest = (context, name, platform) => {
   return swap ? { type: 'sourceFile', filePath: `${swap[1]}${swap[2]}.on.${swap[2] === 'tools' ? 'ts' : 'tsx'}` } : found;
 };
 
+// الكلام العربي في ملف التطبيق مثل ما هو: كان كل حرف ينكتب بستة (`\u062E`)، فالملف أكبر بـ٢٠٠ كيلو يقراها الجوال مع كل فتحة
+const { minifierConfig } = config.transformer;
+config.transformer.minifierConfig = { ...minifierConfig, output: { ...minifierConfig?.output, ascii_only: false } };
+
 module.exports = config;

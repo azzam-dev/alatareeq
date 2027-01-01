@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useSyncExternalStore } from 'react';
+import { AppState } from 'react-native';
 import { targetLabel } from '../../../src/core/compose';
 import type { CategoryId, Place, Reminder, Settings } from '../../../src/core/types';
 import { deviceId } from '../services/deviceId';
@@ -82,12 +83,17 @@ let snap: { current: TripLog | null; history: TripLog[] } = { current: null, his
 const logListeners = new Set<() => void>();
 let emitTimer: ReturnType<typeof setTimeout> | undefined;
 
-void AsyncStorage.getItem(HISTORY_KEY).then((raw) => {
-  // مشوار انضاف قبل ما يخلص التحميل (`recover`) يبقى أول
-  const saved = raw ? (JSON.parse(raw) as TripLog[]).filter(whole) : [];
-  history = [...history, ...saved.filter((s) => !history.some((h) => h.id === s.id))].slice(0, HISTORY_MAX);
-  changed(true);
-}).catch(() => undefined);
+let loading: Promise<void> | null = null;
+/** آخر المشاوير توصل لميقات، فتنقرا أول ما تنفتح شاشتها أو يخلص مشوار، مو مع كل فتحة للتطبيق */
+function loadHistory(): Promise<void> {
+  loading ??= AsyncStorage.getItem(HISTORY_KEY).then((raw) => {
+    // مشوار انضاف قبل ما يخلص التحميل يبقى أول
+    const saved = raw ? (JSON.parse(raw) as TripLog[]).filter(whole) : [];
+    history = [...history, ...saved.filter((s) => !history.some((h) => h.id === s.id))].slice(0, HISTORY_MAX);
+    changed(true);
+  }).catch(() => undefined);
+  return loading;
+}
 
 /** الشاشة تتحدث كل ثانيتين بالكثير وأنت تسوق، وفورًا لما يبدأ أو ينتهي مشوار */
 function changed(now = false) {
@@ -101,7 +107,7 @@ function changed(now = false) {
 }
 
 export function useTripLogs() {
-  return useSyncExternalStore((fn) => { logListeners.add(fn); return () => { logListeners.delete(fn); }; }, () => snap);
+  return useSyncExternalStore((fn) => { void loadHistory(); logListeners.add(fn); return () => { logListeners.delete(fn); }; }, () => snap);
 }
 
 /** سجل محفوظ كامل. ناقص منه شي كان يوقف شاشة «تفاصيل المشوار» */
@@ -110,9 +116,13 @@ function whole(log: TripLog | null): boolean {
     && !!log.tiles && !!log.places && !!log.settings;
 }
 
-function remember(log: TripLog) {
+async function remember(log: TripLog) {
   if (!log.points.length) return;
   history = [log, ...history.filter((h) => h.id !== log.id)].slice(0, HISTORY_MAX);
+  // قبل الحفظ، وإلا نكتب فوق اللي قبله
+  await loadHistory();
+  // «احذف كل بياناتي» ونحن نقرا
+  if (!history.includes(log)) return;
   AsyncStorage.setItem(HISTORY_KEY, JSON.stringify(history)).catch(() => undefined);
 }
 
@@ -215,7 +225,7 @@ export const tripLog = {
     clearTimeout(saveTimer);
     saveTimer = undefined;
     AsyncStorage.removeItem(CURRENT_KEY).catch(() => undefined);
-    remember(done);
+    void remember(done);
     changed(true);
     void queue(done);
   },
@@ -226,17 +236,25 @@ function round(n: number, d: number): number {
   return Math.round(n * f) / f;
 }
 
+/** السجل كامل ينكتب كل مرة ويوصل لمئات الكيلو: كل ١٠ ثواني يكفي، ولما تروح الصفحة للخلفية ينحفظ على طول (`keep`) */
+const SAVE_MS = 10_000;
+
+function keep() {
+  clearTimeout(saveTimer);
+  saveTimer = undefined;
+  if (cur) AsyncStorage.setItem(CURRENT_KEY, JSON.stringify(cur)).catch(() => undefined);
+}
+AppState.addEventListener('change', (st) => { if (st !== 'active' && saveTimer) keep(); });
+if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('pagehide', () => { if (saveTimer) keep(); });
+
 /**
- * نحفظ المشوار الحالي في الجهاز كل ثانيتين بالكثير: Safari يقفل الصفحة أحيانًا وهي بالخلفية.
+ * نحفظ المشوار الحالي في الجهاز كل شوي: Safari يقفل الصفحة أحيانًا وهي بالخلفية.
  * مؤقت ما ينعاد مع كل نقطة، وإلا المشوار السريع (التجريبي) ما ينحفظ أبد.
  */
 function save() {
   changed();
   if (saveTimer) return;
-  saveTimer = setTimeout(() => {
-    saveTimer = undefined;
-    if (cur) AsyncStorage.setItem(CURRENT_KEY, JSON.stringify(cur)).catch(() => undefined);
-  }, 2000);
+  saveTimer = setTimeout(keep, SAVE_MS);
 }
 
 /** بداية التطبيق: مشوار انقطع (انقفلت الصفحة) يتسكّر ويرتفع، واللي ما ارتفع يرتفع */
@@ -249,7 +267,7 @@ async function recover() {
       log.endedAt ??= log.points.at(-1)?.[0] ?? log.startedAt;
       log.events.push({ t: log.endedAt, kind: 'cut', text: 'التطبيق انقفل قبل نهاية المشوار' });
       await AsyncStorage.removeItem(CURRENT_KEY);
-      remember(log);
+      await remember(log);
       changed(true);
       await queue(log);
     } else {

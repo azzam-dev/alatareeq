@@ -2,6 +2,7 @@ import { Children, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, Switch, View, type StyleProp, type TextStyle } from 'react-native';
 import { useBack } from '../services/back';
 import { Icon, type IconName } from './Icon';
+import { spot, type Spot } from './tourSpots';
 import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
 
@@ -68,6 +69,15 @@ export function LinkBtn({ title, onPress }: { title: string; onPress: () => void
   );
 }
 
+/** الحذف كلام أحمر هادي مو زر أحمر كبير: ما يستخدمه إلا نادر، وله تأكيد */
+export function DangerLink({ title, onPress }: { title: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [{ alignSelf: 'center', padding: 8 }, pressed && { opacity: 0.6 }]}>
+      <Text style={{ color: C.bad, fontSize: 15, fontWeight: '700', writingDirection: 'rtl' }}>{title}</Text>
+    </Pressable>
+  );
+}
+
 export function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
@@ -80,11 +90,12 @@ export function Chips({ children }: { children: ReactNode }) {
   return <View style={styles.chips}>{children}</View>;
 }
 
-export function Seg<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
+/** `spots`: أزرار تأشر عليها الجولة */
+export function Seg<T extends string>({ options, value, onChange, spots }: { options: [T, string][]; value: T; onChange: (v: T) => void; spots?: Record<T, Spot> }) {
   return (
     <View style={styles.seg}>
       {options.map(([id, label]) => (
-        <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: value === id }} onPress={() => onChange(id)}
+        <Pressable key={id} ref={spots && spot(spots[id])} accessibilityRole="button" accessibilityState={{ selected: value === id }} onPress={() => onChange(id)}
           style={[styles.segItem, value === id && styles.segOn]}>
           <Text style={[styles.chipText, value === id && { color: C.ink, fontWeight: '700' }]}>{label}</Text>
         </Pressable>
@@ -129,8 +140,10 @@ export function IconBtn({ icon, label, onPress }: { icon: IconName; label: strin
 }
 
 /** رأس الشاشة: العنوان يمين، والإعدادات يسار أو سهم رجوع قبل العنوان */
-export function ScreenHeader({ title, sub, help, extra, onSettings, onBack, onMap }: {
-  title: string; sub?: ReactNode; help?: string; onSettings?: () => void; onBack?: () => void;
+export function ScreenHeader({ title, tabs, sub, help, extra, onSettings, onBack, onMap }: {
+  title: string; sub?: ReactNode;
+  /** «مذكرتي | العائلة» مكان العنوان */
+  tabs?: ReactNode; help?: string; onSettings?: () => void; onBack?: () => void;
   /** أزرار الشاشة نفسها فوق يسار، قبل الخريطة والإعدادات (الحذف في «تمت») */
   extra?: ReactNode;
   /** مؤقت للاختبار: «الخريطة الحية» */
@@ -144,7 +157,7 @@ export function ScreenHeader({ title, sub, help, extra, onSettings, onBack, onMa
           {onBack && (
             <IconBtn icon="back" label="رجوع" onPress={onBack} />
           )}
-          <Text style={S.h1}>{title}</Text>
+          {tabs ?? <Text style={S.h1}>{title}</Text>}
           {help && <HelpDot open={open} onPress={() => setOpen(!open)} label={title} />}
         </View>
         <View style={[S.row, { gap: 4, marginLeft: -8 }]}>
@@ -182,13 +195,36 @@ export function Rows({ children }: { children: ReactNode }) {
   );
 }
 
-export function ToggleRow({ label, hint, value, onChange }: { label: string; hint?: string; value: boolean; onChange: (v: boolean) => void }) {
+/** سطور الإعدادات في صندوق، وبينها خط */
+export function Panel({ children }: { children: ReactNode }) {
+  return (
+    <View style={styles.panel}>
+      {Children.toArray(children).map((c, i) => <View key={i} style={[styles.panelRow, i > 0 && { borderTopWidth: 1, borderTopColor: C.line }]}>{c}</View>)}
+    </View>
+  );
+}
+
+/** سطر في `Panel` يفتح صفحة. `value`: اللي عليه الحين. `fresh`: فيه جديد ما شافه */
+export function NavRow({ title, sub, value, fresh, onPress }: { title: string; sub?: string; value?: string; fresh?: boolean; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.nav, pressed && { opacity: 0.6 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={S.text}>{title}</Text>
+        {sub && <Text style={S.sub}>{sub}</Text>}
+      </View>
+      {value && <Text style={[S.sub, fresh && { color: C.brand, fontWeight: '700' }]}>{value}</Text>}
+      <View style={{ transform: [{ rotate: '90deg' }] }}><Icon name="down" size={18} color={C.sub} /></View>
+    </Pressable>
+  );
+}
+
+export function ToggleRow({ label, hint, value, color, onChange }: { label: string; hint?: string; color?: string; value: boolean; onChange: (v: boolean) => void }) {
   const [open, setOpen] = useState(false);
   return (
     <View style={{ gap: 4 }}>
       <View style={[S.row, { justifyContent: 'space-between' }]}>
         <View style={[S.row, { flex: 1, gap: 8 }]}>
-          <Text style={[S.text, { flexShrink: 1 }]}>{label}</Text>
+          <Text style={[S.text, { flexShrink: 1 }, color !== undefined && { color, fontWeight: '700' }]}>{label}</Text>
           {hint && <HelpDot open={open} onPress={() => setOpen(!open)} label={label} />}
         </View>
         <Switch value={value} onValueChange={onChange} trackColor={{ true: C.brandFill, false: C.line }} {...WEB_SWITCH} />
@@ -212,6 +248,16 @@ export function Fold({ title, start = false, children }: { title: string; start?
       </Pressable>
       {open && children}
     </View>
+  );
+}
+
+/** سطر يفتح شاشة ثانية */
+export function OpenRow({ title, say = 'افتح', onPress }: { title: string; say?: string; onPress: () => void }) {
+  return (
+    <Pressable accessibilityRole="button" onPress={onPress} hitSlop={8} style={({ pressed }) => [S.row, { justifyContent: 'space-between' }, pressed && { opacity: 0.6 }]}>
+      <Text style={S.text}>{title}</Text>
+      <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>{say}</Text>
+    </Pressable>
   );
 }
 
@@ -256,6 +302,9 @@ const styles = sheet(() => ({
   stepper: { flexDirection: ROW, alignItems: 'center', borderWidth: 1.5, borderColor: C.line, borderRadius: 10 },
   step: { width: 42, height: 40, alignItems: 'center', justifyContent: 'center' },
   stepText: { fontSize: 22, color: C.brand, lineHeight: 28 },
+  panel: { paddingHorizontal: 16, borderRadius: 14, borderWidth: 1, borderColor: C.line, backgroundColor: C.card },
+  panelRow: { minHeight: 56, paddingVertical: 8, justifyContent: 'center' },
+  nav: { flexDirection: ROW, alignItems: 'center', gap: 10, minHeight: 40 },
   help: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
   helpText: { fontSize: 16, fontWeight: '600', color: C.mute, lineHeight: 22 },
   iconBtn: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },

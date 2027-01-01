@@ -9,10 +9,11 @@ import {
 } from '../../../src/core/compose';
 import { estimateDetourFallback, steadyInside, type DetourResult, type DetourWatch } from '../../../src/core/detour';
 import {
-  checkReminders, countAlert, detourGate, IGNORE_GAP_MS, markAlerted, moveSpot, onAnswered, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
+  checkReminders, countAlert, detourGate, freeSpot, IGNORE_GAP_MS, markAlerted, moveSpot, onAnswered, onGoPassed, onTurnedAway, onWrongPlace, placeMatches, preGate, rankCandidates, releaseOnPass,
   REPLY_GAP_MS, sortReminders, STOP_NEAR_M, STOP_NEAR_MS, turnedBefore, tripAt, turnGate, wantOther,
   type Candidate, type GateContext,
 } from '../../../src/core/gate';
+import { asksUrgent, isLocked, URGENT_DETOUR_MIN, URGENT_RING, urgentAlert } from '../../../src/core/family';
 import { rankCategories } from '../../../src/core/categoryUsage';
 import { distanceM, relativeTo, type LatLon, type Relative } from '../../../src/core/geo';
 import { GO_BRIEF_MS, newGoWatch, watchGo, type GoWatch } from '../../../src/core/goWatch';
@@ -25,6 +26,7 @@ import type { RoutePlayer } from '../testing/routePlayer';
 import { testDrive, tripLog } from '../testing/tools';
 import type { TrialId } from '../testing/trials';
 import { announce, dismissNotification, dismissStaleNotifications, notify, openInGoogleMaps } from './device';
+import { addErrand, family, familyOnly, updateErrands } from './family';
 import { brandPlaces } from './brandPlaces';
 import { tilePlaces } from './places';
 import { dots, readableName } from '../../../src/core/readableName';
@@ -38,8 +40,10 @@ export type AlertKind = 'pass';
 export interface ActiveAlert {
   id: string;
   kind: AlertKind;
-  /** «أقرب بديل» بس. تنبيه الطريق العادي بدون عنوان */
+  /** «أقرب بديل» و«للعائلة». تنبيه الطريق العادي بدون عنوان */
   label?: string;
+  /** أغراض مستعجلة من العائلة: شكل البطاقة غير، وما ينحسب من حد المشوار ولا نتعلم من رده */
+  urgent?: string[];
   title: string;
   distanceText?: string;
   sub: string;
@@ -70,6 +74,8 @@ interface CandState {
   closest?: number;
   /** مكان التنبيه (`countAlert`): محلات جنب بعض وما رد عليها تنحسب واحد */
   spot?: AlertSpot;
+  /** تنبيه مستعجل: ما انحسب، فما يرجع منه شي */
+  free?: boolean;
   /** اسم المحل مثل ما طلع في التنبيه */
   alertTitle?: string;
   /** اسم المحل اللي يخص السبب (نبهناك عنده، وقفت عنده) */
@@ -124,7 +130,7 @@ const ALT_RADIUS_M = 5000;
 const ALT_TTL_MS = 5 * 60_000;
 /** أقل من كذا (م/ث) نعتبرك واقف */
 const MOVING_MS = 3;
-/** بلاغ «المحل مقفل» والجوال في هالمسافة من المحل: ينشال عند الكل */
+/** بلاغ «المحل مقفل» والجوال في هالمسافة من المحل: نقول للدعم إنه كان عنده */
 const AT_PLACE_M = 150;
 /** احتياط بالساعة الحقيقية لو وقف وقت المشوار (ما فيه تحديثات موقع) */
 const STALE_REAL_MS = 15 * 60_000;
@@ -219,8 +225,7 @@ class Engine {
   /** بالخلفية بدون غرض ينتظر محل، أو «رايح لوجهة»: ما له داعي نعرف وينك ولا ناكل البطارية */
   private restIfIdle() {
     if (!LOCKED_ALERTS || this.status.source !== 'gps' || AppState.currentState !== 'background') return;
-    const { reminders, tripMode } = store.get();
-    if (tripMode === 'alerts' && reminders.some((r) => r.status === 'active' && r.target)) return;
+    if (store.get().tripMode === 'alerts' && store.all().some((r) => r.status === 'active' && r.target && !isLocked(r))) return;
     this.resting = true;
     this.stop();
   }
@@ -253,11 +258,13 @@ class Engine {
   /** التنبيه الظاهر يبقى للأغراض اللي باقية بس */
   private syncAlerts() {
     if (!this.alerts.length) return;
-    const { reminders, tripMode } = store.get();
+    const { tripMode } = store.get();
+    // غرض للعائلة قفله غيره والتنبيه ظاهر: ما عاد له داعي
+    const reminders = store.all().filter((r) => !isLocked(r));
     const planning = tripMode === 'plan' && this.status.source !== 'test';
     for (const a of [...this.alerts]) {
       const left = reminders.filter((r) => a.reminderIds.includes(r.id) && r.status === 'active');
-      if (planning || !left.length) { this.respond(a.id, 'ignored'); continue; }
+      if (planning || !left.length || a.urgent?.some((id) => !left.some((r) => r.id === id))) { this.respond(a.id, 'ignored'); continue; }
       if (left.length === a.reminderIds.length) continue;
       this.alerts = this.alerts.map((x) => (x.id === a.id ? { ...x, reminderIds: left.map((r) => r.id), sub: itemsText(sortReminders(left)) } : x));
       this.emit();
@@ -436,7 +443,7 @@ class Engine {
       this.cands.clear();
       this.cooldownUntil = undefined;
     }
-    const reminders = store.get().reminders;
+    const reminders = store.all();
     const { speed, heading } = this.kin.push(s);
     const me = { lat: s.lat, lon: s.lon };
     this.trackGo(me, heading, speed, s.t);
@@ -446,7 +453,7 @@ class Engine {
     const waiting = [...(pg ? [pg] : []), ...store.get().asks].filter((a) => !a.stopped).flatMap((a) => a.reminderIds);
     // «رايح لوجهة»: المستخدم اختار محلاته بنفسه، فما ننبه ولا نصرف طلبات (المشوار التجريبي ينبه دايم)
     const planning = store.get().tripMode === 'plan' && this.status.source !== 'test';
-    const placeRems = planning ? [] : reminders.filter((r) => r.status === 'active' && r.target && !waiting.includes(r.id));
+    const placeRems = planning ? [] : reminders.filter((r) => r.status === 'active' && r.target && !waiting.includes(r.id) && !isLocked(r));
 
     if (this.trip && this.lastPos) this.trip.distanceM += distanceM(this.lastPos, me);
     this.lastPos = me;
@@ -527,16 +534,16 @@ class Engine {
   /** نبهناه أو رد: نتعلم من المشاوير الحقيقية بس (التجريبي يستخدم اللي تعلمناه وما يعلّم) */
   private learnFrom(reply: Reply, d: { place?: Place; ids: string[]; detourSeconds: number }) {
     if (this.status.source !== 'gps') return;
-    const reminders = store.get().reminders.filter((r) => d.ids.includes(r.id));
+    const reminders = store.all().filter((r) => d.ids.includes(r.id));
     store.setAlertLearning((l) => noteReply(l, reply, { place: d.place, reminders, far: isFar(l, d.detourSeconds), now: this.engineNow() }));
   }
 
   private beginTrip(t: number, rems: Reminder[]) {
     // الطلعة اللي قبل خلصت: نحسب ردودها قبل ما نبدأ
-    if (this.status.source === 'gps') store.setAlertLearning((l) => settleIfOver(l, store.get().reminders, t));
+    if (this.status.source === 'gps') store.setAlertLearning((l) => settleIfOver(l, store.all(), t));
     this.trip = { id: uid(), startedAt: t, alerts: 0, notified: {}, askedPassed: [], distanceM: 0 };
     this.setLimit(rems, t);
-    tripLog.start(this.trip.id, this.status.source === 'test' ? 'test' : 'gps', t, this.settings(), rems);
+    tripLog.start(this.trip.id, this.status.source === 'test' ? 'test' : 'gps', t, this.settings(), rems.map(unnamed));
     this.cands.clear();
     this.hiddenPlaces.clear();
     this.cooldownUntil = undefined;
@@ -598,6 +605,7 @@ class Engine {
       this.passedGo.push({ ask: a, brief: w.still >= GO_BRIEF_MS });
       w.still = 0;
       if (this.trip) onGoPassed(this.trip, a.reminderIds);
+      family.release(familyOnly(a.reminderIds));
       tripLog.event(t, 'gone', `تجاوزت ${a.place.name} بدون ما توقف، أغراضه ترجع تنبه`);
     }
     for (const { ask } of [...this.passedGo]) {
@@ -611,7 +619,8 @@ class Engine {
 
   /** يرجّع سؤال «حصلت؟» لمحل تجاوزه، للأغراض اللي باقية وما لها سؤال ثاني */
   private askAgain(a: PendingGo) {
-    const { pendingGo, asks, reminders } = store.get();
+    const { pendingGo, asks } = store.get();
+    const reminders = store.all();
     const taken = [...(pendingGo ? [pendingGo] : []), ...asks].flatMap((x) => x.reminderIds);
     const ids = a.reminderIds.filter((id) => !taken.includes(id) && reminders.some((r) => r.id === id && r.status === 'active'));
     if (ids.length) store.setAsks([...asks, { ...a, reminderIds: ids, stayed: true }]);
@@ -632,7 +641,7 @@ class Engine {
     while (!store.get().pendingGo && store.get().asks.length) {
       const [ask, ...rest] = store.get().asks;
       store.setAsks(rest);
-      const active = store.get().reminders.filter((r) => ask.reminderIds.includes(r.id) && r.status === 'active');
+      const active = store.all().filter((r) => ask.reminderIds.includes(r.id) && r.status === 'active');
       if (active.length) store.setPendingGo({ ...ask, reminderIds: active.map((r) => r.id) });
     }
   }
@@ -651,15 +660,21 @@ class Engine {
     const trip = this.trip!;
     const ring = settings.outerRingM;
     const ready: Candidate[] = [];
+    /** فيها غرض مستعجل من العائلة: قبل غيرها */
+    const rushed: Candidate[] = [];
     const canAlert = rems.filter(hasPlaces);
+    const fam = store.get().family;
+    const real = Date.now();
+    const isRush = (r: Reminder) => asksUrgent(fam, r, real);
 
     for (const place of places) {
       const matched = rems.filter((r) => placeMatches(r, place));
       if (!matched.length) continue;
       const rel = relativeTo(me, heading, place);
+      const reach = matched.some(isRush) ? ring * URGENT_RING : ring;
       let c = this.cands.get(place.id);
       if (!c) {
-        if (rel.distance > ring) continue;
+        if (rel.distance > reach) continue;
         c = { place, status: 'pending', rel, titles: [], watch: { out: false } };
         this.cands.set(place.id, c);
       }
@@ -672,7 +687,7 @@ class Engine {
         continue;
       }
       if (rel.distance > ring * 1.6 && c.status === 'passed') { this.cands.delete(place.id); continue; }
-      if (rel.distance > ring) continue;
+      if (rel.distance > reach) continue;
       if (c.status === 'alerted' || (c.status === 'passed' && c.alertId)) continue;
       // «تجاوزته» وهو بعيد يعني الطريق لفّ عنه، وممكن يلف له: يرجع لو صار قدامك وثبت. لين يثبت يبقى على حالته
       const away = c.status === 'passed';
@@ -685,15 +700,21 @@ class Engine {
         c.reasonAt = at;
       };
 
-      const ctx: GateContext = { now: t, trip: tripAt(trip, place), settings };
-      const chk = checkReminders(matched, ctx);
+      const at = tripAt(trip, place);
+      const chk = checkReminders(matched, { now: t, trip: at, settings });
+      const rush = chk.eligible.some(isRush);
+      if (!rush && rel.distance > ring) continue;
+      // المستعجل: لفة أطول، وما يمسكه حد المشوار. الهدوء والوقت بين تنبيهين والقرب مثل غيره
+      const ctx: GateContext = rush
+        ? { now: t, trip: { ...at, alerts: 0, turned: 0 }, settings: { ...settings, maxDetourMin: Math.max(settings.maxDetourMin, URGENT_DETOUR_MIN) } }
+        : { now: t, trip: at, settings };
       if (!chk.eligible.length) { block('blocked', chk.excluded[0]?.reason, chk.excluded[0]?.at); continue; }
       // بدون شبكة: تقدير هندسي من البعد الجانبي. المسار الحقيقي يجي مع ربط الخرائط
       const detour = estimateDetourFallback(rel.cross);
-      const dg = detourGate(detour.seconds, settings);
+      const dg = detourGate(detour.seconds, ctx.settings);
       const ahead = rel.angle <= settings.aheadAngleDeg;
       const inside = steadyInside(c.watch, !dg && (!c.watch.out || ahead), t);
-      const pre = preGate({ angle: rel.angle, along: rel.along, speedMs: speed }, ctx) ?? turnGate(chk.eligible, canAlert, ctx);
+      const pre = preGate({ angle: rel.angle, along: rel.along, speedMs: speed }, ctx) ?? (rush ? null : turnGate(chk.eligible, canAlert, ctx));
       if (pre) { block('blocked', pre); continue; }
       if (!inside) { c.detour = detour; block('rejected', 'detour'); continue; }
 
@@ -701,19 +722,26 @@ class Engine {
       c.status = 'pending';
       c.reason = undefined;
       c.reasonAt = undefined;
-      ready.push({ place, reminders: chk.eligible, detourSeconds: detour.seconds, distance: rel.distance });
+      (rush ? rushed : ready).push({ place, reminders: chk.eligible, detourSeconds: detour.seconds, distance: rel.distance });
     }
 
-    if (ready.length) this.firePass(rankCandidates(ready)[0], me, t, settings);
+    const [best] = rankCandidates(rushed.length ? rushed : ready);
+    // يمكن أحد من العائلة سبقه قبل ثواني
+    if (!best || (best.reminders.some((r) => r.family) && !family.ready())) return;
+    this.firePass(best, me, t, settings, best.reminders.filter(isRush));
   }
 
-  private firePass(best: Candidate, me: LatLon, t: number, settings: Settings) {
+  private firePass(best: Candidate, me: LatLon, t: number, settings: Settings, rush: Reminder[]) {
     const trip = this.trip!;
     const c = this.cands.get(best.place.id)!;
     const rems = sortReminders(best.reminders);
-    const text = driveAlert(best.place, best.distance, best.detourSeconds, rems);
+    const text = rush.length
+      ? urgentAlert(best.place, best.distance, best.detourSeconds, sortReminders(rush), rems.filter((r) => !rush.includes(r)))
+      : driveAlert(best.place, best.distance, best.detourSeconds, rems);
     const alertId = uid();
-    c.spot = countAlert(trip, me, best.place, t);
+    c.free = rush.length > 0;
+    c.spot = c.free ? freeSpot(me, best.place, t) : countAlert(trip, me, best.place, t);
+    if (c.free) family.asked(rush.map((r) => r.id));
     trip.lastAlertAt = t;
     // يقصر لو رديت عليه (`respond`)
     trip.nextAlertAt = t + IGNORE_GAP_MS;
@@ -725,18 +753,18 @@ class Engine {
     c.status = 'alerted';
     c.alertId = alertId;
     c.alertedIds = rems.map((r) => r.id);
-    c.alertTitle = text.title;
+    c.alertTitle = c.free ? placeTitle(best.place) : text.title;
     c.alertCross = c.rel.cross;
     c.closest = c.rel.distance;
-    this.learnFrom('alerted', { place: best.place, ids: c.alertedIds, detourSeconds: best.detourSeconds });
-    store.updateReminders(rems.map((r) => r.id), () => ({ lastNotifiedAt: Date.now() }));
+    if (!c.free) this.learnFrom('alerted', { place: best.place, ids: c.alertedIds, detourSeconds: best.detourSeconds });
+    updateErrands(rems.map((r) => r.id), () => ({ lastNotifiedAt: Date.now() }));
 
     const why = whyAlertText({ angle: c.rel.angle, detourSeconds: best.detourSeconds, approximate: !!c.detour?.approximate, settings, alertNo: trip.alerts });
     const alert: ActiveAlert = {
-      id: alertId, kind: 'pass', title: text.title, distanceText: formatDistance(best.distance), sub: text.sub, place: best.place, reminderIds: rems.map((r) => r.id), createdAt: Date.now(),
+      id: alertId, kind: 'pass', ...(c.free ? { urgent: rush.map((r) => r.id) } : rems.every((r) => r.family) ? { label: 'للعائلة' } : {}), title: text.title, distanceText: formatDistance(best.distance), sub: text.sub, place: best.place, reminderIds: rems.map((r) => r.id), createdAt: Date.now(),
     };
     tripLog.alert({
-      t, id: alertId, placeId: best.place.id, title: alert.title, items: itemsText(rems),
+      t, id: alertId, placeId: best.place.id, title: c.alertTitle, items: itemsText(rems.map(unnamed)),
       distance: Math.round(best.distance), detour: best.detourSeconds, why,
     });
     this.pushAlert(alert, text.spoken);
@@ -751,7 +779,7 @@ class Engine {
     // تجاوزت محل نبهناك عنه: أغراضه ترجع تنبه عند اللي بعده (إلا لو تجاوزت محلين لها). وقفت عنده؟ نسألك (`watchStop`)
     if (this.trip && c.alertId) {
       // لفّيت قبل ما توصله وما رديت: ما ينحسب من حد المشوار. قبل `releaseOnPass` عشان الغرض يرجع ينبه
-      if (!c.responded && turnedBefore(c.alertCross ?? 0, c.closest ?? 0) && onTurnedAway(this.trip, c.alertedIds ?? [], c.spot)) {
+      if (!c.responded && !c.free && turnedBefore(c.alertCross ?? 0, c.closest ?? 0) && onTurnedAway(this.trip, c.alertedIds ?? [], c.spot)) {
         tripLog.event(this.lastT, 'turned', `لفّيت قبل ${placeTitle(c.place)}، تنبيهه ما ينحسب`);
       }
       const back = releaseOnPass(this.trip, c.place.id);
@@ -794,7 +822,7 @@ class Engine {
 
     // رديت على المحل نفسه: ما نسألك عنه بعدين
     if (action !== 'ignored') this.dropStopAsks((x) => x.alertId === alertId);
-    if (isReply(action)) this.learnFrom(action, { place: a.place, ids, detourSeconds: c?.detour?.seconds ?? 0 });
+    if (isReply(action) && !a.urgent) this.learnFrom(action, { place: a.place, ids, detourSeconds: c?.detour?.seconds ?? 0 });
 
     switch (action) {
       case 'go':
@@ -804,22 +832,26 @@ class Engine {
           if (old && old.alertId !== alertId) store.setAsks([old, ...store.get().asks]);
           // يروح لمحل ثاني لنفس الأغراض: سؤال اللي تجاوزه ما عاد له داعي
           this.dropPassed((x) => x.reminderIds.some((id) => ids.includes(id)));
-          store.setPendingGo({ alertId, place: specificOf(a.place, a.title), reminderIds: ids, at: Date.now() });
+          store.setPendingGo({ alertId, place: specificOf(a.place, a.urgent ? placeTitle(a.place) : a.title), reminderIds: ids, at: Date.now() });
+          // ينقفل باسمه عند أهله
+          family.hold(familyOnly(ids));
           store.flush();
           openInGoogleMaps(a.place);
         }
         break;
       case 'done':
         // «تم» على تنبيه المرور غالبًا من مكان ثاني، فما نحفظ المكان
-        store.updateReminders(ids, () => ({ status: 'done', doneAt: Date.now(), notFoundAt: undefined }));
+        updateErrands(ids, () => ({ status: 'done', doneAt: Date.now(), notFoundAt: undefined }));
         break;
       case 'later':
         // «مو بهالمشوار»: الأغراض ما تنبه بأي محل لين ينتهي المشوار
-        store.updateReminders(ids, () => ({ snoozedTripId: this.trip?.id ?? 'none' }));
+        updateErrands(ids, () => ({ snoozedTripId: this.trip?.id ?? 'none' }));
+        family.turnedDown(ids);
         break;
       case 'notHere':
       case 'closed':
-        // «مو هذا المحل»: هالفرع ما ينبه بهالمشوار. «المحل مقفل»: ما ينبه أبد، وينشال عند الكل بعد ٣ تبليغات.
+        family.turnedDown(ids);
+        // «مو هذا المحل» و«المحل مقفل»: هالفرع ما ينبه بهالمشوار. والبلاغ يروح للدعم، والمحل يبقى لين يرد (`closedPlaces.ts`).
         // وفي الحالتين الأغراض تنبه عند غيره
         if (a.place) {
           this.hiddenPlaces.add(a.place.id);
@@ -847,7 +879,7 @@ class Engine {
    * أماكن المنطقة غالبًا محفوظة من المشوار؛ ونطلب اللي حولك، ولو ما لقينا نحاول مرة بعد ما توصل.
    */
   private offerAlternative(reminderIds: string[], from: LatLon, retry = true) {
-    const rems = store.get().reminders.filter((r) => reminderIds.includes(r.id) && r.status === 'active' && r.target);
+    const rems = store.all().filter((r) => reminderIds.includes(r.id) && r.status === 'active' && r.target && !isLocked(r));
     const pg = store.get().pendingGo;
     if (!rems.length || this.alerts.length || (pg && !pg.stopped)) return;
     const me = this.lastPos ?? from;
@@ -873,24 +905,24 @@ class Engine {
    * جواب «خلصت؟» بعد «اذهب». اللي تم يتسكّر ومعه المكان؛ واللي ما تم يرجع مثل ما كان بالضبط:
    * ما نستبعد المكان ولا البراند، لأن الغرض ممكن يكون في فرع ثاني أو حتى في نفس الفرع بعدين.
    * found: لكل تذكير، الأغراض اللي حصلها (بنفس نصوص `reminderItems`)
-   * closed: لقى المحل مسكّر نهائيًا: ما ينبه عليه أبد، وما نكتب «ما حصلته فيه»
+   * closed: لقى المحل مسكّر نهائيًا: بلاغ للدعم (ومعه `note`)، وما ينبه عليه بهالمشوار، وما نكتب «ما حصلته فيه»
    */
-  confirmGo(found: Record<string, string[]>, closed = false) {
+  confirmGo(found: Record<string, string[]>, closed = false, note?: string) {
     const p = store.get().pendingGo;
     if (!p) return;
     if (closed) {
-      reportClosed({ ...p.place, name: p.place.original ?? p.place.name }, this.atPlace(p.place), p.place.name);
+      reportClosed({ ...p.place, name: p.place.original ?? p.place.name }, this.atPlace(p.place), p.place.name, note);
       tripLog.event(this.engineNow(), 'closed', `بلّغت إن ${p.place.name} مقفل`);
     }
     const now = Date.now();
-    const active = store.get().reminders.filter((r) => p.reminderIds.includes(r.id) && r.status === 'active');
+    const active = store.all().filter((r) => p.reminderIds.includes(r.id) && r.status === 'active');
     const notDone: string[] = [];
     for (const r of active) {
       const items = reminderItems(r.title);
       const yes = items.filter((i) => found[r.id]?.includes(i));
       const no = items.filter((i) => !found[r.id]?.includes(i));
       if (!no.length) {
-        store.updateReminder(r.id, { status: 'done', doneAt: now, donePlace: p.place, notFoundAt: undefined });
+        updateErrands([r.id], () => ({ status: 'done', doneAt: now, donePlace: p.place, notFoundAt: undefined }));
         continue;
       }
       notDone.push(r.id);
@@ -898,17 +930,19 @@ class Engine {
       // سؤال «وقفت عند…» (`stopped`): يمكن كانت إشارة، فما نكتب إنك ما حصلته فيه
       const notFoundAt = closed || p.stopped ? undefined : { place: p.place, at: now };
       if (!yes.length) {
-        store.updateReminder(r.id, { snoozedTripId: undefined, notFoundAt });
+        updateErrands([r.id], () => ({ snoozedTripId: undefined, notFoundAt }));
       } else {
         // حصل بعضها: اللي حصله تذكير منتهي لحاله، والتذكير يبقى بالباقي بس
-        store.addReminder({
+        addErrand({
           ...r, id: uid(), title: joinItems(yes), status: 'done', doneAt: now, donePlace: p.place,
           notFoundAt: undefined,
         });
-        store.updateReminder(r.id, { title: joinItems(no), snoozedTripId: undefined, notFoundAt });
+        updateErrands([r.id], () => ({ title: joinItems(no), snoozedTripId: undefined, notFoundAt }));
       }
     }
     if (notDone.length) {
+      // ما حصله: ينفك لأهله
+      if (!p.stopped) family.release(familyOnly(notDone));
       const trip = this.trip;
       if (trip) wantOther(trip, notDone);
       // توه عنده وما حصله: ما ننبهه عن نفس المحل بهالمشوار، يبي اللي بعده
@@ -956,7 +990,7 @@ function specificOf(p: Place, title: string): SpecificPlace {
 
 /** الأماكن الناقصة حول طريقك: الفئات بطلب واحد لكل مربع (الأكثر استخدامًا أول)، وكل براند باسمه لحاله */
 function wantPlaces(me: LatLon, heading: number | null, rems: Reminder[]) {
-  tilePlaces.want(me, heading, rankCategories(categoriesOf(rems), store.get().reminders));
+  tilePlaces.want(me, heading, rankCategories(categoriesOf(rems), store.all()));
   brandPlaces.want(me, heading, rems);
 }
 
@@ -969,6 +1003,9 @@ function nearby(me: LatLon, radiusM: number): Place[] {
   }
   return [...byId.values()];
 }
+
+/** سجل المشوار (للاختبار) يرتفع لصاحب المشروع: وش كتبوا أهله ما يدخل فيه */
+const unnamed = (r: Reminder): Reminder => (r.family ? { ...r, title: 'غرض للعائلة' } : r);
 
 /** ممكن يطلع لها محل. الفئة اللي ما لها محلات (نظارات، سجاد…) ما تنبه، فما نحجز لها دور من التنبيهات */
 function hasPlaces(r: Reminder): boolean {
@@ -996,6 +1033,13 @@ export function isMoving(st: EngineStatus): boolean {
 
 export const engine = new Engine();
 
-export function useEngine(): EngineStatus {
-  return useSyncExternalStore(engine.subscribe, engine.getSnapshot);
+/**
+ * اللي تحتاجه الشاشة من المحرك بس. المحرك يتحدث مع كل موقع (كل ثانية وهو يسوق)، فلو أخذت حالته كاملة انرسمت الشاشة كلها كل ثانية.
+ * `select` يرجّع قيمة عادية أو نفس الكائن، مو كائن جديد (مثل `useStore`).
+ */
+export function useEngine<T>(select: (st: EngineStatus) => T): T {
+  return useSyncExternalStore(engine.subscribe, () => select(engine.getSnapshot()));
 }
+
+/** كل شي ومع كل موقع: لأدوات الاختبار بس */
+export const useEngineLive = (): EngineStatus => useEngine((st) => st);

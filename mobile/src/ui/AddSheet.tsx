@@ -8,11 +8,13 @@ import { itemKey } from '../../../src/core/learned';
 import { CATEGORY_BY_ID } from '../../../src/core/lexicon';
 import { categoriesFor, readReminders, type ReminderInput } from '../../../src/core/reminderInput';
 import type { CategoryId, Reminder, Target } from '../../../src/core/types';
+import { urgentFromText } from '../../../src/core/priority';
 import { useBack } from '../services/back';
+import { family } from '../services/family';
 import { useVoiceInput, voiceSupported } from '../services/voiceInput';
 import { store, uid } from '../state/store';
 import { BrandAsk, useBrandCheck } from './BrandAsk';
-import { Btn, HelpTitle, useCalm } from './parts';
+import { Btn, HelpTitle, ToggleRow, useCalm } from './parts';
 import type { Draft } from './ReminderEditor';
 import { EXAMPLES } from './samples';
 import { Text, TextInput } from './Text';
@@ -30,7 +32,9 @@ export const NEEDS_PLACE = 'عالطريق للأغراض والمشاوير ا�
  * غرض ما نعرفه نسأل «من وين؟» بأزرار، ونحفظ الجواب (`src/core/itemGuess.ts`).
  * لو فيها اسم محل («دونات من دنكن») نسأله «تقصد: دانكن دونتس؟» أول، و«لا» تفتح المحرر. ولو ممكن يكون اسم محل («بروست الصفا») نسأله قبلها.
  */
-export function AddSheet({ onClose, onAdded, onNeedPlace }: {
+export function AddSheet({ shared, onClose, onAdded, onNeedPlace }: {
+  /** ينكتب في مذكرة العائلة، ومعه «مستعجل» */
+  shared?: boolean;
   onClose: () => void;
   /** `learned`: فيها غرض محله من تفضيل المستخدم */
   onAdded: (rs: Reminder[], learned: boolean) => void;
@@ -46,7 +50,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   /** نص جديد (كتابة أو صوت) يلغي سؤال البراند اللي قبله */
   const edit = (v: string) => {
     // غيّر الجملة والسؤال ظاهر: نقراها من أول
-    for (const r of early.current.list) store.deleteReminder(r.id);
+    if (shared) family.remove(early.current.list.map((r) => r.id)); else for (const r of early.current.list) store.deleteReminder(r.id);
     early.current = { list: [], learned: false };
     setText(v); setWaiting(null); setMaybe(null); setWhere(null); reset();
   };
@@ -57,6 +61,10 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
   const [maybe, setMaybe] = useState<Asked | null>(null);
   /** غرض ما نعرفه: «من وين؟» بأزرار، والجواب ينحفظ فما نسأل عنه مرة ثانية */
   const [where, setWhere] = useState<Asked | null>(null);
+
+  /** `null`: ما لمس الزر، فيشتغل لحاله لو كتب «خبز مستعجل» */
+  const [flag, setFlag] = useState<boolean | null>(null);
+  const urgent = shared === true && (flag ?? urgentFromText(text));
 
   const calm = useCalm(maybe?.maybeStore ?? '');
 
@@ -161,7 +169,8 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
       id: uid(), status: 'active', createdAt: now, raw, trigger: 'pass',
       title: i.title || errandTitle(i.target), target: i.target, deadline: i.deadline, priority: i.priority,
     }));
-    saved.forEach(store.addReminder);
+    if (shared) for (const r of saved) family.add({ id: r.id, title: r.title, target: r.target!, deadline: r.deadline, urgent });
+    else saved.forEach(store.addReminder);
     return saved;
   };
 
@@ -172,7 +181,7 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
     if (missing.length) {
       onNeedPlace(missing.map((i) => ({
         title: i.title, target: i.target, deadline: i.deadline, priority: i.priority, raw, brandText: i.brandText,
-        notice: i.brandText ? OTHER_PLACE : NEEDS_PLACE,
+        notice: i.brandText ? OTHER_PLACE : NEEDS_PLACE, ...(shared ? { shared, urgent } : {}),
       })));
     }
   };
@@ -183,13 +192,19 @@ export function AddSheet({ onClose, onAdded, onNeedPlace }: {
         <Pressable style={styles.backdrop} onPress={close} accessibilityLabel="إغلاق" />
         <View style={styles.sheet}>
           <View style={styles.handle} />
-          <HelpTitle title="وش تبي تتذكر؟" help={voiceSupported
+          {shared ? (
+            <View style={[S.row, { justifyContent: 'space-between' }]}>
+              <Text style={S.h2}>وش تبون؟</Text>
+              <Text style={styles.chip}>للعائلة</Text>
+            </View>
+          ) : <HelpTitle title="وش تبي تتذكر؟" help={voiceSupported
             ? 'اضغط «قلها» وتكلم، ولما يطلع كلامك صح اضغط «أضف». أو اضغط على الخانة واكتبها.'
-            : 'اكتبها زي ما تقولها، أو اضغط المايك في لوحة المفاتيح وقلها بصوتك.'} />
+            : 'اكتبها زي ما تقولها، أو اضغط المايك في لوحة المفاتيح وقلها بصوتك.'} />}
           <TextInput
             autoFocus={!voiceSupported} style={S.input} value={text} onChangeText={(v) => { voice.cancel(); edit(v); }} onSubmitEditing={submit}
             returnKeyType="send" placeholder={voice.listening ? 'أسمعك…' : EXAMPLES[0]} placeholderTextColor={C.sub}
           />
+          {shared && !waiting && <ToggleRow label="مستعجل" color={C.bad} value={urgent} onChange={setFlag} />}
           {waiting && maybe ? (
             <View style={S.card}>
               <Text style={S.h2}>«{maybe.maybeStore}» اسم محل؟</Text>
@@ -241,6 +256,7 @@ function WhereAsk({ input, onPick, onStore, onOther }: { input: Asked; onPick: (
 }
 
 const styles = sheet(() => ({
+  chip: { fontSize: 13, fontWeight: '700', color: C.brand, backgroundColor: C.brandSoft, paddingHorizontal: 10, paddingVertical: 3, borderRadius: 7, overflow: 'hidden', writingDirection: 'rtl' },
   backdrop: { flex: 1, backgroundColor: C.shade },
   sheet: {
     backgroundColor: C.sheet, borderTopLeftRadius: 22, borderTopRightRadius: 22,

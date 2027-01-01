@@ -30,6 +30,10 @@ export function priorityFromText(text: string): Priority {
   return scan(text).priority;
 }
 
+const URGENT = ['مستعجل', 'مستعجله', 'عاجل', 'بسرعه'];
+/** «خبز مستعجل» في مذكرة العائلة يشغّل «مستعجل» لحاله. «ضروري» و«مهم» لا: مستعجل ينبه الكل قبل غيره */
+export const urgentFromText = (text: string): boolean => tokenize(text).some((t) => URGENT.includes(t.norm.replace(/[:.\-–—]+/g, '')));
+
 /** يشيل كلمات الأولوية من العنوان عشان ما تصير وصف للغرض («بنادول ضروري» ← «بنادول») */
 export function stripPriority(text: string): string {
   const { used } = scan(text);

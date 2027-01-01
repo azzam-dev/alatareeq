@@ -14,7 +14,9 @@ import { C, S } from './theme';
  * «آخر موعد» في المحرر، ٣ أسطر ونص: مفتاح، عدّاد «اليوم»، عدّاد «الوقت» (طول اليوم أو نص ساعة نص ساعة)،
  * وسطر «بنذكرك … · تغيير» تنفتح منه خيارات «ذكرني». بأزرار + و − بدون مكتبة تاريخ.
  */
-export function DeadlineField({ deadline, remind, onChange, onRemindChange }: {
+export function DeadlineField({ deadline, remind, shared, onChange, onRemindChange }: {
+  /** غرض للعائلة: الموعد للكل، والتذكير قبله ما يوصل أحد */
+  shared?: boolean;
   deadline?: number;
   remind?: RemindBefore;
   onChange: (deadline: number | undefined) => void;
@@ -35,6 +37,7 @@ export function DeadlineField({ deadline, remind, onChange, onRemindChange }: {
   const at = remindTime(deadline, remind);
   const passed = deadline < now;
   const status = passed ? 'هالوقت فات'
+    : shared ? 'يبان للكل'
     : !CAN_NOTIFY ? 'نرتبه أول، والتذكير قبله ما يوصل من المتصفح'
     : at === null ? 'ما بنذكرك'
       : at > now ? `بنذكرك ${formatWhen(at)}`
@@ -52,8 +55,8 @@ export function DeadlineField({ deadline, remind, onChange, onRemindChange }: {
         onMinus={() => onChange(shiftTime(deadline, -1, now))} onPlus={() => onChange(shiftTime(deadline, 1, now))}
       />
       <View style={[S.row, { gap: 6 }]}>
-        <Text style={[S.sub, passed && { color: C.bad, fontWeight: '600' }]}>{status}{CAN_NOTIFY ? ' ·' : ''}</Text>
-        {CAN_NOTIFY && <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }} hitSlop={8} onPress={() => setChoosing(!choosing)}>
+        <Text style={[S.sub, passed && { color: C.bad, fontWeight: '600' }]}>{status}{CAN_NOTIFY && !shared ? ' ·' : ''}</Text>
+        {CAN_NOTIFY && !shared && <Pressable accessibilityRole="button" accessibilityState={{ expanded: choosing }} hitSlop={8} onPress={() => setChoosing(!choosing)}>
           <Text style={[S.sub, { color: C.brand, fontWeight: '700' }]}>تغيير</Text>
         </Pressable>}
       </View>
