@@ -2,6 +2,7 @@ import { Children, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, Switch, View, type StyleProp, type TextStyle } from 'react-native';
 import { useBack } from '../services/back';
 import { Icon, type IconName } from './Icon';
+import { spot, type Spot } from './tourSpots';
 import { Text } from './Text';
 import { C, ROW, S, sheet } from './theme';
 
@@ -89,11 +90,12 @@ export function Chips({ children }: { children: ReactNode }) {
   return <View style={styles.chips}>{children}</View>;
 }
 
-export function Seg<T extends string>({ options, value, onChange }: { options: [T, string][]; value: T; onChange: (v: T) => void }) {
+/** `spots`: أزرار تأشر عليها الجولة */
+export function Seg<T extends string>({ options, value, onChange, spots }: { options: [T, string][]; value: T; onChange: (v: T) => void; spots?: Record<T, Spot> }) {
   return (
     <View style={styles.seg}>
       {options.map(([id, label]) => (
-        <Pressable key={id} accessibilityRole="button" accessibilityState={{ selected: value === id }} onPress={() => onChange(id)}
+        <Pressable key={id} ref={spots && spot(spots[id])} accessibilityRole="button" accessibilityState={{ selected: value === id }} onPress={() => onChange(id)}
           style={[styles.segItem, value === id && styles.segOn]}>
           <Text style={[styles.chipText, value === id && { color: C.ink, fontWeight: '700' }]}>{label}</Text>
         </Pressable>

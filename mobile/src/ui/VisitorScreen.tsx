@@ -29,7 +29,7 @@ export function VisitorScreen({ onTour }: { onTour: () => void }) {
       <StatusBar style={isDark() ? 'light' : 'dark'} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={S.scroll}>
         <ScreenHeader title="مذكرة" />
-        <Seg options={[['alerts', 'نبّهني وأنا أسوق'], ['plan', 'رايح لوجهة']]} value="alerts" onChange={ask} />
+        <Seg options={[['alerts', 'نبّهني وأنا أسوق'], ['plan', 'رايح لوجهة']]} value="alerts" onChange={ask} spots={{ alerts: 'drive', plan: 'go' }} />
         <View>
           {list.map(([id, title, sub]) => (
             <Pressable key={id} accessibilityRole="button" onPress={ask} style={styles.row}>

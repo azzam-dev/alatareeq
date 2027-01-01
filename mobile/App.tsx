@@ -37,13 +37,13 @@ import { draftFromReminder, ReminderEditor, type Draft } from './src/ui/Reminder
 import { SettingsScreen, wipePhone } from './src/ui/SettingsScreen';
 import { SignInScreen } from './src/ui/SignInScreen';
 import { SupportScreen } from './src/ui/SupportScreen';
-import { TourAsk, TourScreen } from './src/ui/TourScreen';
+import { TourAsk, TourGuide } from './src/ui/TourScreen';
 import { VisitorScreen } from './src/ui/VisitorScreen';
 import { FONTS, fontsReady, Text } from './src/ui/Text';
 import { C, paint, ROW, S, sheet } from './src/ui/theme';
 
 type Tab = 'notes' | 'done';
-type Screen = Tab | 'settings' | 'account' | 'support' | 'tour' | 'legal' | 'trip' | 'plan' | 'family';
+type Screen = Tab | 'settings' | 'account' | 'support' | 'legal' | 'trip' | 'plan' | 'family';
 
 // تطبيق الجوال لغته عربي، وReact Native وقتها يقلب الشاشات من عنده وحنا قالبينها بيدنا (`ROW`). الأول يثبت من ثاني فتحة، و`LTR` من أول فتحة
 if (Platform.OS !== 'web') I18nManager.allowRTL(false);
@@ -83,7 +83,7 @@ function Root() {
   const toured = useStore((s) => s.toured);
   const [touring, setTouring] = useState(false);
   const endTour = () => { setTouring(false); store.set((s) => ({ ...s, toured: true })); };
-  const inside = onboarded && toured && !signIn && !visitor && !touring;
+  const inside = onboarded && toured && !signIn && !visitor;
   const [screen, setScreen] = useState<Screen>('notes');
   // الإعدادات ترجع للتبويب اللي انفتحت منه
   const [lastTab, setLastTab] = useState<Tab>('notes');
@@ -105,11 +105,11 @@ function Root() {
   const openTab = (t: Tab) => { setScreen(t); setLastTab(t); };
   // «رجوع» في الشاشة وسهم المتصفح يروحون لنفس المكان. الترتيب: كل شاشة فوق اللي انفتحت منها
   const leaveTrip = () => setScreen(tripFrom === 'settings' ? 'settings' : lastTab);
-  const overTab = screen === 'settings' || screen === 'account' || screen === 'support' || screen === 'tour' || screen === 'legal' || screen === 'trip';
+  const overTab = screen === 'settings' || screen === 'account' || screen === 'support' || screen === 'legal' || screen === 'trip';
   useBack(() => openTab('notes'), inside && (screen === 'done' || (overTab && lastTab === 'done')));
-  useBack(() => setScreen(lastTab), inside && (screen === 'settings' || screen === 'account' || screen === 'legal' || screen === 'support' || screen === 'tour' || (screen === 'trip' && tripFrom === 'settings')));
+  useBack(() => setScreen(lastTab), inside && (screen === 'settings' || screen === 'account' || screen === 'legal' || screen === 'support' || (screen === 'trip' && tripFrom === 'settings')));
   useBack(leaveTrip, inside && screen === 'trip');
-  useBack(() => setScreen('settings'), inside && (screen === 'legal' || screen === 'account' || screen === 'tour' || (screen === 'support' && supportFrom === 'settings')));
+  useBack(() => setScreen('settings'), inside && (screen === 'legal' || screen === 'account' || (screen === 'support' && supportFrom === 'settings')));
   useBack(() => openTab('notes'), inside && screen === 'plan');
   const leaveFamily = () => setScreen(lastTab);
   useBack(leaveFamily, inside && screen === 'family');
@@ -175,7 +175,7 @@ function Root() {
   const drawn = hydrated && ready;
   useEffect(() => { if (drawn) openingReady(); }, [drawn]);
   const alerting = alerts.length > 0;
-  useEffect(() => { if (alerting) cutOpening(); }, [alerting]);
+  useEffect(() => { if (alerting) { cutOpening(); if (touring) endTour(); } }, [alerting]);
 
   if (!drawn) {
     return <View style={[S.screen, { alignItems: 'center', justifyContent: 'center' }]}><ActivityIndicator color={C.brand} /></View>;
@@ -183,9 +183,13 @@ function Root() {
 
   if (signIn) return <SignInScreen />;
   if (!onboarded && !visitor) return <Onboarding start={CAN_SIGN_IN ? 1 : 0} />;
-  if (touring) return <TourScreen onDone={endTour} />;
-  if (!toured) return <TourAsk onYes={() => setTouring(true)} onNo={endTour} />;
-  if (visitor) return <VisitorScreen onTour={() => setTouring(true)} />;
+  if (!toured && !touring) return <TourAsk onYes={() => setTouring(true)} onNo={endTour} />;
+  // فوق الشاشة الحقيقية: تأشر على أزرارها
+  const guide = touring && <TourGuide onDone={endTour} />;
+  if (visitor) return <>
+    <VisitorScreen onTour={() => setTouring(true)} />
+    {guide}
+  </>;
 
   // انحذف أو خلص والرسالة ظاهرة: «تعديل» كان يفتح نسخة قديمة وحفظها يضيع
   const fresh = added?.rs.flatMap((r) => all.filter((x) => x.id === r.id && x.status === 'active')) ?? [];
@@ -217,9 +221,8 @@ function Root() {
         {screen === 'plan' && <PlanScreen onBack={() => openTab('notes')} />}
         {screen === 'done' && !showFamily && <DoneScreen tabs={tabs} onEdit={setDraft} onSettings={openSettings} onMap={openMap} />}
         {screen === 'settings' && (
-          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTour={() => setScreen('tour')} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
+          <SettingsScreen onBack={() => setScreen(lastTab)} onLegal={() => setScreen('legal')} onAccount={() => setScreen('account')} onSupport={() => { setSupportFrom('settings'); setScreen('support'); }} onTour={() => { openTab('notes'); setList('mine'); setTouring(true); }} onTrip={() => { setTripFrom('settings'); setScreen('trip'); }} />
         )}
-        {screen === 'tour' && <TourScreen last="تم" onDone={() => setScreen('settings')} />}
         {screen === 'support' && <SupportScreen chat={supportFrom === 'notes'} onBack={() => setScreen(supportFrom)} />}
         {screen === 'account' && <AccountScreen onBack={() => setScreen('settings')} wipe={wipePhone} />}
         {screen === 'legal' && <LegalScreen onBack={() => setScreen('settings')} />}
@@ -264,8 +267,8 @@ function Root() {
         </View>
       )}
 
-      {/* «الدعم» والجولة بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
-      {screen === 'support' || screen === 'tour' || screen === 'family' ? <SafeAreaView edges={['bottom']} /> : (
+      {/* «الدعم» و«العائلة» بدون الشريط: شي واحد قدامه، والمحادثة لها خانة الكتابة تحت */}
+      {screen === 'support' || screen === 'family' ? <SafeAreaView edges={['bottom']} /> : (
         <BottomBar on={screen === 'notes' || screen === 'done' ? screen : null} onNotes={() => openTab('notes')} onAdd={add} onDone={() => openTab('done')} />
       )}
 
@@ -277,6 +280,7 @@ function Root() {
           onNeedPlace={(l) => { setAdding(null); setDrafts(l); }}
         />
       )}
+      {guide}
       {drafts[0] && <ReminderEditor key={drafts.length} draft={drafts[0]} onClose={() => setDrafts((l) => l.slice(1))} />}
     </SafeAreaView>
   );

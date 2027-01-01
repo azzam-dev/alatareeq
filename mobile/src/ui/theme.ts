@@ -50,6 +50,8 @@ const LIGHT = {
   /** فوق الشاشة ورا النوافذ */
   shade: 'rgba(43,39,53,0.35)',
   shadeBox: 'rgba(43,39,53,0.45)',
+  /** الجولة تعتّم كل شي إلا الزر اللي تأشر عليه */
+  dim: 'rgba(30,24,44,0.62)',
   cardShadow: '0 4px 12px rgba(43,39,53,0.18)',
   /** شاشة الدخول (`Board`): وراها `board`، والشارع واللوحة اللي ينصب فيها `road`، والكلام فوقه */
   board: '#65588A',
@@ -103,6 +105,7 @@ const DARK: typeof LIGHT = {
   shadow: '#000000',
   shade: 'rgba(8,6,12,0.6)',
   shadeBox: 'rgba(8,6,12,0.65)',
+  dim: 'rgba(8,6,12,0.74)',
   cardShadow: '0 4px 16px rgba(0,0,0,0.5)',
   board: '#1D1A1F',
   road: '#5A4D82',
